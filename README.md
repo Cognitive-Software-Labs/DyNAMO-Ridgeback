@@ -32,7 +32,7 @@ router: detailed references and physical runbooks live in the pages it links.
 | Target localization | [Pipeline](docs/target_localization/target_localization_pipeline.md) · [camera stack](docs/target_localization/camera_stack.md) · [distributed deployment](docs/target_localization/distributed_deployment.md) |
 | Benchmarking | [Overview](docs/target_distance_benchmarking/overview.md) · [running benchmarks](docs/target_distance_benchmarking/running_benchmarks.md) · [launch arguments](docs/target_distance_benchmarking/launch_arguments.md) · [sweeps](docs/target_distance_benchmarking/sweeps.md) · [outputs](docs/target_distance_benchmarking/outputs.md) · [replay profiles](docs/target_distance_benchmarking/profiles.md) · [configurator](docs/target_distance_benchmarking/configurator.md) |
 | Robot model | [Geometry](docs/robot/geometry.md) (mounts, dimensioned model, validation limits) · [collision model](docs/robot/collision_model.md) (physical envelope, navigation footprint) |
-| Isaac Sim backend | [Overview](docs/isaac/overview.md) · [rollback](docs/isaac/rollback.md) (retained environments, driver recovery) · [camera depth](docs/isaac/camera-depth.md) (D455 depth modes and alignment) · [lidar pipeline](docs/isaac/lidar-pipeline.md) (how the RTX lidar reaches ROS) |
+| Isaac Sim backend | [Overview](docs/isaac/overview.md) · [environment selection](docs/isaac/rollback.md) (6.1 selection and retired 6.0.1 fallback) · [camera depth](docs/isaac/camera-depth.md) (D455 depth modes and alignment) · [lidar pipeline](docs/isaac/lidar-pipeline.md) (how the RTX lidar reaches ROS) |
 | Physical robot | [Recovery runbook](docs/physical/ridgeback_recovery.md) · [robot-local deployment](docs/physical/robot_local_deployment.md) (startup changes, re-apply order, camera service) · [driving readiness](docs/physical/driving_readiness.md) · [Intel–Thor transport](docs/physical/intel_thor_transport.md) · [operator runbooks](#physical-operations) |
 | Maintenance | [Troubleshooting](docs/troubleshooting.md) (current failure signatures and recovery) · [dependency runbook](docs/project/dependencies.md) · [project backlog](docs/BACKLOG.md) · [benchmarking backlog](docs/target_distance_benchmarking/BACKLOG.md) |
 
@@ -144,7 +144,7 @@ OMNI_KIT_ACCEPT_EULA=YES isaac_venv/bin/python3 tools/isaac/smoke_test.py
 
 The first install is roughly 30–50 GB. Stock Isaac worlds need NVIDIA's asset
 root; the repo-local `initial_test_world` and `robocup_hcc_arena` do not. Canonical `isaac_venv` points
-to 6.1; [Isaac rollback](docs/isaac/rollback.md) covers the retained 6.0.1 environment.
+to 6.1; [environment selection](docs/isaac/rollback.md) covers the retired local 6.0.1 fallback.
 
 ### 5. (Optional) Install the repository Git hooks
 

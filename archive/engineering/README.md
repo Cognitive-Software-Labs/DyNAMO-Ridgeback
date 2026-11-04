@@ -118,6 +118,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 - [Isaac 6.0 first-drive snapshot](2026-07-11-isaac-first-drive.md)
 - [Invalidated July SLAM investigation](2026-07-12-isaac-slam-investigation.md)
 - [Sensor attachment and chassis investigations](port-history.md)
+- [Isaac 6.0.1 local fallback retirement](2026-11-04-isaac-6.0.1-environment-retirement.md) — removal decision, verification limits and superseded recovery runbook.
 - [Isaac 6.1 migration controls](2026-09-13-isaac-6.1-migration.md)
 - [Lidar and closed-loop SLAM qualification](2026-09-17-isaac-lidar-qualification.md)
 - [Gazebo lidar consumer integration](2026-09-18-gazebo-lidar-integration.md)

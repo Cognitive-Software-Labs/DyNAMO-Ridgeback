@@ -81,7 +81,7 @@ troubleshooting, planning, and historical documentation.
 - [Isaac import, articulation, and collision geometry](isaac/robot-model.md)
 - [RTX lidar pipeline](isaac/lidar-pipeline.md)
 - [Active Isaac engineering gaps](BACKLOG.md#isaac-exploration-recertification--p5)
-- [Isaac rollback](isaac/rollback.md)
+- [Isaac environment selection and retired 6.0.1 fallback](isaac/rollback.md)
 
 ## Target localization
 
