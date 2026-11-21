@@ -182,3 +182,63 @@ def test_a_turn_that_keeps_the_camera_in_range_is_made_and_aims_the_camera(manag
     bearing = math.atan2(t.map_y_m - camera[1], t.map_x_m - camera[0])
     assert abs(math.remainder(bearing - goal[2], 2 * math.pi)) < 0.01   # optical axis on G1
     assert 1.3 <= math.dist(camera, (t.map_x_m, t.map_y_m)) <= 3.5
+
+
+# 2026-11-21 RoboCup: G1 detected and localized from 3.85 m, no frontier around it, and the
+# mission failed g1_relocalization_failed with known free space nearer G1 in view.
+
+def seen_from_afar(manager_factory, *, map_msg=None, scans=True):
+    from test_parking_clearance import feed
+    m = exploring_manager(manager_factory)
+    t = m.target_position
+    unreliable_first_view(m)
+    stand(m, t.map_x_m + 3.9, t.map_y_m, math.pi)                 # camera 3.9 m away, facing G1
+    m._on_map(map_msg or occupancy_map(size=200))
+    if scans:
+        feed(m)                                                   # both LiDARs clear and fresh
+    m.tick()
+    stop_before_the_view(m)
+    return m
+
+
+def test_a_distant_g1_is_viewed_again_from_a_closer_checked_pose(manager_factory):
+    m = seen_from_afar(manager_factory)
+    t = m.target_position
+    assert m.state == MissionState.RETURNING_TO_OBSERVATION
+    assert 'closer view of G1 (camera 2.5 m' in m._view_choice
+    goal = m._observation_goal
+    assert goal[:2] == pytest.approx((t.map_x_m + 2.5, t.map_y_m), abs=1e-6)
+    assert abs(math.remainder(goal[2] - math.pi, 2 * math.pi)) < 1e-6        # facing G1
+    assert m._step_back_route[0][:2] == pytest.approx((t.map_x_m + 3.9, t.map_y_m))   # straight, checked
+    assert m.g1_reobservation['purpose'] == 'closer view'
+    back_at_observation(m)                                         # Nav2 reached it, LiDAR-watched
+    assert m.state == MissionState.SETTLING_MOTION                # then the usual localization
+
+
+def test_no_viewpoint_with_a_known_free_sight_line_fails_stopped(manager_factory):
+    data = occupancy_map(size=200)
+    m0 = exploring_manager(manager_factory)
+    t = m0.target_position
+    col = int((t.map_x_m + 1.2) / 0.05)
+    grid = list(data.data)
+    for row in range(200):                                         # a wall 1.2 m east of G1
+        grid[row * 200 + col] = 100
+    data.data = grid
+    m = seen_from_afar(manager_factory, map_msg=data)
+    assert m.state == MissionState.MISSION_FAILED and m.last_issue.code == 'g1_relocalization_failed'
+    assert 'no closer view: no viewpoint' in m.last_issue.reason
+    assert m.navigation_client.calls == []
+
+
+def test_without_fresh_lidar_no_closer_view_is_driven(manager_factory):
+    m = seen_from_afar(manager_factory, scans=False)
+    assert m.state == MissionState.MISSION_FAILED and m.last_issue.code == 'g1_relocalization_failed'
+    assert 'no closer view: lidar_clearance' in m.last_issue.reason
+    assert m.navigation_client.calls == []
+
+
+def test_closer_view_moves_are_bounded(manager_factory):
+    m = seen_from_afar(manager_factory)
+    assert m._viewpoint_moves == 1
+    m._viewpoint_moves = m.g1_viewpoint_max_moves
+    assert m._closer_view('again') == '2 closer-view moves already made'

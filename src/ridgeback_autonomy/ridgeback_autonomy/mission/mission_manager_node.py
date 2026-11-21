@@ -96,6 +96,7 @@ from ridgeback_autonomy.mission.parking_visualization import (
     clear_markers, legend_overlay, plan_markers,
 )
 from ridgeback_autonomy.mission.mission_state_diagram import state_diagram_overlay
+from ridgeback_autonomy.mission.g1_viewpoint import closer_viewpoints
 from ridgeback_autonomy.mission.motion_settlement import MotionSettlement
 from ridgeback_autonomy.mission.parking_clearance import (
     ClearanceLimits, ClearanceResult, clearance_reason, route_deviation, scan_points,
@@ -383,6 +384,9 @@ class MissionManagerNode(Node):
         self.declare_parameter('g1_reobservation_camera_range_m', 1.6)
         self.declare_parameter('g1_reobservation_max_step_m', 1.5)
         self.declare_parameter('g1_reobservation_timeout_s', 60.0)
+        # No reliable view of a detected G1 at hand (2026-11-21 RoboCup: 3.85 m away): at most
+        # this many straight, checked, LiDAR-watched moves to a closer view (g1_viewpoint.py).
+        self.declare_parameter('g1_viewpoint_max_moves', 2)
         self.declare_parameter('g1_exploration_protected_margin_m', 0.15)
         # G1's heading from the depth frames of each stationary localization; it only
         # orders parking candidates. Off, or without a reliable heading, ranking is undirected.
@@ -659,6 +663,8 @@ class MissionManagerNode(Node):
             if not math.isfinite(value) or value <= 0.0:
                 raise ValueError(f'{name} must be finite and positive')
             setattr(self, name, value)
+        self.g1_viewpoint_max_moves = int(self.get_parameter('g1_viewpoint_max_moves').value)
+        self._viewpoint_moves = 0
         if self.g1_reobservation_camera_range_m < self.g1_reobservation_trigger_range_m:
             raise ValueError('g1_reobservation_camera_range_m must not be below the trigger range')
         self.facing_sectors_rad = tuple(math.radians(float(self.get_parameter(name).value)) for name in (
@@ -3553,6 +3559,10 @@ class MissionManagerNode(Node):
             # No usable view from here, and the kept pose never gave a reliable one either.
             detail = (f'{how}; that pose gave no reliable view of G1 '
                       f'({self._observation_view_text()}): not returning there')
+            closer = self._closer_view(detail)
+            if closer is True:
+                return
+            detail = f'{detail}; no closer view: {closer}'
             self.get_logger().error(f'G1 cannot be relocalized: {detail}')
             if self._give_up_parking('g1_relocalization_failed', detail):
                 return
@@ -3563,6 +3573,60 @@ class MissionManagerNode(Node):
         self.get_logger().info(f'{note}: {how}')
         self._publish_state(f'{note}; {how}', event=event)
         self._set_goal_tolerance(self.observation_tolerance, self._send_observation_goal)
+
+    def _closer_view(self, why):
+        """Move to a closer view of G1 (g1_viewpoint.py) along a straight route that is free for
+        the swept footprint in the planning grid and clear in both live scans, watched by them
+        like the step back. True when started, else why not."""
+        if self._viewpoint_moves >= self.g1_viewpoint_max_moves:
+            return f'{self._viewpoint_moves} closer-view moves already made'
+        robot, view, target = self._current_robot_pose(), self._camera_view(), self.target_position
+        if robot is None or view is None or target is None or self.latest_map is None:
+            return 'robot pose, camera view, G1 estimate or map unavailable'
+        try:
+            grid = self._planning_grid(self.latest_map)
+        except ValueError as exc:
+            return f'map invalid: {exc}'
+        reference = TargetReference(
+            x=target.map_x_m, y=target.map_y_m, frame_id=self.map_frame, stamp_ns=target.last_stamp_ns,
+            reference=target.reference, is_foot_midpoint=target.is_foot_midpoint, source=target.source)
+        keepout = keepout_radius_m(reference, self.planner_config)
+        polygon = rotated_footprint_vertices(self.planner_config.footprint, *robot[:3])
+        gap = float(points_to_polygon_distance([target.map_x_m], [target.map_y_m], polygon)[0])
+        route_gap = min(keepout + self.planner_config.min_obstacle_clearance_m, gap - _STEP_BACK_GAP_TOLERANCE_M)
+        live_gap = min(keepout - self.final_xy_tolerance_m, gap - _STEP_BACK_GAP_TOLERANCE_M)
+        mount = normalize_angle(view[2] - robot[2])
+        ahead = math.hypot(view[0] - robot[0], view[1] - robot[1])
+        g1 = (target.map_x_m, target.map_y_m)
+        candidates = closer_viewpoints(grid, self.planner_config.footprint, self.planner_config.occupied_threshold,
+                                       robot, ahead, mount, g1, route_gap)
+        if not candidates:
+            return 'no viewpoint 1.5-3.0 m from G1 with a known free sight line and a free straight route'
+        problem = None
+        for viewpoint in candidates[:5]:
+            check = self._lidar_clearance(lambda _robot, r=viewpoint.route: r, g1, live_gap)
+            problem = check.reason if isinstance(check, ClearanceResult) else check
+            if problem is None:
+                break
+            if not isinstance(check, ClearanceResult):
+                break                          # stale or missing scans: no route can pass
+        if problem is not None:
+            return f'lidar_clearance: {problem}'
+        self._viewpoint_moves += 1
+        before = math.hypot(g1[0] - view[0], g1[1] - view[1])
+        how = (f'moving {viewpoint.step_m:.2f} m to a closer view of G1 (camera {viewpoint.camera_range_m:.1f} m '
+               f'from it, {before:.2f} m now; move {self._viewpoint_moves}/{self.g1_viewpoint_max_moves})')
+        self.g1_reobservation = {
+            'trigger': why, 'started': True, 'outcome': None, 'purpose': 'closer view',
+            'camera_range_before_m': round(before, 2), 'camera_range_planned_m': viewpoint.camera_range_m,
+            'position_before': [round(g1[0], 3), round(g1[1], 3)]}
+        self._step_back_route, self._step_back_g1_gap_m = viewpoint.route, live_gap
+        self._observation_goal, self._observation_fallback = viewpoint.pose, False
+        self._view_choice = how
+        self.get_logger().info(f'No reliable view of G1: {how}')
+        self._publish_state(how, event='g1_viewpoint')
+        self._set_goal_tolerance(self.observation_tolerance, self._send_observation_goal)
+        return True
 
     def _send_relocalization_view(self):
         self._send_retry_observation('stopped after mapping around G1', 'relocalization')

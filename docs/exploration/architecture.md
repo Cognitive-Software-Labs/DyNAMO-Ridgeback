@@ -465,9 +465,9 @@ position and heading status before and after, is published as `g1_reobservation`
 Apart from that step back, and once if the turn, the step back, its view check or
 the localization fails, it returns to the observation pose: the latest pose from
 which G1 was reliably localized (head verified, camera 1.3-3.5 m away). A view whose
-head region showed the background, or from farther, is never driven back to: the
-mission fails stopped as `g1_relocalization_failed` (2026-11-21: a 4.3 m view). The detector's score near
-its threshold depends on the exact view: a lateral shift of 0.1 m or an 18°
+head region showed the background, or from farther, is never driven back to. Instead, at most twice a mission, a
+straight, map- and LiDAR-checked, LiDAR-watched move to a view 1.5-3.0 m from G1 with a known free sight line (`g1_viewpoint.py`);
+else `g1_relocalization_failed`, stopped. The detector's score near its threshold depends on the exact view: a lateral shift of 0.1 m or an 18°
 turn can put the same, fully visible G1 just below it, and a static simulated
 view scores the same on every frame. Relocalizing a G1 that already has a
 position therefore uses hysteresis: search confirmation (three of five frames)
