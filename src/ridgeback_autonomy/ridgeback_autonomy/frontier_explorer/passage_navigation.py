@@ -3,12 +3,21 @@ that heading, and retreat and retry once if a crossing genuinely stalls.
 
 Before an exploration goal is sent, Nav2's own planner gives the path; ``narrow_passage``
 finds the first stretch of it too narrow to turn in. Without one the goal goes out as before.
-With one that fits, the goal becomes three legs, each owned by the explorer's MissionGuard like
-any frontier goal: the alignment pose (tight goal checker, the robot turning where it can),
-the release pose beyond the passage at the same heading (Nav2's controller, holonomic, keeps
-the heading and corrects sideways), then the original goal with the shared checker. Both
-passage legs use a Nav2 behaviour tree without recoveries, so no spin or back-up runs inside
-a passage. A passage that does not fit is refused like an unreachable goal.
+With one that fits, the goal becomes legs, each owned by the explorer's MissionGuard like any
+frontier goal: the alignment pose (tight goal checker, the robot turning where it can), the
+release pose beyond the passage at the same heading (Nav2's controller, holonomic, keeps the
+heading and corrects sideways), then a fresh plan from there, so a second passage on the way
+is crossed the same way, and finally the original goal with the shared checker. A robot
+already aligned in the passage crosses from where it stands; one that is not, and cannot turn
+there, first backs straight out to where it can (checked like the stall retreat below). Where
+the map ends inside or just beyond a passage, the crossing stops at the last pose the map
+shows clear, or at the alignment pose, and plans again once the LiDAR has looked. Both passage
+legs use a Nav2 behaviour tree without recoveries, so no spin or back-up runs inside a passage.
+
+A passage that cannot be crossed is refused like an unreachable goal and remembered, so the
+explorer does not pick that goal again (and exploration can finish) until something the
+refusal depended on changes: the robot's pose, lethal cells around the passage, or, for a
+refusal caused by unmapped cells, how much of that area is mapped.
 
 A crossing that makes no progress (neither the pose nor Nav2's remaining distance changes
 over ``stall_window_s``, so slow motion under the collision monitor does not count) is
@@ -71,6 +80,18 @@ class PassageNavigator:
         narrow_passage_lidar_topics=['sensors/lidar2d_0/scan', 'sensors/lidar2d_1/scan'],
         narrow_passage_path_timeout_s=5.0,
     )
+    REFUSALS_KEPT = 64               # bounded record of refused goals
+    REPEAT_RADIUS_M = 0.30           # a goal this close to a refused one is the same goal
+    MOVED_M = 0.25                   # the robot moved: refusals are judged again from here
+    # Cells in a band along a refused passage (1.5 m beyond each end, 0.6 m to each side)
+    # that must change to plan it again: lethal ones that appeared or went (standing still on
+    # 2026-11-21 SLAM flipped at most 4-6 of ~1200 per 5 s, so 4 replans a refused goal at
+    # most 6 times in 683 s instead of every 6 s), or, for a refusal over unmapped cells,
+    # cells newly mapped.
+    LETHAL_CHANGE_CELLS = 4
+    MAPPED_CHANGE_CELLS = 20
+    BAND_ALONG_M, BAND_ACROSS_M = 1.5, 0.6
+    MAX_LEGS = 6                     # passage legs for one goal
 
     def __init__(self, node):
         self.node = node
@@ -80,7 +101,8 @@ class PassageNavigator:
             get_package_share_directory('ridgeback_autonomy'), 'config', 'nav2_params.yaml'))
         p = lambda n: node.get_parameter('narrow_passage_' + n).value
         self.enabled = bool(p('enabled'))
-        self.limits = PassageLimits(margin_m=float(p('margin_m')))
+        self.max_aligned = float(p('max_aligned_rad'))
+        self.limits = PassageLimits(margin_m=float(p('margin_m')), aligned_rad=self.max_aligned)
         self.align_tol = tuple(map(float, p('align_tolerance')))
         self.cross_tol = tuple(map(float, p('cross_tolerance')))
         self.shared_tol = tuple(map(float, p('shared_tolerance')))
@@ -89,12 +111,14 @@ class PassageNavigator:
         self.stall_motion = float(p('stall_motion_m'))
         self.stall_progress = float(p('stall_progress_m'))
         self.retreat_speed = float(p('retreat_speed'))
-        self.max_aligned = float(p('max_aligned_rad'))
         self.scan_age = float(p('scan_max_age_s'))
         self.settle_s = float(p('settle_timeout_s'))
         self.path_timeout = float(p('path_timeout_s'))
         self.crossing = None          # the current goal's passage legs and recovery state
         self.blocked = []             # (x, y) of passages found blocked, never crossed again
+        self.refusals = []            # refused goals and what the refusal depended on
+        self.unfinished = None        # a passage left where the map ended, robot still in it
+        self._grid_cache = (None, None)
         self.reports = []             # one summary per crossing, for logs and tests
         self.scans = {}
         self.motion = MotionSettlement(stable_s=0.5)
@@ -208,25 +232,64 @@ class PassageNavigator:
             if problem is not None:
                 # Unknown passages: the goal goes out as the explorer always sent it.
                 return self._send_final(f'{problem}; goal sent unchanged')
-            costmap = None if node.current_costmap is None else map_view(node.current_costmap)
-            passage = None if costmap is None else find_passage(path, costmap, self.footprint, self.limits)
+            costmap = self._grid()
+            robot = self.robot_pose()
+            path = self._behind(robot) + list(path)
+            passage = None if costmap is None else find_passage(path, costmap, self.footprint, self.limits,
+                                                                robot)
             if passage is None:
                 return self._send_final(None)
             crossing['passage'] = passage
             centre = passage.centreline[len(passage.centreline) // 2]
             if any(math.dist(centre, b) < 0.5 for b in self.blocked):
-                return self._fail('passage already found blocked', blocked=False)
+                passage.problem, passage.kind = 'passage already found blocked', 'blocked'
             if passage.problem is not None:
-                return self._fail(f'passage refused: {passage.problem}', blocked=False)
+                self._remember_refusal(crossing, passage, costmap, robot)
+                return self._fail(f'passage refused ({passage.kind}): {passage.problem}', blocked=False)
+            crossing['legs'] = crossing.get('legs', 0) + 1
+            if crossing['legs'] > self.MAX_LEGS:
+                return self._fail(f'more than {self.MAX_LEGS} passage legs for one goal', blocked=False)
             crossing['notes'].append(
-                f'passage {passage.width_m:.2f} m wide at ({centre[0]:.2f}, {centre[1]:.2f}), heading '
-                f'{math.degrees(passage.heading):.0f} deg')
+                f'passage {passage.width_m:.2f} m chord at ({centre[0]:.2f}, {centre[1]:.2f}), heading '
+                f'{math.degrees(passage.heading):.0f} deg, {passage.mode}'
+                + (f', swept clearance {passage.clearance_m:.3f} m' if passage.clearance_m < math.inf else '')
+                + (', release where the map ends' if passage.partial else ''))
+            where = f'{passage.width_m:.2f} m chord at ({centre[0]:.2f}, {centre[1]:.2f})'
+            if passage.mode == 'retreat':
+                if crossing.get('retreated'):
+                    return self._fail('a second retreat out of a passage for one goal', blocked=False)
+                crossing['retreated'] = True
+                node.get_logger().info(
+                    f'Narrow passage: in one at {where}, not aligned and unable to turn; backing '
+                    f'straight out to ({passage.retreat[0]:.2f}, {passage.retreat[1]:.2f}) first')
+                crossing.update(phase='settle', then='replan', deadline=time.monotonic() + self.settle_s)
+                self.motion.reset()
+                return
+            release = f'({passage.release[0]:.2f}, {passage.release[1]:.2f})' if passage.release else '-'
             node.get_logger().info(
-                f'Narrow passage on the way: {passage.width_m:.2f} m wide at ({centre[0]:.2f}, '
-                f'{centre[1]:.2f}); aligning at ({passage.align[0]:.2f}, {passage.align[1]:.2f}) heading '
-                f'{math.degrees(passage.heading):.0f} deg, crossing to ({passage.release[0]:.2f}, '
-                f'{passage.release[1]:.2f})')
-            self._leg('align', passage.align, self.align_tol)
+                f'Narrow passage on the way: {where}; {passage.mode}: from ({passage.align[0]:.2f}, '
+                f'{passage.align[1]:.2f}) heading {math.degrees(passage.align[2]):.0f} deg to {release}'
+                + (' (where the map ends)' if passage.partial else ''))
+            if passage.mode == 'in_place':
+                self._leg('cross', passage.release, self.cross_tol)
+            else:
+                self._leg('align', passage.align, self.align_tol)
+
+    def _behind(self, robot):
+        """The centreline of a passage a crossing left unfinished (where the map ended), behind
+        the robot, while its footprint may still be in it: prepended to every plan, so the
+        passage is found again and finished straight before anything may turn the robot."""
+        passage = self.unfinished
+        if passage is None or robot is None:
+            return []
+        u = (math.cos(passage.heading), math.sin(passage.heading))
+        along = lambda p: (p[0] - robot[0]) * u[0] + (p[1] - robot[1]) * u[1]
+        half_length = max(abs(x) for x, _ in self.footprint)
+        if -along(passage.exit) > half_length + self.limits.margin_m or \
+                min(math.dist(p, robot[:2]) for p in passage.centreline) > 2.0:
+            self.unfinished = None              # clear of it, or gone elsewhere
+            return []
+        return [p for p in passage.centreline if along(p) < 0]
 
     # Legs.
 
@@ -307,24 +370,38 @@ class PassageNavigator:
                 return self._fail(f'crossing ended with status {status}', blocked=True)
             return self._fail(f'{phase} leg ended with status {status}', blocked=False)
         if phase == 'align':
+            if c['passage'].mode == 'approach':
+                c['notes'].append('at the alignment pose; looking again')
+                return self._replan(c)
             heading = c['passage'].heading
             robot = self.robot_pose()
             if robot is None or heading_error(robot[2], heading) > self.max_aligned:
                 return self._fail('not aligned with the passage after the alignment leg', blocked=False)
             return self._leg('cross', c['passage'].release, self.cross_tol)
         if phase == 'cross':
-            c['notes'].append('crossed')
-            return self._send_final(None)
+            # A fresh plan from here: the rest of the way may hold another passage, or more of
+            # this one now that the LiDAR sees past where the map ended.
+            c['notes'].append('crossed as far as mapped' if c['passage'].partial else 'crossed')
+            if c['passage'].partial:
+                self.unfinished = c['passage']
+            return self._replan(c)
         if phase == 'retreat':
+            if c.get('then') == 'replan':
+                c['then'] = None
+                return self._replan(c)
             return self._leg('realign', c['passage'].align, self.align_tol)
         if phase == 'realign':
             # One retry, on a fresh plan from here: the passage is judged again.
             c['attempts'] += 1
-            c['phase'] = 'replanning'
-            goal = ComputePathToPose.Goal()
-            goal.goal = self._pose(c['target'][0], c['target'][1], 0.0)
-            future = self.path_client.send_goal_async(goal)
-            future.add_done_callback(lambda f, cc=c: self._on_path_goal(f, cc))
+            c['retrying'] = True
+            return self._replan(c)
+
+    def _replan(self, c):
+        c.update(phase='replanning', deadline=time.monotonic() + self.path_timeout)
+        goal = ComputePathToPose.Goal()
+        goal.goal = self._pose(c['target'][0], c['target'][1], 0.0)
+        future = self.path_client.send_goal_async(goal)
+        future.add_done_callback(lambda f, cc=c: self._on_path_goal(f, cc))
 
     def on_feedback(self, distance):
         if self.crossing is not None:
@@ -338,8 +415,8 @@ class PassageNavigator:
             return
         now = time.monotonic()
         if c['phase'] in ('planning', 'replanning') and now > c['deadline']:
-            return self._send_final('path request timed out; goal sent unchanged') \
-                if c['phase'] == 'planning' else self._fail('no fresh plan for the retry', blocked=True)
+            return self._fail('no fresh plan for the retry', blocked=True) if c.get('retrying') \
+                else self._send_final('path request timed out; goal sent unchanged')
         if c['phase'] == 'cross' and c.get('window'):
             start_s, start_pose, _ = c['window']
             robot = self.robot_pose()
@@ -381,13 +458,17 @@ class PassageNavigator:
         points = self.live_points(robot)
         if isinstance(points, str):
             return self._fail(points, blocked=True)
-        heading = c['passage'].heading
-        if heading_error(robot[2], heading) > self.max_aligned:
-            return self._fail('not aligned: a straight retreat would not follow the passage', blocked=True)
-        align = c['passage'].align
-        back = (align[0] - robot[0]) * -math.cos(robot[2]) + (align[1] - robot[1]) * -math.sin(robot[2])
+        passage = c['passage']
+        if c.get('then') == 'replan':
+            # Out of a passage it is not aligned with, along its own heading.
+            target = passage.retreat
+        else:
+            target = passage.align
+            if heading_error(robot[2], passage.release[2]) > self.max_aligned:
+                return self._fail('not aligned: a straight retreat would not follow the passage', blocked=True)
+        back = (target[0] - robot[0]) * -math.cos(robot[2]) + (target[1] - robot[1]) * -math.sin(robot[2])
         if back <= 0.0:
-            return self._fail('the alignment pose is not behind the robot', blocked=True)
+            return self._fail('the retreat pose is not behind the robot', blocked=True)
         goal = (robot[0] - back * math.cos(robot[2]), robot[1] - back * math.sin(robot[2]), robot[2])
         problem = retreat_problem(points, costmap, self.footprint, robot, goal, self.limits.margin_m)
         if problem is not None:
@@ -403,7 +484,7 @@ class PassageNavigator:
         guard.goal_pending = True
         c.update(phase='retreat')
         c['notes'].append(f'retreating {back:.2f} m at {self.retreat_speed:.2f} m/s')
-        self.node.get_logger().info(f'Retreating {back:.2f} m straight back to the alignment pose')
+        self.node.get_logger().info(f'Retreating {back:.2f} m straight back')
         future = self.backup_client.send_goal_async(request)
         future.add_done_callback(self.node._goal_response_callback)
 
@@ -433,6 +514,89 @@ class PassageNavigator:
             node._register_goal_failure(node.current_goal, why)
         node.current_goal = None
         node._retry_after_wall_time = time.time() + node._abort_retry_delay
+
+    # Refusals: remembered until what they depended on changes.
+
+    def _grid(self):
+        msg = self.node.current_costmap
+        if msg is None:
+            return None
+        if self._grid_cache[0] is not msg:
+            self._grid_cache = (msg, map_view(msg))
+        return self._grid_cache[1]
+
+    def _band(self, passage):
+        ux, uy = math.cos(passage.heading), math.sin(passage.heading)
+        xs = [passage.entry[0] - ux * self.BAND_ALONG_M, passage.exit[0] + ux * self.BAND_ALONG_M]
+        ys = [passage.entry[1] - uy * self.BAND_ALONG_M, passage.exit[1] + uy * self.BAND_ALONG_M]
+        return (min(xs) - self.BAND_ACROSS_M, min(ys) - self.BAND_ACROSS_M,
+                max(xs) + self.BAND_ACROSS_M, max(ys) + self.BAND_ACROSS_M)
+
+    @staticmethod
+    def _cells(grid, box):
+        """(map xy of the first cell's centre, lethal mask, unknown mask) of ``grid`` in ``box``."""
+        r0, c0 = grid.cell_of(box[0], box[1])
+        r1, c1 = grid.cell_of(box[2], box[3])
+        h, w = grid.shape
+        r0, c0, r1, c1 = max(r0, 0), max(c0, 0), min(r1, h - 1), min(c1, w - 1)
+        sub = grid.data[r0:r1 + 1, c0:c1 + 1]
+        corner = (grid.origin_x + (c0 + 0.5) * grid.resolution, grid.origin_y + (r0 + 0.5) * grid.resolution)
+        return corner, sub >= 100, sub < 0
+
+    @staticmethod
+    def _differences(grid, cells):
+        """(lethal cells that appeared or went, cells newly mapped) since ``cells``, over the
+        part still on the (rolling) costmap."""
+        corner, lethal, unknown = cells
+        r0, c0 = grid.cell_of(*corner)
+        h, w = grid.shape
+        rr0, cc0 = max(r0, 0), max(c0, 0)
+        rr1, cc1 = min(r0 + lethal.shape[0], h), min(c0 + lethal.shape[1], w)
+        if rr1 <= rr0 or cc1 <= cc0:
+            return 0, 0
+        sub = grid.data[rr0:rr1, cc0:cc1]
+        old = (slice(rr0 - r0, rr1 - r0), slice(cc0 - c0, cc1 - c0))
+        return int(((sub >= 100) != lethal[old]).sum()), int((unknown[old] & (sub >= 0)).sum())
+
+    def _remember_refusal(self, crossing, passage, grid, robot):
+        self.refusals.append(dict(goal=tuple(crossing['target']), robot=robot, kind=passage.kind,
+                                  why=passage.problem, cells=self._cells(grid, self._band(passage))))
+        del self.refusals[:-self.REFUSALS_KEPT]
+
+    def _change(self, record, robot, grid):
+        """What changed since ``record`` was refused, or None."""
+        was = record['robot']
+        if robot is not None and was is not None and (
+                math.dist(robot[:2], was[:2]) > self.MOVED_M
+                or heading_error(robot[2], was[2]) > self.max_aligned):
+            return 'the robot moved'
+        if grid is None:
+            return None
+        lethal, mapped = self._differences(grid, record['cells'])
+        if lethal >= self.LETHAL_CHANGE_CELLS:
+            return f'{lethal} lethal cells changed along the passage'
+        if record['kind'] == 'unknown' and mapped >= self.MAPPED_CHANGE_CELLS:
+            return f'{mapped} cells newly mapped along the passage'
+        return None
+
+    def refused(self, goal_xy):
+        """Why a goal near ``goal_xy`` (map) was refused, while nothing that refusal depended
+        on has changed; otherwise None, and a changed record is dropped so the goal is planned
+        once more."""
+        if not self.refusals:
+            return None
+        robot, grid = self.robot_pose(), self._grid()
+        for record in list(self.refusals):
+            if math.dist(record['goal'], goal_xy) > self.REPEAT_RADIUS_M:
+                continue
+            change = self._change(record, robot, grid)
+            if change is None:
+                return record['why']
+            self.refusals.remove(record)
+            self.node.get_logger().info(
+                f'Narrow passage: reconsidering the goal near ({goal_xy[0]:.2f}, {goal_xy[1]:.2f}) '
+                f'refused for "{record["why"]}": {change}')
+        return None
 
     def _report(self, c, outcome):
         self.reports.append({'outcome': outcome, 'attempts': c['attempts'], 'notes': list(c['notes'])})

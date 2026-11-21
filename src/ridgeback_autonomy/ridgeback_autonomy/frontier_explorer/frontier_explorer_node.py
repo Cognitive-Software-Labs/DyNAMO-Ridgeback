@@ -564,7 +564,9 @@ class FrontierExplorerNode(Node):
 
         far.sort(key=far_score, reverse=True)
 
-        candidates = near + far
+        # A goal refused at a narrow passage stays out, even of the fallback, until what the
+        # refusal depended on changes; otherwise it would be picked again forever.
+        candidates = [c for c in near + far if not self.passages.refused(self.grid_to_world(c[1]))]
 
         for _, target, _, _ in candidates:
             if self._is_blacklisted(target):

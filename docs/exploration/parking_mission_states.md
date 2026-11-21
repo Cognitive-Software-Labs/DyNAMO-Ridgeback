@@ -133,14 +133,33 @@ On 2026-11-21 (RoboCup arena) the robot entered a 1.0 m doorway about 50 deg off
 and stopped with the basket corner on the jamb: LiDAR returns inside the footprint held the
 collision monitor and every MPPI trajectory at zero for 520 s, and no in-place turn was
 free. For the parking mission's explorer (`narrow_passage_enabled`), each goal is planned
-first with Nav2's planner. Where the narrowest free chord through a path point is below the
-robot's turning diameter plus 0.10 m, a passage runs across that chord. It fits when that
-width leaves 0.05 m each side of the 0.80 m basket-aware footprint and the aligned
-footprint keeps 0.05 m to every lethal or unknown costmap cell along the crossing; then the
-robot drives to an alignment pose before it where it can turn (tight goal checker), crosses
-at that heading to a pose beyond it, and resumes the goal with the shared checker. Both
-passage legs use Nav2's `navigate_w_replanning_time.xml` tree, which has no spin or
-back-up recovery. A passage that does not fit is refused like an unreachable goal.
+first with Nav2's planner. Where the narrowest chord between lethal costmap cells through a
+path point is below the robot's turning diameter plus 0.10 m, a passage runs across that
+chord; inflation and unmapped cells do not make one. The chord only gives the axis (within
+15 deg, the heading the footprint fits best when it does not fit at the chord's): the
+0.80 m basket-aware footprint, held at that heading and swept along the middle of the free
+cross-section, must keep 0.05 m to every lethal cell centre and to every unknown cell. The
+chord, measured to cell edges, read 0.88-0.93 m for the arena's 0.99-1.01 m doorways, whose
+sweeps keep 0.05-0.10 m on the true geometry.
+
+The robot then drives to an alignment pose before the passage where it can turn (tight goal
+checker), crosses at that heading to a pose beyond it, and plans again from there, so a
+second passage is crossed the same way, before resuming the goal with the shared checker.
+Already in the passage and within 0.25 rad of its axis, it crosses from where it stands at
+its own heading. Not aligned and unable to turn there, it first backs straight out to the
+nearest pose where it can (at most 2 m, checked like the stall retreat below), once per
+goal; otherwise it is refused and stays. Unmapped cells never count as free: a crossing ends
+at the last pose the map shows clear (or at the alignment pose, to look) and plans again,
+and a passage left that way is finished straight before any later goal may turn the robot.
+Both passage legs use Nav2's `navigate_w_replanning_time.xml` tree, which has no spin or
+back-up recovery.
+
+A passage that cannot be crossed is refused like an unreachable goal and remembered (64
+goals): the explorer skips that goal, even in its blacklist fallback, until the robot moves
+0.25 m or turns 0.25 rad, 4 lethal cells change in a band along the passage, or, for a
+refusal over unmapped cells, 20 of them are mapped. Standing still, SLAM noise would replan
+one refused goal at most 6 times in 683 s; on 2026-11-21 refused goals were picked 121 times
+and exploration never finished.
 
 A crossing that neither moves 0.03 m nor reduces Nav2's remaining distance for 12 s is
 cancelled. After Nav2 releases it and odometry confirms the stop, with both scans at most
@@ -149,7 +168,8 @@ must keep 0.05 m to costmap cells and live returns (a return already touched may
 farther); then Nav2's BackUp at 0.05 m/s, a realignment, and one more crossing on a fresh
 plan. Anything else, or a second stall, stops there and marks the passage blocked. A pause
 for G1 abandons the crossing without blocking it. Mission-owned goals (parking legs, the
-return home) do not use this.
+return home) do not use this: the mission drives them through its own Nav2 client and
+guarded return, and sharing the crossing would mean moving it out of the explorer.
 
 ### Search without G1
 

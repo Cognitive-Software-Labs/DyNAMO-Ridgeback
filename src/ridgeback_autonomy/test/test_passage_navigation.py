@@ -17,11 +17,12 @@ from ridgeback_autonomy.frontier_explorer import passage_navigation as pn
 RES = 0.05
 
 
-def doorway_msg(gap=1.0, size=10.0, blocked_at=None):
+def doorway_msg(gap=1.0, size=10.0, blocked_at=None, data=None):
     n = int(round(size / RES))
-    data = np.zeros((n, n), dtype=np.int16)
-    xs = (np.arange(n) + 0.5) * RES
-    data[np.ix_(np.abs(xs - 5.0) >= gap / 2, np.abs(xs - 5.0) <= 0.05)] = 100
+    if data is None:
+        data = np.zeros((n, n), dtype=np.int16)
+        xs = (np.arange(n) + 0.5) * RES
+        data[np.ix_(np.abs(xs - 5.0) >= gap / 2, np.abs(xs - 5.0) <= 0.05)] = 100
     if blocked_at is not None:
         r, c = int(blocked_at[1] / RES), int(blocked_at[0] / RES)
         data[r - 1:r + 2, c - 1:c + 2] = 100
@@ -143,6 +144,8 @@ def test_a_fitting_doorway_is_aligned_crossed_and_the_goal_resumed(explorer):
     release, ryaw, rbt = node.test.sent[-1]
     assert release[0] > 5.0 + 0.48 and ryaw == yaw and rbt == pn.NO_RECOVERY_BT
     finish_leg(node, pose=(*release, ryaw))
+    assert c['phase'] == 'replanning'                              # the rest of the way, fresh
+    path_result(node.passages.path_client, straight(release, (7.5, 5.0)))
     assert node.passages.crossing is None
     assert node.test.sent[-1] == ((7.5, 5.0), None, '')            # the goal, as before
     assert tolerances(node) == [(0.05, 0.10), (0.10, 0.15), (0.40, 3.15)]   # shared restored
@@ -320,3 +323,151 @@ def test_a_g1_pause_during_a_crossing_abandons_it_without_blocking_or_touching_t
     assert node.passages.crossing is None and node.passages.blocked == []
     assert node.passages.reports[-1]['outcome'] == 'abandoned: exploration paused'
     assert len(node.passages.param_client.calls) == calls                     # checker untouched
+
+
+# 2026-11-21 RoboCup replay: in the west corridor, aligned, every goal was refused for want of
+# a turning pose; refused goals were picked again 121 times and exploration never finished.
+
+def corridor_data(width=1.05, x0=1.0, x1=6.0):
+    n = 200
+    data = np.zeros((n, n), dtype=np.int16)
+    c = (np.arange(n) + 0.5) * RES
+    data[(np.abs(c[:, None] - 5.0) >= width / 2 - 1e-6) & (c[None, :] > x0) & (c[None, :] < x1)] = 100
+    return data
+
+
+def test_aligned_in_a_corridor_it_crosses_from_where_it_stands(explorer):
+    node = explorer()
+    node.costmap_callback(doorway_msg(data=corridor_data()))
+    node.test.state['pose'] = (4.0, 5.0, 0.05)
+    with node.mission_guard.lock:
+        node.passages.navigate((8.0, 5.0), (4.0, 5.0))
+    path_result(node.passages.path_client, straight((4.0, 5.0), (8.0, 5.0)))
+    c = node.passages.crossing
+    assert c['phase'] == 'cross' and c['passage'].mode == 'in_place'
+    (release, yaw, bt), = node.test.sent                         # no alignment leg, no turn
+    assert release[0] > 6.48 and yaw == 0.05 and bt == pn.NO_RECOVERY_BT
+
+
+def test_a_crossing_stops_where_the_map_ends_then_continues_once_it_is_mapped(explorer):
+    node = explorer()
+    known = doorway_msg()
+    data = np.array(known.data, dtype=np.int16).reshape(200, 200)
+    beyond = data.copy()
+    beyond[:, 119:] = np.where(beyond[:, 119:] >= 100, 100, -1)        # unmapped past x 5.95
+    node.costmap_callback(doorway_msg(data=beyond))
+    c = start_crossing(node)
+    assert c['passage'].partial
+    align, yaw, _ = node.test.sent[-1]
+    finish_leg(node, pose=(*align, yaw))
+    partial, _, _ = node.test.sent[-1]
+    assert partial[0] < 5.95 - 0.48                                     # never into unmapped cells
+    finish_leg(node, pose=(*partial, yaw))
+    assert c['phase'] == 'replanning'
+    node.costmap_callback(doorway_msg(data=data))                       # the LiDAR saw past it
+    path_result(node.passages.path_client, straight(partial, (7.5, 5.0)))
+    assert c['phase'] == 'cross' and c['passage'].mode == 'in_place'
+    release, _, _ = node.test.sent[-1]
+    finish_leg(node, pose=(*release, yaw))
+    path_result(node.passages.path_client, straight(release, (7.5, 5.0)))
+    assert node.passages.crossing is None and node.test.sent[-1] == ((7.5, 5.0), None, '')
+    assert node.passages.unfinished is None                            # clear of the doorway
+
+
+def test_a_passage_left_unfinished_is_finished_first_whatever_the_next_goal(explorer):
+    node = explorer()
+    data = np.array(doorway_msg().data, dtype=np.int16).reshape(200, 200)
+    beyond = data.copy()
+    beyond[:, 119:] = np.where(beyond[:, 119:] >= 100, 100, -1)
+    node.costmap_callback(doorway_msg(data=beyond))
+    c = start_crossing(node)
+    align, yaw, _ = node.test.sent[-1]
+    finish_leg(node, pose=(*align, yaw))
+    partial, _, _ = node.test.sent[-1]
+    finish_leg(node, pose=(*partial, yaw))
+    path_result(node.passages.path_client, straight(partial, (7.5, 5.0)))   # still unmapped
+    assert node.passages.crossing is None and node.passages.unfinished is not None
+    # Another goal, off to the side right past the doorway: still crossed straight first.
+    node.costmap_callback(doorway_msg(data=data))
+    node.current_goal = (130, 160)
+    with node.mission_guard.lock:
+        node.passages.navigate((6.5, 8.0), partial)
+    path_result(node.passages.path_client, straight(partial, (6.5, 8.0)))
+    c = node.passages.crossing
+    assert c['phase'] == 'cross' and c['passage'].mode == 'in_place'
+    assert node.test.sent[-1][1] == yaw                                 # no turn in the doorway
+
+
+def test_facing_the_wrong_way_in_a_passage_it_backs_out_once_then_plans_again(explorer):
+    node = explorer()
+    node.costmap_callback(doorway_msg(data=corridor_data(x0=4.0)))
+    node.test.state['pose'] = (5.0, 5.0, math.pi)
+    with node.mission_guard.lock:
+        node.passages.navigate((8.0, 5.0), (5.0, 5.0))
+    path_result(node.passages.path_client, straight((5.0, 5.0), (8.0, 5.0)))
+    c = node.passages.crossing
+    assert c['phase'] == 'settle' and node.test.sent == []
+    tick(node, 0.5)                                                     # stopped, sensors fresh
+    goal, _ = node.passages.backup_client.calls[-1]
+    assert c['phase'] == 'retreat' and goal.speed == pytest.approx(0.05)
+    assert goal.target.x == pytest.approx(c['passage'].retreat[0] - 5.0, abs=0.01)
+    finish_leg(node, pose=c['passage'].retreat)
+    assert c['phase'] == 'replanning'
+
+
+def test_a_refused_goal_is_not_planned_again_until_something_changes(explorer):
+    node = explorer(gap=0.85)
+    start_crossing(node)
+    p = node.passages
+    assert p.refused((7.5, 5.0)) and p.refused((7.6, 5.1))            # the same goal, drifted
+    assert p.refused((7.5, 3.0)) is None                                # a different goal
+    node.costmap_callback(doorway_msg(gap=0.85, blocked_at=(4.0, 7.0)))   # far: still refused
+    assert p.refused((7.5, 5.0))
+    node.costmap_callback(doorway_msg(gap=1.0))                         # the doorway changed
+    assert p.refused((7.5, 5.0)) is None and p.refusals == []
+    start_crossing(node)
+    assert node.passages.crossing['phase'] == 'align'
+
+
+def test_a_refusal_is_reconsidered_once_the_robot_has_moved(explorer):
+    node = explorer(gap=0.85)
+    start_crossing(node)
+    node.test.state['pose'] = (2.5, 5.1, 0.0)                           # settled noise
+    assert node.passages.refused((7.5, 5.0))
+    node.test.state['pose'] = (2.0, 3.0, 0.0)
+    assert node.passages.refused((7.5, 5.0)) is None
+
+
+def test_refusals_for_unmapped_cells_wait_for_the_map_not_for_lethal_noise(explorer):
+    node = explorer()
+    data = np.array(doorway_msg().data, dtype=np.int16).reshape(200, 200)
+    data[:, 97:] = np.where(data[:, 97:] >= 100, 100, -1)                # unmapped right at it
+    node.costmap_callback(doorway_msg(data=data))
+    node.test.state['pose'] = (4.1, 5.0, 0.0)                           # at the alignment pose
+    with node.mission_guard.lock:
+        node.passages.navigate((7.5, 5.0), (4.1, 5.0))
+    path_result(node.passages.path_client, straight((4.1, 5.0), (7.5, 5.0)))
+    p = node.passages
+    assert p.refusals[-1]['kind'] == 'unknown' and p.refused((7.5, 5.0))
+    data[:, 97:110] = np.where(data[:, 97:110] < 0, 0, data[:, 97:110])  # the LiDAR mapped past it
+    node.costmap_callback(doorway_msg(data=data))
+    assert p.refused((7.5, 5.0)) is None
+
+
+def test_exploration_finishes_instead_of_picking_a_refused_goal_forever(explorer, monkeypatch):
+    from ridgeback_autonomy.frontier_explorer import frontier_explorer_node as fen
+    node = explorer(gap=0.85)
+    node.current_goal = None
+    statuses = []
+    node._publish_status = statuses.append
+    node._publish_frontier_markers = lambda *a: None
+    cluster = [(150 + i, 100) for i in range(-3, 4)]                    # beyond the doorway
+    monkeypatch.setattr(fen, 'get_frontier_clusters', lambda m: [cluster])
+    node._make_goal_for_cluster = lambda cl, robot: ((150, 100), 100.0)
+    node.select_new_frontier_goal((50, 100))
+    path_result(node.passages.path_client, straight((2.5, 5.0), (7.5, 5.0)))
+    assert node.current_goal is None and len(node.passages.path_client.calls) == 1
+    for _ in range(5):
+        node.select_new_frontier_goal((50, 100))
+    assert len(node.passages.path_client.calls) == 1                    # never planned again
+    assert statuses[-1] == 'exploration_complete'
