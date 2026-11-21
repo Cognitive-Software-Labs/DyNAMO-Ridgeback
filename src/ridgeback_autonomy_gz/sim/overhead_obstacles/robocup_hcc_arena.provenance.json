@@ -1,0 +1,25 @@
+{
+  "what": "ground-truth-assisted overhead-obstacle map for simulation evaluation; not a perception result",
+  "world": "robocup_hcc_arena",
+  "source_mesh": "src/ridgeback_autonomy_gz/sim/worlds/meshes/robocup_hcc_arena_collision.stl",
+  "source_mesh_sha256": "9b0ab164aa28537001f249718507f4c2472619c4a8857aa7ecd85d89629d4128",
+  "frame": "world; equals SLAM map only for the robot spawn below",
+  "valid_spawn_xyyaw": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "envelope_m": [
+    0.03,
+    1.1512
+  ],
+  "lidar_plane_m": 0.2526,
+  "resolution_m": 0.05,
+  "dilation_m": 0.1,
+  "covered_by_visible_m": 0.03,
+  "triangles_covered": 352,
+  "triangles_marked": 190,
+  "cells_raw": 7016,
+  "cells_marked": 9604,
+  "generator": "tools/overhead_obstacle_map.py"
+}

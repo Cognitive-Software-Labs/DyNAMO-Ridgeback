@@ -1,0 +1,29 @@
+# Simulation evaluation only: a ground-truth-assisted overhead-obstacle map, not a perception
+# result. Loaded over nav2_params.yaml by launch/includes/nav2.launch.py only when
+# overhead_obstacles_map names a map from tools/overhead_obstacle_map.py (the RoboCup arena's
+# tabletops and shelves that neither 2D LiDAR sees, 0.39-1.05 m against a 1.12 m mast).
+# Each list repeats nav2_params.yaml's own and inserts overhead_layer before inflation, so the
+# marked cells are inflated like any obstacle. use_maximum: the layer only raises costs; it
+# never clears what SLAM or the LiDARs mark, and its free cells leave unknown cells unknown.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      plugins: ["voxel_layer", "overhead_layer", "inflation_layer"]
+      overhead_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_topic: overhead_obstacles
+        map_subscribe_transient_local: true
+        subscribe_to_updates: false
+        use_maximum: true
+        trinary_costmap: true
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      plugins: ["static_layer", "obstacle_layer", "overhead_layer", "inflation_layer"]
+      overhead_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_topic: overhead_obstacles
+        map_subscribe_transient_local: true
+        subscribe_to_updates: false
+        use_maximum: true
+        trinary_costmap: true

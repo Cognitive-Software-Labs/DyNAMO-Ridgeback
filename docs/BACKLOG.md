@@ -465,11 +465,17 @@ to pass under (the mission's own overhead filter excludes 0.45 m around G1). Off
 an ideal camera would have seen every invisible surface the 2026-11-21 tracks came near
 before the approach; that is an upper bound, not real depth returns.
 
-**Completion criteria.** Decide how such obstacles reach planning (a height-aware
-camera layer that excludes G1, or per-part envelopes), validate it in the arena, and
-until then evaluate in simulation with the world's known collision geometry (for
-example a keepout mask from the arena mesh, labelled ground truth) or exclude routes
-under furniture from validation runs.
+**Simulation evaluation (2026-11-21, local).** RoboCup arena missions in Gazebo now add a
+ground-truth-assisted overhead-obstacle map to both costmaps
+([overhead-obstacle maps](../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
+It blocks the recorded hazards and keeps G1's surroundings reachable, but every route
+between the start and G1 passes a 1.0 m opening, and mission-owned goals (the return home,
+parking legs planned from the far side) still cross openings without the explorer's
+passage handling; that, not the furniture, now blocks a live arena evaluation.
+
+**Completion criteria.** Decide how such obstacles reach planning outside simulation (a
+height-aware camera layer that excludes G1, or per-part envelopes) and validate it; give
+mission-owned goals the passage handling before an arena evaluation.
 
 ## MyBotShop follow-ups
 

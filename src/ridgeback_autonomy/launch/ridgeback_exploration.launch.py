@@ -385,6 +385,10 @@ def generate_launch_description():
         OpaqueFunction(function=resolve_launch_namespace),
         DeclareLaunchArgument('world', default_value='initial_test_world'),
         DeclareLaunchArgument(
+            'overhead_obstacles_map', default_value='',
+            description='Simulation evaluation only: ground-truth-assisted overhead-obstacle map '
+                        'YAML for both costmaps (see tools/overhead_obstacle_map.py); empty: off'),
+        DeclareLaunchArgument(
             'sim_ready_timeout',
             default_value=PythonExpression(
                 ["'300' if '", backend, "' == 'isaac' else '45'"]),
@@ -614,6 +618,7 @@ def generate_launch_description():
                         'namespace': namespace,
                         'use_sim_time': use_sim_time,
                         'mppi_visualize': mppi_visualize,
+                        'overhead_obstacles_map': LaunchConfiguration('overhead_obstacles_map'),
                     }.items(),
                 ),
                 gate_explorer,

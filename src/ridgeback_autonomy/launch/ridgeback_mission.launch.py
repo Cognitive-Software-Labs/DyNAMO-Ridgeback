@@ -76,6 +76,25 @@ def _parking_rviz(context):
     )]
 
 
+def _overhead_obstacles_map(context, backend):
+    """The ground-truth-assisted overhead-obstacle map for the requested Gazebo world, if one was
+    generated (tools/overhead_obstacle_map.py; only the RoboCup arena), else ''. Simulation
+    evaluation only. Its frame is the world's; SLAM's map starts at the spawn pose, so another
+    spawn than the map's is refused rather than misplaced."""
+    import json
+    world = LaunchConfiguration('world').perform(context)
+    if backend != 'gz':
+        return ''
+    base = os.path.join(get_package_share_directory('ridgeback_autonomy_gz'), 'sim', 'overhead_obstacles', world)
+    if not os.path.isfile(base + '.yaml'):
+        return ''
+    spawn = [float(context.launch_configurations.get(k, '0.0')) for k in ('x', 'y', 'yaw')]
+    valid = json.load(open(base + '.provenance.json'))['valid_spawn_xyyaw']
+    if any(abs(a - b) > 1e-6 for a, b in zip(spawn, valid)):
+        raise ValueError(f'the {world} overhead-obstacle map is valid only for spawn {valid}, not {spawn}')
+    return base + '.yaml'
+
+
 def _configure_simulation(context):
     def value(name):
         return LaunchConfiguration(name).perform(context)
@@ -102,6 +121,7 @@ def _configure_simulation(context):
     # world the caller requested.
     actions = [SetLaunchConfiguration('setup_path', selected),
                SetLaunchConfiguration('parking_world', value('world')),
+               SetLaunchConfiguration('overhead_obstacles_map', _overhead_obstacles_map(context, backend)),
                LogInfo(msg=f'Simulation robot declaration: {selected}robot.yaml; '
                        f'mission odometry: {value("odometry_topic")}')]
     if demo:
@@ -277,6 +297,8 @@ def generate_launch_description():
             launch_arguments={
                 'backend': backend,
                 'world': LaunchConfiguration('world'),
+                # Ground-truth-assisted overhead obstacles: the RoboCup arena only (simulation).
+                'overhead_obstacles_map': LaunchConfiguration('overhead_obstacles_map', default=''),
                 'namespace': namespace,
                 'use_sim_time': use_sim_time,
                 'setup_path': LaunchConfiguration('setup_path'),
