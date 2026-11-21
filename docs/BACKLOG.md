@@ -389,6 +389,14 @@ should stop choosing goals whose routes share a section that has already stalled
 the robot. Validate in a scene with a 0.9-1.2 m passage that the robot crosses it
 or refuses it, rather than wedging at its end.
 
+**Status (2026-11-21, local and unreviewed).** The explorer's goals now align before a
+passage, cross along a route checked against both live scans and watched on every scan,
+and remember refusals ([narrow passages](exploration/parking_mission_states.md#narrow-passages)).
+No live run has validated the scan-checked crossing yet, and mission-owned goals
+(observation views, parking legs, the return home) still cross passages unaided: on
+2026-11-21 the only free views of G1 lay beyond a 0.98 m doorway and the mission failed
+`g1_relocalization_failed`.
+
 ## Collision-envelope and navigation-footprint validation
 
 **Drive scope.** Retain the [Isaac planar drive](isaac/robot-model.md#why-this-abstraction-fits-the-current-work)
@@ -431,6 +439,23 @@ or footprint correction changes their inputs or measured behavior.
 [field measurement visit](plans/PHYSICAL_robot_measurements_and_validation.md#quick-measurements)
 flags visible protrusions; it does not supply a surveyed outline or contact and
 stopping proof. Those are separate tasks under this gate.
+
+## Obstacles outside the 2D LiDAR plane
+
+**Gap.** Both LiDARs scan at 0.25 m. The chassis reaches 0.31 m, the provisional
+basket 0.67 m and the mast with the D455 1.12 m above the floor
+([geometry](robot/geometry.md)). The RoboCup arena's collision mesh has table and
+shelf tops at 0.39-1.05 m that neither LiDAR sees; Nav2's costmaps and the explorer
+use only the LiDARs. Only the mission's planning grid adds what the camera saw at
+0.25-1.15 m within 1.6 m of G1 (parking, step back, closer views). On 2026-11-21 the
+mast passed 0.09 m (in plan) from a 0.78-0.91 m slab during an observation turn, and
+a frontier goal lay under a 1.04 m tabletop the mast would hit. The same run's chassis
+also passed within about 0.02 m of a cabinet the LiDARs do see, during ordinary Nav2
+driving: outside passages Nav2 keeps no 0.05 m margin.
+
+**Completion criteria.** Decide how such obstacles reach planning (for example the
+D455 depth stream as a costmap source, within its forward view), validate it in the
+arena, and until then exclude routes under furniture from validation runs.
 
 ## MyBotShop follow-ups
 
