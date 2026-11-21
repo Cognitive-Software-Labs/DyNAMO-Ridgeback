@@ -391,3 +391,68 @@ def retreat_problem(points_xy, grid, footprint, start, goal, margin_m=0.05, step
 
 def heading_error(robot_yaw, heading):
     return abs(normalize_angle(robot_yaw - heading))
+
+
+def crossing_route(passage, start, step=0.05):
+    """The crossing as poses every ``step`` at the release heading: from ``start`` (x, y) into
+    the centreline points still ahead of it, along them, then to the release pose."""
+    yaw = passage.release[2]
+    ux, uy = math.cos(passage.heading), math.sin(passage.heading)
+    along = lambda p: (p[0] - start[0]) * ux + (p[1] - start[1]) * uy
+    points = [tuple(start[:2])] + [p for p in passage.centreline if along(p) > step / 2] + \
+        [passage.release[:2]]
+    route = []
+    for a, b in zip(points, points[1:]):
+        route += _segment(a, b, yaw, step)[:-1]
+    return route + [(passage.release[0], passage.release[1], yaw)]
+
+
+def live_crossing(route, points_xy, grid, footprint, margin_m, max_shift_m=0.10, shift_step_m=0.01,
+                  turns_rad=(0.0, 0.0175, -0.0175, 0.035, -0.035)):
+    """(route, least, problem): the crossing turned about its start by one of ``turns_rad``
+    (chassis heading with it) and moved across by up to ``max_shift_m``, whichever gives the
+    footprint the most clearance to the live LiDAR returns (map points) over every pose; the
+    start stays where the robot stands.
+
+    The costmap's walls and the passage axis are where SLAM put them (2026-11-21: 0.06 m
+    beside the real jambs of a 1.0 m doorway; replaying the recorded scans, 1 deg of heading
+    moved the result by 0.03-0.05 m), so only the returns show the jambs where they are
+    relative to the robot. The chosen route must keep ``margin_m`` to every return at every
+    pose, the start included, and must not overlap a lethal or unknown costmap cell (what the
+    scanners cannot see from here); else ``problem`` says why and the passage is not entered."""
+    px, py = np.asarray(points_xy[0], float), np.asarray(points_xy[1], float)
+    lethal_unknown = blocked_cells(grid)
+    radius = max(math.hypot(x, y) for x, y in footprint) + margin_m
+
+    def live(pose):
+        near = np.hypot(px - pose[0], py - pose[1]) <= radius
+        if not near.any():
+            return math.inf
+        return float(points_to_polygon_distance(px[near], py[near],
+                                                rotated_footprint_vertices(footprint, *pose)).min())
+
+    sx, sy = route[0][0], route[0][1]
+    start = live(route[0])
+    best = None
+    for turn in turns_rad:
+        c, s = math.cos(turn), math.sin(turn)
+        turned = [(sx + c * (x - sx) - s * (y - sy), sy + s * (x - sx) + c * (y - sy), normalize_angle(a + turn))
+                  for x, y, a in route[1:]]
+        yaw = route[-1][2] + turn
+        nx, ny = -math.sin(yaw), math.cos(yaw)
+        for shift in sorted(np.arange(-max_shift_m, max_shift_m + shift_step_m / 2, shift_step_m), key=abs):
+            moved = [route[0]] + [(x + nx * shift, y + ny * shift, a) for x, y, a in turned]
+            least = start
+            for pose in moved[1:]:
+                least = min(least, live(pose))
+                if best is not None and least <= best[1] + 1e-6:
+                    break
+            if (best is None or least > best[1] + 1e-6) and all(
+                    _footprint_clearance(grid, lethal_unknown, footprint, p) > 0.0 for p in moved[1:]):
+                best = (moved, least)
+    if best is None:
+        return route, start, 'every crossing within 0.10 m of the checked line overlaps the costmap'
+    if best[1] < margin_m:
+        return best[0], best[1], (f'live LiDAR: the swept footprint would pass {best[1]:.3f} m from a '
+                                  f'return (needs {margin_m:.2f} m)')
+    return best[0], best[1], None

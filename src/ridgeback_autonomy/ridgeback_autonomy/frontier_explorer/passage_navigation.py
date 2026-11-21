@@ -19,6 +19,18 @@ explorer does not pick that goal again (and exploration can finish) until someth
 refusal depended on changes: the robot's pose, lethal cells around the passage, or, for a
 refusal caused by unmapped cells, how much of that area is mapped.
 
+The crossing leg itself is not a Nav2 navigation goal: Nav2's planner replans its own path
+(2026-11-21 RoboCup: up to 0.07 m beside the checked line) and SLAM places walls a few
+centimetres off (0.06 m there), so the robot passed a real jamb at 0.013 m. Stopped at the
+start, the crossing is checked again against both live scans, which show the jambs where they
+are relative to the robot: the route is moved across by up to 0.10 m to where the swept
+footprint keeps the margin to every return, or the passage is not entered. That exact route
+goes to Nav2's controller (FollowPath: no planner, no recoveries) under a speed limit, and
+every scan and odometry message checks the parking legs' LiDAR rule against it: the margin
+over the stopping path at the current velocity (lateral drift and any turn included, as the
+footprint is held at the robot's actual pose), nothing on the rest of the route, and fresh
+scans. A violation stops the crossing like a stall.
+
 A crossing that makes no progress (neither the pose nor Nav2's remaining distance changes
 over ``stall_window_s``, so slow motion under the collision monitor does not count) is
 cancelled. Once Nav2 has released it and odometry confirms the stop, both scans are fresh,
@@ -36,8 +48,9 @@ from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from builtin_interfaces.msg import Duration
 from geometry_msgs.msg import PoseStamped
-from nav2_msgs.action import BackUp, ComputePathToPose
-from nav_msgs.msg import Odometry
+from nav2_msgs.action import BackUp, ComputePathToPose, FollowPath
+from nav2_msgs.msg import SpeedLimit
+from nav_msgs.msg import Odometry, Path
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
 from rclpy.action import ActionClient
@@ -48,9 +61,9 @@ from tf2_ros import TransformException
 
 from ridgeback_autonomy.frontier_explorer.camera_coverage import map_view
 from ridgeback_autonomy.frontier_explorer.narrow_passage import (
-    PassageLimits, find_passage, heading_error, retreat_problem)
+    PassageLimits, crossing_route, find_passage, heading_error, live_crossing, retreat_problem)
 from ridgeback_autonomy.mission.motion_settlement import MotionSettlement
-from ridgeback_autonomy.mission.parking_clearance import scan_points
+from ridgeback_autonomy.mission.parking_clearance import ClearanceLimits, clearance_reason, scan_points
 from ridgeback_autonomy.mission.parking_geometry import (
     load_nav2_footprint, normalize_angle, parking_footprint)
 
@@ -79,17 +92,24 @@ class PassageNavigator:
         narrow_passage_odometry_topic='platform/odom/filtered',
         narrow_passage_lidar_topics=['sensors/lidar2d_0/scan', 'sensors/lidar2d_1/scan'],
         narrow_passage_path_timeout_s=5.0,
+        narrow_passage_cross_speed=0.15,                  # m/s, Nav2 speed limit while crossing
+        narrow_passage_controller='FollowPath',
+        narrow_passage_progress_checker='progress_checker',
     )
+    WATCH_PERIOD_S = 0.1
     REFUSALS_KEPT = 64               # bounded record of refused goals
     REPEAT_RADIUS_M = 0.30           # a goal this close to a refused one is the same goal
     MOVED_M = 0.25                   # the robot moved: refusals are judged again from here
     # Cells in a band along a refused passage (1.5 m beyond each end, 0.6 m to each side)
-    # that must change to plan it again: lethal ones that appeared or went (standing still on
-    # 2026-11-21 SLAM flipped at most 4-6 of ~1200 per 5 s, so 4 replans a refused goal at
-    # most 6 times in 683 s instead of every 6 s), or, for a refusal over unmapped cells,
-    # cells newly mapped.
+    # that must change to plan it again: lethal ones that appeared or went, and stayed so for
+    # PERSIST_S (the live costmap's obstacle layer flickers: 16 of 26 reconsiderations on
+    # 2026-11-21 came from cells that flipped back), or, for a refusal over unmapped cells,
+    # cells newly mapped. A goal is reconsidered for map changes at most MAP_RECONSIDERATIONS
+    # times until the robot moves.
     LETHAL_CHANGE_CELLS = 4
     MAPPED_CHANGE_CELLS = 20
+    PERSIST_S = 4.0
+    MAP_RECONSIDERATIONS = 3
     BAND_ALONG_M, BAND_ACROSS_M = 1.5, 0.6
     MAX_LEGS = 6                     # passage legs for one goal
 
@@ -114,9 +134,15 @@ class PassageNavigator:
         self.scan_age = float(p('scan_max_age_s'))
         self.settle_s = float(p('settle_timeout_s'))
         self.path_timeout = float(p('path_timeout_s'))
+        self.cross_speed = float(p('cross_speed'))
+        self.controller = str(p('controller'))
+        self.progress_checker = str(p('progress_checker'))
+        self.twist = None             # (vx, vy, wz, monotonic s) from the latest odometry
+        self._watched_s = 0.0
         self.crossing = None          # the current goal's passage legs and recovery state
         self.blocked = []             # (x, y) of passages found blocked, never crossed again
         self.refusals = []            # refused goals and what the refusal depended on
+        self.reconsidered = []        # [goal, map-change reconsiderations since the robot moved]
         self.unfinished = None        # a passage left where the map ended, robot still in it
         self._grid_cache = (None, None)
         self.reports = []             # one summary per crossing, for logs and tests
@@ -129,6 +155,8 @@ class PassageNavigator:
         group = MutuallyExclusiveCallbackGroup()
         self.path_client = ActionClient(node, ComputePathToPose, 'compute_path_to_pose')
         self.backup_client = ActionClient(node, BackUp, 'backup')
+        self.follow_client = ActionClient(node, FollowPath, 'follow_path')
+        self.speed_publisher = node.create_publisher(SpeedLimit, 'speed_limit', 10)
         self.param_client = node.create_client(SetParameters, 'controller_server/set_parameters')
         node.create_subscription(Odometry, str(p('odometry_topic')), self.on_odometry, 10,
                                  callback_group=group)
@@ -145,6 +173,8 @@ class PassageNavigator:
 
     def on_odometry(self, msg):
         t = msg.twist.twist
+        self.twist = (t.linear.x, t.linear.y, t.angular.z, time.monotonic())
+        self.watch()
         with self.node.mission_guard.lock:
             self.motion.observe((t.linear.x, t.linear.y, t.linear.z, t.angular.x, t.angular.y, t.angular.z),
                                 Time.from_msg(msg.header.stamp).nanoseconds,
@@ -153,6 +183,7 @@ class PassageNavigator:
 
     def on_scan(self, topic, msg):
         self.scans[topic] = (msg, time.monotonic())
+        self.watch()
 
     def robot_pose(self):
         try:
@@ -162,10 +193,11 @@ class PassageNavigator:
             return None
         return t.translation.x, t.translation.y, _yaw(t.rotation)
 
-    def live_points(self, robot):
-        """Map (xs, ys) of both scans' returns, or why they cannot be used now."""
+    def base_points(self):
+        """(xs, ys, oldest age s) of both scans' returns in the base frame, or why they cannot
+        be used now."""
         import numpy as np
-        xs, ys = [], []
+        xs, ys, age = [], [], 0.0
         for topic in self.node.get_parameter('narrow_passage_lidar_topics').value:
             entry = self.scans.get(topic)
             if entry is None or time.monotonic() - entry[1] > self.scan_age:
@@ -177,10 +209,19 @@ class PassageNavigator:
             except TransformException:
                 return f'lidar_frame_unavailable: {scan.header.frame_id}'
             bx, by = scan_points(scan, (t.translation.x, t.translation.y, _yaw(t.rotation)))
-            c, s = math.cos(robot[2]), math.sin(robot[2])
-            xs.append(robot[0] + c * bx - s * by)
-            ys.append(robot[1] + s * bx + c * by)
-        return np.concatenate(xs), np.concatenate(ys)
+            xs.append(bx)
+            ys.append(by)
+            age = max(age, time.monotonic() - entry[1])
+        return np.concatenate(xs), np.concatenate(ys), age
+
+    def live_points(self, robot):
+        """Map (xs, ys) of both scans' returns, or why they cannot be used now."""
+        points = self.base_points()
+        if isinstance(points, str):
+            return points
+        bx, by, _ = points
+        c, s = math.cos(robot[2]), math.sin(robot[2])
+        return robot[0] + c * bx - s * by, robot[1] + s * bx + c * by
 
     # Starting a goal.
 
@@ -271,7 +312,7 @@ class PassageNavigator:
                 f'{passage.align[1]:.2f}) heading {math.degrees(passage.align[2]):.0f} deg to {release}'
                 + (' (where the map ends)' if passage.partial else ''))
             if passage.mode == 'in_place':
-                self._leg('cross', passage.release, self.cross_tol)
+                self._cross()
             else:
                 self._leg('align', passage.align, self.align_tol)
 
@@ -377,8 +418,9 @@ class PassageNavigator:
             robot = self.robot_pose()
             if robot is None or heading_error(robot[2], heading) > self.max_aligned:
                 return self._fail('not aligned with the passage after the alignment leg', blocked=False)
-            return self._leg('cross', c['passage'].release, self.cross_tol)
+            return self._cross()
         if phase == 'cross':
+            self._speed(0.0)
             # A fresh plan from here: the rest of the way may hold another passage, or more of
             # this one now that the LiDAR sees past where the map ended.
             c['notes'].append('crossed as far as mapped' if c['passage'].partial else 'crossed')
@@ -433,21 +475,122 @@ class PassageNavigator:
                 c['window'] = (now, robot, None)                # moving: a fresh window
                 return
             if now - start_s >= self.stall_s and now - c.get('best_s', start_s) >= self.stall_s:
-                c['notes'].append(f'stalled: moved {moved:.3f} m in {now - start_s:.0f} s')
-                self.node.get_logger().warning(
-                    f'Narrow-passage crossing stalled ({moved:.3f} m in {now - start_s:.0f} s); cancelling')
-                if c['attempts'] >= 1:
-                    c['phase'] = 'stall_final'
-                    self.node.mission_guard.cancel()
-                    return self._fail('second crossing attempt stalled', blocked=True, cancelled=True)
-                c['phase'] = 'stall_cancel'
-                self.node.mission_guard.cancel()
+                return self._stop_crossing(f'stalled: moved {moved:.3f} m in {now - start_s:.0f} s',
+                                           'second crossing attempt stalled')
             return
         if c['phase'] == 'settle':
             if self.motion.ready(self.node.get_clock().now().nanoseconds, now):
                 return self._retreat()
             if now >= c['deadline']:
                 return self._fail(f'stop not confirmed: {self.motion.explain()}', blocked=True)
+
+    def _stop_crossing(self, why, final):
+        """Cancel the crossing leg; the recovery below follows once Nav2 has released it. A
+        second stop ends the goal there, the passage marked blocked."""
+        c = self.crossing
+        c['notes'].append(why)
+        self._speed(0.0)
+        self.node.get_logger().warning(f'Narrow-passage crossing stopped: {why}; cancelling')
+        if c['attempts'] >= 1:
+            c['phase'] = 'stall_final'
+            self.node.mission_guard.cancel()
+            return self._fail(f'{final}: {why}', blocked=True, cancelled=True)
+        c['phase'] = 'stall_cancel'
+        self.node.mission_guard.cancel()
+
+    # The crossing leg.
+
+    def _cross(self):
+        """From where the robot stopped (aligned, or already in the passage): check the route
+        against both live scans, move it across to where they show the margin kept, and send
+        exactly that route to Nav2's controller. Not entered when the scans do not allow it."""
+        c, node = self.crossing, self.node
+        passage = c['passage']
+        robot, grid = self.robot_pose(), self._grid()
+        if robot is None or grid is None:
+            return self._fail('robot pose or costmap unavailable for the crossing', blocked=False)
+        points = self.live_points(robot)
+        if isinstance(points, str):
+            return self._fail(f'crossing not started: {points}', blocked=False)
+        route, least, problem = live_crossing(crossing_route(passage, robot), points, grid, self.footprint,
+                                              self.limits.margin_m)
+        if problem is not None:
+            passage.problem, passage.kind = problem, 'blocked'
+            self._remember_refusal(c, passage, grid, robot)
+            return self._fail(f'passage refused (blocked): {problem}', blocked=False)
+        shift = math.hypot(route[-1][0] - passage.release[0], route[-1][1] - passage.release[1])
+        c['notes'].append(f'live clearance {least:.3f} m, route moved {shift:.2f} m to the scans')
+        c.update(phase='cross', leg_pose=route[-1], route=route, window=None, best=None)
+
+        def tolerance_set(ok):
+            with node.mission_guard.lock:
+                if c is not self.crossing or c['phase'] != 'cross':
+                    return
+                if not ok:
+                    return self._fail('goal checker tolerance not applied', blocked=False)
+                guard = node.mission_guard
+                if not guard.allowed() or guard.handle is not None or not self.follow_client.server_is_ready():
+                    return self._fail('exploration paused or Nav2 controller unavailable', blocked=False)
+                goal = FollowPath.Goal()
+                goal.path = Path()
+                goal.path.header.frame_id = node.current_costmap_frame()
+                goal.path.header.stamp = node.get_clock().now().to_msg()
+                goal.path.poses = [self._pose(*pose) for pose in route]
+                goal.controller_id = self.controller
+                goal.goal_checker_id = self.checker
+                goal.progress_checker_id = self.progress_checker
+                self._speed(self.cross_speed)
+                guard.goal_pending = True
+                c.update(window=(time.monotonic(), robot, None), best=None)
+                node.get_logger().info(
+                    f'Crossing along the checked route ({len(route)} poses, live clearance {least:.3f} m, '
+                    f'{self.cross_speed:.2f} m/s)')
+                self.follow_client.send_goal_async(goal).add_done_callback(node._goal_response_callback)
+        self._set_tolerance(self.cross_tol, tolerance_set)
+
+    def _speed(self, limit):
+        """Nav2's speed limit (m/s); 0 lifts it."""
+        msg = SpeedLimit()
+        msg.header.stamp = self.node.get_clock().now().to_msg()
+        msg.percentage = False
+        msg.speed_limit = float(limit)
+        self.speed_publisher.publish(msg)
+
+    def watch(self):
+        """On every scan and odometry message during the crossing leg: the parking legs' LiDAR
+        rule at the robot's actual pose (fresh scans, the margin over the stopping path at the
+        current velocity, nothing on the rest of the route)."""
+        c, guard = self.crossing, self.node.mission_guard
+        if c is None or c.get('phase') != 'cross' or not c.get('route'):
+            return
+        if guard.handle is None and not guard.goal_pending:
+            return                      # the route is not driving yet
+        now = time.monotonic()
+        if now - self._watched_s < self.WATCH_PERIOD_S:
+            return
+        self._watched_s = now
+        robot = self.robot_pose()
+        points = self.base_points()
+        twist = self.twist
+        if robot is None:
+            why = 'robot pose unavailable'
+        elif isinstance(points, str):
+            why = points
+        elif twist is None or now - twist[3] > self.scan_age:
+            why = 'odometry stale'
+        else:
+            result = clearance_reason(points[:2], self.footprint, twist[:3], points[2], robot, c['route'],
+                                      (robot[0] + 1e6, robot[1]), 0.0,
+                                      limits=ClearanceLimits(margin_m=self.limits.margin_m,
+                                                             scan_max_age_s=self.scan_age))
+            why = result.reason
+            if why is not None and result.nearest_m is not None:
+                why += f' (nearest return {result.nearest_m:.3f} m)'
+        if why is None:
+            return
+        with self.node.mission_guard.lock:
+            if c is self.crossing and c['phase'] == 'cross':
+                self._stop_crossing(why, 'second crossing attempt stopped')
 
     def _retreat(self):
         c = self.crossing
@@ -494,6 +637,8 @@ class PassageNavigator:
         restore here could loosen the one it just set."""
         c, self.crossing = self.crossing, None
         if c is not None:
+            if c.get('route'):
+                self._speed(0.0)
             self._report(c, f'abandoned: {why}')
             self.node.current_goal = None
 
@@ -501,6 +646,8 @@ class PassageNavigator:
         c, self.crossing = self.crossing, None
         if c is None:
             return
+        if c.get('route'):
+            self._speed(0.0)
         passage = c.get('passage')
         if blocked and passage is not None:
             self.blocked.append(passage.centreline[len(passage.centreline) // 2])
@@ -545,18 +692,29 @@ class PassageNavigator:
 
     @staticmethod
     def _differences(grid, cells):
-        """(lethal cells that appeared or went, cells newly mapped) since ``cells``, over the
-        part still on the (rolling) costmap."""
+        """(mask of lethal cells that appeared or went, count of cells newly mapped) since
+        ``cells``, over the part still on the (rolling) costmap."""
+        import numpy as np
         corner, lethal, unknown = cells
+        changed = np.zeros(lethal.shape, bool)
         r0, c0 = grid.cell_of(*corner)
         h, w = grid.shape
         rr0, cc0 = max(r0, 0), max(c0, 0)
         rr1, cc1 = min(r0 + lethal.shape[0], h), min(c0 + lethal.shape[1], w)
         if rr1 <= rr0 or cc1 <= cc0:
-            return 0, 0
+            return changed, 0
         sub = grid.data[rr0:rr1, cc0:cc1]
         old = (slice(rr0 - r0, rr1 - r0), slice(cc0 - c0, cc1 - c0))
-        return int(((sub >= 100) != lethal[old]).sum()), int((unknown[old] & (sub >= 0)).sum())
+        changed[old] = (sub >= 100) != lethal[old]
+        return changed, int((unknown[old] & (sub >= 0)).sum())
+
+    def _reconsiderations(self, goal):
+        for entry in self.reconsidered:
+            if math.dist(entry[0], goal) <= self.REPEAT_RADIUS_M:
+                return entry
+        self.reconsidered.append([goal, 0])
+        del self.reconsidered[:-self.REFUSALS_KEPT]
+        return self.reconsidered[-1]
 
     def _remember_refusal(self, crossing, passage, grid, robot):
         self.refusals.append(dict(goal=tuple(crossing['target']), robot=robot, kind=passage.kind,
@@ -570,14 +728,23 @@ class PassageNavigator:
                 math.dist(robot[:2], was[:2]) > self.MOVED_M
                 or heading_error(robot[2], was[2]) > self.max_aligned):
             return 'the robot moved'
-        if grid is None:
+        if grid is None or self._reconsiderations(record['goal'])[1] >= self.MAP_RECONSIDERATIONS:
             return None
-        lethal, mapped = self._differences(grid, record['cells'])
-        if lethal >= self.LETHAL_CHANGE_CELLS:
-            return f'{lethal} lethal cells changed along the passage'
+        changed, mapped = self._differences(grid, record['cells'])
         if record['kind'] == 'unknown' and mapped >= self.MAPPED_CHANGE_CELLS:
             return f'{mapped} cells newly mapped along the passage'
-        return None
+        if changed.sum() < self.LETHAL_CHANGE_CELLS:
+            record['pending'] = None
+            return None
+        # Only cells that are still changed after PERSIST_S count: flicker flips back.
+        now, pending = time.monotonic(), record.get('pending')
+        if pending is None or not (pending[0] & changed).any():
+            record['pending'] = (changed, now)
+            return None
+        lasting = pending[0] & changed
+        if now - pending[1] < self.PERSIST_S or lasting.sum() < self.LETHAL_CHANGE_CELLS:
+            return None
+        return f'{int(lasting.sum())} lethal cells changed along the passage for {now - pending[1]:.0f} s'
 
     def refused(self, goal_xy):
         """Why a goal near ``goal_xy`` (map) was refused, while nothing that refusal depended
@@ -592,6 +759,8 @@ class PassageNavigator:
             change = self._change(record, robot, grid)
             if change is None:
                 return record['why']
+            count = self._reconsiderations(record['goal'])
+            count[1] = 0 if change == 'the robot moved' else count[1] + 1
             self.refusals.remove(record)
             self.node.get_logger().info(
                 f'Narrow passage: reconsidering the goal near ({goal_xy[0]:.2f}, {goal_xy[1]:.2f}) '

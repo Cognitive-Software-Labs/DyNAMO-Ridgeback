@@ -151,15 +151,27 @@ nearest pose where it can (at most 2 m, checked like the stall retreat below), o
 goal; otherwise it is refused and stays. Unmapped cells never count as free: a crossing ends
 at the last pose the map shows clear (or at the alignment pose, to look) and plans again,
 and a passage left that way is finished straight before any later goal may turn the robot.
-Both passage legs use Nav2's `navigate_w_replanning_time.xml` tree, which has no spin or
+The alignment leg uses Nav2's `navigate_w_replanning_time.xml` tree, which has no spin or
 back-up recovery.
+
+The crossing itself is not a navigation goal. On 2026-11-21 Nav2 replanned the checked line
+(up to 0.07 m beside it), SLAM had the jambs 0.06 m off, and the robot passed one at 0.013 m.
+Stopped at the start, the route is checked against both live scans, turned by up to 2 deg and
+moved across by up to 0.10 m to where the swept footprint keeps 0.05 m to every return (and
+overlaps no lethal or unknown cell), or the passage is not entered. That exact route goes to
+the controller (`FollowPath`: no planner, no recoveries) at a 0.15 m/s Nav2 speed limit. Every
+scan and odometry message applies the parking legs' LiDAR rule at the robot's actual pose:
+fresh scans, 0.05 m over the stopping path at the current velocity, nothing on the rest of the
+route. Lateral drift or a turn therefore stop it once the clearance they leave falls below
+that, whatever the cause; the stop is handled like a stall below.
 
 A passage that cannot be crossed is refused like an unreachable goal and remembered (64
 goals): the explorer skips that goal, even in its blacklist fallback, until the robot moves
-0.25 m or turns 0.25 rad, 4 lethal cells change in a band along the passage, or, for a
-refusal over unmapped cells, 20 of them are mapped. Standing still, SLAM noise would replan
-one refused goal at most 6 times in 683 s; on 2026-11-21 refused goals were picked 121 times
-and exploration never finished.
+0.25 m or turns 0.25 rad, 4 lethal cells in a band along the passage change and stay changed
+for 4 s, or, for a refusal over unmapped cells, 20 of them are mapped. Map changes replan one
+goal at most 3 times before the robot moves. On 2026-11-21 refused goals were first picked
+121 times; then, with a 4-cell rule but no persistence, live costmap flicker caused 16 of 26
+reconsiderations.
 
 A crossing that neither moves 0.03 m nor reduces Nav2's remaining distance for 12 s is
 cancelled. After Nav2 releases it and odometry confirms the stop, with both scans at most
