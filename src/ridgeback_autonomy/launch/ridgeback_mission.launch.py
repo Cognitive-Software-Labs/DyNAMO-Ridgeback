@@ -305,6 +305,7 @@ def generate_launch_description():
                 # The G1 search turns the camera toward unseen directions at frontier stops,
                 # confirming each stop on the mission's own odometry.
                 'camera_observation_enabled': mission_enabled,
+                'narrow_passage_enabled': mission_enabled,
                 'camera_observation_odometry_topic': LaunchConfiguration('odometry_topic'),
             }.items(),
         ),

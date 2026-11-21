@@ -23,7 +23,10 @@ def generate_launch_description():
             'localization_progress_timeout':'15.0', 'cancellation_timeout':'5.0',
             # G1-search observation turns at frontier stops: the parking mission only.
             'camera_observation_enabled':'false',
-            'camera_observation_odometry_topic':'platform/odom/filtered'}.items()],
+            'camera_observation_odometry_topic':'platform/odom/filtered',
+            # Align before narrow passages, cross, one retreat and retry: the parking mission only.
+            'narrow_passage_enabled':'false',
+            'narrow_passage_odometry_topic':'platform/odom/filtered'}.items()],
 
         Node(
             package='ridgeback_autonomy',
@@ -35,7 +38,8 @@ def generate_launch_description():
                 frontier_explorer_params_file,
                 {'use_sim_time': use_sim_time, **{k: LaunchConfiguration(k) for k in (
                     'localization_required', 'startup_paused', 'health_timeout', 'localization_progress_timeout', 'cancellation_timeout',
-                    'camera_observation_enabled', 'camera_observation_odometry_topic')}},
+                    'camera_observation_enabled', 'camera_observation_odometry_topic',
+                    'narrow_passage_enabled', 'narrow_passage_odometry_topic')}},
             ],
             remappings=[
                 ('/tf', 'tf'),

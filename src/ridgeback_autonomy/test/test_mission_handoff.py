@@ -161,6 +161,7 @@ def test_any_terminal_result_settles_goal_during_pause(guard_factory, status):
         get_logger=lambda: logger,
         _focus=None,
         observer=SimpleNamespace(begin=lambda **_: False),   # camera observation off
+        passages=SimpleNamespace(active=False),               # no narrow-passage crossing
     )
     result = Future()
     result.set_result(SimpleNamespace(status=status))

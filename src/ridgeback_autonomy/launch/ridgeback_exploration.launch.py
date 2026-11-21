@@ -521,6 +521,10 @@ def generate_launch_description():
                               choices=['true', 'false'],
                               description='Turn the camera toward unseen directions at frontier '
                                           'stops (the parking mission\'s G1 search)'),
+        DeclareLaunchArgument('narrow_passage_enabled', default_value='false',
+                              choices=['true', 'false'],
+                              description='Align before narrow passages, cross at that heading, and '
+                                          'retreat and retry once if a crossing stalls'),
         DeclareLaunchArgument('camera_observation_odometry_topic',
                               default_value='platform/odom/filtered',
                               description='Odometry that confirms the stop before an observation turn'),
@@ -632,6 +636,9 @@ def generate_launch_description():
                         'cancellation_timeout': LaunchConfiguration('cancellation_timeout'),
                         'camera_observation_enabled': LaunchConfiguration('camera_observation_enabled'),
                         'camera_observation_odometry_topic': LaunchConfiguration(
+                            'camera_observation_odometry_topic'),
+                        'narrow_passage_enabled': LaunchConfiguration('narrow_passage_enabled'),
+                        'narrow_passage_odometry_topic': LaunchConfiguration(
                             'camera_observation_odometry_topic'),
                     }.items(),
                     condition=launch.conditions.IfCondition(

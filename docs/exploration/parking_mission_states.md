@@ -127,6 +127,30 @@ unseen gain becomes an ordinary frontier goal, observed on arrival. At most 8 vi
 in 300 s, and only while 15 s of turn budget remain. Only then, with no useful viewpoint
 left, does the explorer report `exploration_complete` (`g1_not_found` below).
 
+### Narrow passages
+
+On 2026-11-21 (RoboCup arena) the robot entered a 1.0 m doorway about 50 deg off its axis
+and stopped with the basket corner on the jamb: LiDAR returns inside the footprint held the
+collision monitor and every MPPI trajectory at zero for 520 s, and no in-place turn was
+free. For the parking mission's explorer (`narrow_passage_enabled`), each goal is planned
+first with Nav2's planner. Where the narrowest free chord through a path point is below the
+robot's turning diameter plus 0.10 m, a passage runs across that chord. It fits when that
+width leaves 0.05 m each side of the 0.80 m basket-aware footprint and the aligned
+footprint keeps 0.05 m to every lethal or unknown costmap cell along the crossing; then the
+robot drives to an alignment pose before it where it can turn (tight goal checker), crosses
+at that heading to a pose beyond it, and resumes the goal with the shared checker. Both
+passage legs use Nav2's `navigate_w_replanning_time.xml` tree, which has no spin or
+back-up recovery. A passage that does not fit is refused like an unreachable goal.
+
+A crossing that neither moves 0.03 m nor reduces Nav2's remaining distance for 12 s is
+cancelled. After Nav2 releases it and odometry confirms the stop, with both scans at most
+0.5 s old and the robot still aligned, a straight backward retreat to the alignment pose
+must keep 0.05 m to costmap cells and live returns (a return already touched may only get
+farther); then Nav2's BackUp at 0.05 m/s, a realignment, and one more crossing on a fresh
+plan. Anything else, or a second stall, stops there and marks the passage blocked. A pause
+for G1 abandons the crossing without blocking it. Mission-owned goals (parking legs, the
+return home) do not use this.
+
 ### Search without G1
 
 The explorer repeats `exploration_complete` every tick while it has no frontier, and

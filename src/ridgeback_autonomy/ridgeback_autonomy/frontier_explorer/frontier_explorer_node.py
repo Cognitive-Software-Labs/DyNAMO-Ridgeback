@@ -2,6 +2,7 @@
 from ridgeback_autonomy.frontier_explorer.mission_guard import MissionGuard
 from ridgeback_autonomy.frontier_explorer.camera_observation import CameraObserver
 from ridgeback_autonomy.frontier_explorer.camera_coverage import camera_frontier_map, map_view
+from ridgeback_autonomy.frontier_explorer.passage_navigation import PassageNavigator
 
 import math
 import time as _time
@@ -143,6 +144,8 @@ class FrontierExplorerNode(Node):
         self.mission_guard = MissionGuard(self)
         # Parking mission only: look around at frontier stops for G1 (off by default).
         self.observer = CameraObserver(self)
+        # Parking mission only: align before narrow passages, cross, retreat and retry once.
+        self.passages = PassageNavigator(self)
         # Startup and retry timing (wall clock so it's immune to sim-time jumps)
         self._start_wall_time = _time.time()
         self._retry_after_wall_time = 0.0
@@ -232,6 +235,9 @@ class FrontierExplorerNode(Node):
         with self.mission_guard.lock:
             if self.observer.active and self.mission_guard.paused:
                 self.observer.on_paused()
+            if (self.passages.active and self.mission_guard.paused and self.mission_guard.handle is None
+                    and not self.mission_guard.goal_pending):
+                self.passages.abandon('exploration paused')
         if not self.mission_guard.allowed():
             return
         if self.current_costmap is None or self.robot_awareness_map is None:
@@ -254,6 +260,14 @@ class FrontierExplorerNode(Node):
                 if self.observer.active:
                     # Observation turns at the last stop first; no new frontier meanwhile.
                     self.observer.poll()
+                    return
+                if self.passages.active:
+                    # A narrow-passage crossing watches its own legs for a stall; only the
+                    # legs outside the passage keep the explorer's progress timeout.
+                    phase = self.passages.crossing['phase']
+                    self.passages.poll()
+                    if phase in ('align', 'realign') and self.current_goal is not None:
+                        self.check_goal_progress()
                     return
             # Check if we need to select a new goal
             if self.current_goal is None:
@@ -377,7 +391,13 @@ class FrontierExplorerNode(Node):
             f'world ({best_frontier_world[0]:.2f}, {best_frontier_world[1]:.2f})'
         )
 
-        if not self.send_goal_to_nav2(best_frontier_world, self.grid_to_world(robot_pos)):
+        if self.passages.enabled:
+            # The planned path is checked for narrow passages before anything drives.
+            with self.mission_guard.lock:
+                if not self.mission_guard.allowed() or not self.passages.navigate(
+                        best_frontier_world, self.grid_to_world(robot_pos)):
+                    return
+        elif not self.send_goal_to_nav2(best_frontier_world, self.grid_to_world(robot_pos)):
             # Nothing was sent — leaving current_goal unset lets the next
             # tick retry instead of idling until the progress timeout
             # blacklists a goal nav2 never saw
@@ -660,6 +680,7 @@ class FrontierExplorerNode(Node):
         distance = feedback_msg.feedback.distance_remaining
         if distance <= 0.0:
             return
+        self.passages.on_feedback(distance)
         if self._goal_best_distance is None or \
                 distance < self._goal_best_distance - 0.1:
             self._goal_best_distance = distance
@@ -677,13 +698,14 @@ class FrontierExplorerNode(Node):
         
         return (world_x, world_y)
     
-    def send_goal_to_nav2(self, target_position, start_position=None):
+    def send_goal_to_nav2(self, target_position, start_position=None, *, yaw=None, behavior_tree=''):
         with self.mission_guard.lock:
             if not self.mission_guard.allowed() or self.mission_guard.handle is not None:
                 return False
             self.mission_guard.goal_pending = True
             try:
-                sent = self._send_goal_to_nav2(target_position, start_position)
+                sent = self._send_goal_to_nav2(target_position, start_position, yaw=yaw,
+                                               behavior_tree=behavior_tree)
             except Exception:
                 self.mission_guard.goal_pending = False
                 raise
@@ -691,8 +713,9 @@ class FrontierExplorerNode(Node):
                 self.mission_guard.goal_pending = False
             return sent
 
-    def _send_goal_to_nav2(self, target_position, start_position=None):
-        """Send goal to Nav2 NavigateToPose action. Returns True if sent."""
+    def _send_goal_to_nav2(self, target_position, start_position=None, *, yaw=None, behavior_tree=''):
+        """Send goal to Nav2 NavigateToPose action. Returns True if sent. ``yaw`` fixes the
+        goal heading; ``behavior_tree`` replaces Nav2's default tree for this goal only."""
         goal_msg = NavigateToPose.Goal()
         goal_msg.pose = PoseStamped()
         goal_msg.pose.header.frame_id = self.current_costmap.header.frame_id
@@ -706,7 +729,11 @@ class FrontierExplorerNode(Node):
         # camera also looks into the frontier being explored. With a fixed yaw the
         # base arrived and then had to turn on the spot, which walls beside a
         # doorway block.
-        if start_position is None:
+        goal_msg.behavior_tree = behavior_tree
+        if yaw is not None:
+            goal_msg.pose.pose.orientation.z = float(np.sin(yaw / 2.0))
+            goal_msg.pose.pose.orientation.w = float(np.cos(yaw / 2.0))
+        elif start_position is None:
             goal_msg.pose.pose.orientation.w = 1.0
         else:
             qz, qw = facing_quaternion(start_position, target_position)
@@ -743,6 +770,8 @@ class FrontierExplorerNode(Node):
             return
         if not goal_handle.accepted:
             self.get_logger().warn('Goal rejected by Nav2, will retry.')
+            if self.passages.active:
+                self.passages._fail('Nav2 rejected a passage leg', blocked=False)
             self.current_goal = None
             self.mission_guard._publish_status_locked()
             return
@@ -772,6 +801,11 @@ class FrontierExplorerNode(Node):
             self.mission_guard.pause('Navigation result is not terminal')
             return
         self.mission_guard.finished(goal_handle)
+        if self.passages.active:
+            # A passage leg or the retreat: the crossing decides what follows.
+            self._current_goal_handle = None
+            self.passages.on_leg_result(status)
+            return
         if status == GoalStatus.STATUS_SUCCEEDED:
             self.get_logger().info('Goal succeeded, selecting next frontier.')
             if self.current_goal is not None:
