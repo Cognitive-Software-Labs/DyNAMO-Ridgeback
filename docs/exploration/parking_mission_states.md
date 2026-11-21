@@ -156,7 +156,9 @@ back-up recovery.
 
 The crossing itself is not a navigation goal. On 2026-11-21 Nav2 replanned the checked line
 (up to 0.07 m beside it), SLAM had the jambs 0.06 m off, and the robot passed one at 0.013 m.
-Stopped at the start, the route is checked against both live scans, turned by up to 2 deg and
+Stopped at the start, from where the robot actually stands and faces (localization at most 0.5 s
+old, its footprint there and its turn to the crossing heading, in place and within the first
+0.25 m), the route is checked against both live scans, turned by up to 2 deg and
 moved across by up to 0.10 m to where the swept footprint keeps 0.05 m to every return (and
 overlaps no lethal or unknown cell), or the passage is not entered. That exact route goes to
 the controller (`FollowPath`: no planner, no recoveries) at a 0.15 m/s Nav2 speed limit. Every

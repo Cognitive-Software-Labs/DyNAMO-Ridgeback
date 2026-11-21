@@ -32,6 +32,7 @@ from ridgeback_autonomy.mission.parking_geometry import normalize_angle, rotated
 from ridgeback_autonomy.mission.parking_planner import points_to_polygon_distance
 
 LETHAL = 100          # nav_msgs/OccupancyGrid value of a lethal costmap cell
+TURN_WITHIN_M = 0.25  # a crossing's turn to its heading is done within this of its start
 
 
 @dataclass(frozen=True)
@@ -394,8 +395,9 @@ def heading_error(robot_yaw, heading):
 
 
 def crossing_route(passage, start, step=0.05):
-    """The crossing as poses every ``step`` at the release heading: from ``start`` (x, y) into
-    the centreline points still ahead of it, along them, then to the release pose."""
+    """The crossing as poses every ``step``: from ``start`` (x, y, the robot's actual heading)
+    into the centreline points still ahead of it, turning to the release heading on the way in,
+    then along them at that heading to the release pose."""
     yaw = passage.release[2]
     ux, uy = math.cos(passage.heading), math.sin(passage.heading)
     along = lambda p: (p[0] - start[0]) * ux + (p[1] - start[1]) * uy
@@ -404,7 +406,16 @@ def crossing_route(passage, start, step=0.05):
     route = []
     for a, b in zip(points, points[1:]):
         route += _segment(a, b, yaw, step)[:-1]
-    return route + [(passage.release[0], passage.release[1], yaw)]
+    route.append((passage.release[0], passage.release[1], yaw))
+    if len(start) > 2:
+        # The turn from the actual heading is finished within the first TURN_WITHIN_M of the
+        # way in, before the footprint reaches the passage (live_crossing checks it, and the
+        # turn in place, against the scans).
+        into = max(1, min(len(_segment(points[0], points[1], yaw, step)) - 1, int(round(TURN_WITHIN_M / step))))
+        turn = normalize_angle(yaw - start[2])
+        route[:into] = [(x, y, normalize_angle(start[2] + turn * k / into)) for k, (x, y, _) in
+                        enumerate(route[:into])]
+    return route
 
 
 def live_crossing(route, points_xy, grid, footprint, margin_m, max_shift_m=0.10, shift_step_m=0.01,
@@ -413,6 +424,9 @@ def live_crossing(route, points_xy, grid, footprint, margin_m, max_shift_m=0.10,
     (chassis heading with it) and moved across by up to ``max_shift_m``, whichever gives the
     footprint the most clearance to the live LiDAR returns (map points) over every pose; the
     start stays where the robot stands.
+
+    ``route[0]`` is the robot's actual pose: its footprint there and turning in place to the
+    crossing heading are checked as well.
 
     The costmap's walls and the passage axis are where SLAM put them (2026-11-21: 0.06 m
     beside the real jambs of a 1.0 m doorway; replaying the recorded scans, 1 deg of heading
@@ -432,7 +446,14 @@ def live_crossing(route, points_xy, grid, footprint, margin_m, max_shift_m=0.10,
                                                 rotated_footprint_vertices(footprint, *pose)).min())
 
     sx, sy = route[0][0], route[0][1]
-    start = live(route[0])
+    # The robot as it stands, and turning in place from its heading to the crossing heading
+    # (the controller may turn before it moves): both must keep the margin, unshifted.
+    turn = normalize_angle(route[-1][2] - route[0][2])
+    steps = max(1, int(math.ceil(abs(turn) / 0.05)))
+    in_place = [(sx, sy, normalize_angle(route[0][2] + turn * k / steps)) for k in range(steps + 1)]
+    if not all(_footprint_clearance(grid, lethal_unknown, footprint, p) > 0.0 for p in in_place):
+        return route, 0.0, 'the turn to the crossing heading where the robot stands overlaps the costmap'
+    start = min(live(p) for p in in_place)
     best = None
     for turn in turns_rad:
         c, s = math.cos(turn), math.sin(turn)

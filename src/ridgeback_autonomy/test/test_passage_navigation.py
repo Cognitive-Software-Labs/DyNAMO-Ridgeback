@@ -98,7 +98,7 @@ def explorer(monkeypatch):
         speeds = []
         p.speed_publisher = SimpleNamespace(publish=lambda msg: speeds.append(msg.speed_limit))
         state = {'pose': (2.5, 5.0, 0.0)}
-        p.robot_pose = lambda: state['pose']
+        p.robot_pose = lambda **kw: state['pose']
         p.live_points = lambda robot: (np.zeros(0), np.zeros(0))
         p.motion.ready = lambda *a: True
         sent = []
@@ -652,3 +652,45 @@ def test_a_goal_is_replanned_for_map_changes_at_most_three_times_until_the_robot
     assert p.refused((7.5, 5.0))                                        # no fourth time
     node.test.state['pose'] = (2.0, 3.0, 0.0)
     assert p.refused((7.5, 5.0)) is None                               # moved: judged afresh
+
+
+# The entry check starts from where the robot actually stands and faces.
+
+def aligned_at(node, pose, points):
+    scans_of(node, points)
+    c = start_crossing(node)
+    align, yaw, _ = node.test.sent[-1]
+    finish_leg(node, pose=pose)                                    # where the alignment leg stopped
+    return c
+
+
+def test_a_robot_stopped_turned_into_a_jamb_is_not_sent_in(explorer):
+    node = explorer()
+    # 0.24 rad is still "aligned" (0.25), but stopped there the turned basket corner is within
+    # 0.05 m of the jamb; checking from the route's heading instead would have sent it in.
+    c = aligned_at(node, (4.75, 5.0, 0.24), jambs())
+    assert node.passages.crossing is None and node.passages.follow_client.calls == []
+    assert 'live LiDAR' in node.passages.reports[-1]['outcome']
+
+
+def test_a_heading_error_where_the_robot_can_turn_is_turned_out_on_the_way_in(explorer):
+    node = explorer()
+    c = aligned_at(node, (4.16, 5.0, 0.2), jambs())
+    assert c['phase'] == 'cross'
+    goal, _ = node.passages.follow_client.calls[-1]
+    yaws = [2 * math.atan2(q.pose.orientation.z, q.pose.orientation.w) for q in goal.path.poses]
+    assert yaws[0] == pytest.approx(0.2, abs=1e-6) and abs(yaws[-1]) < 0.036   # turned before the door
+    x_turned = next(q.pose.position.x for q, a in zip(goal.path.poses, yaws) if abs(a - yaws[-1]) < 1e-6)
+    assert x_turned < 5.0 - 0.476
+
+
+def test_no_fresh_localization_no_crossing(explorer):
+    node = explorer()
+    scans_of(node, jambs())
+    state = node.test.state
+    node.passages.robot_pose = lambda max_age_s=None: None if max_age_s is not None else state['pose']
+    start_crossing(node)
+    align, yaw, _ = node.test.sent[-1]
+    finish_leg(node, pose=(*align, yaw))
+    assert node.passages.crossing is None and node.passages.follow_client.calls == []
+    assert 'fresh robot pose' in node.passages.reports[-1]['outcome']

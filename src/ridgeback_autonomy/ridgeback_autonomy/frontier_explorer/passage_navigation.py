@@ -185,12 +185,19 @@ class PassageNavigator:
         self.scans[topic] = (msg, time.monotonic())
         self.watch()
 
-    def robot_pose(self):
+    def robot_pose(self, max_age_s=None):
+        """(x, y, yaw) in the costmap frame, or None; with ``max_age_s``, None unless the
+        localization transform is at most that old on the node's clock."""
         try:
-            t = self.node.tf_buffer.lookup_transform(
-                self.node.current_costmap_frame(), self.node.robot_base_frame, Time()).transform
+            stamped = self.node.tf_buffer.lookup_transform(
+                self.node.current_costmap_frame(), self.node.robot_base_frame, Time())
         except TransformException:
             return None
+        if max_age_s is not None:
+            age = (self.node.get_clock().now() - Time.from_msg(stamped.header.stamp)).nanoseconds * 1e-9
+            if not -max_age_s <= age <= max_age_s:
+                return None
+        t = stamped.transform
         return t.translation.x, t.translation.y, _yaw(t.rotation)
 
     def base_points(self):
@@ -506,9 +513,10 @@ class PassageNavigator:
         exactly that route to Nav2's controller. Not entered when the scans do not allow it."""
         c, node = self.crossing, self.node
         passage = c['passage']
-        robot, grid = self.robot_pose(), self._grid()
+        # Where the robot actually stands and faces, from fresh localization.
+        robot, grid = self.robot_pose(max_age_s=self.scan_age), self._grid()
         if robot is None or grid is None:
-            return self._fail('robot pose or costmap unavailable for the crossing', blocked=False)
+            return self._fail('fresh robot pose or costmap unavailable for the crossing', blocked=False)
         points = self.live_points(robot)
         if isinstance(points, str):
             return self._fail(f'crossing not started: {points}', blocked=False)
