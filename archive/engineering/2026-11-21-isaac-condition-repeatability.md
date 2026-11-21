@@ -284,3 +284,11 @@ Collection's machine statuses remain `execution-complete-review-required` and
 its proposed-limit flags remain historical data. The owner's later scoped
 acceptance is recorded in this document; those original receipts were not
 rewritten into a different formal qualification verdict.
+
+## Subsequent offline validation
+
+Follow-up recorded 2026-11-21: the four first-repetition captures were later
+evaluated offline. The [offline qualification record](2026-11-21-isaac-offline-replay-qualification.md)
+owns the partial result: projective/Euclidean pass all conditions, polar passes
+three and retains one box/stereo scan-availability mismatch. The table above
+preserves coverage at the time of live acceptance, before that offline work.

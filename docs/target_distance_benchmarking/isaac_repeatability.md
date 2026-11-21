@@ -178,7 +178,7 @@ would not be a defensible improvement factor.
 
 Remaining evidence requirements are owned by the
 [benchmarking backlog](BACKLOG.md#isaac-qualification-beyond-isolated-repeatability).
-They include cross-condition history, new-capture offline parity and conditional
+They include cross-condition history, remaining replay parity and conditional
 controlled backend comparisons; broader lifecycle, isolation, occlusion,
 throughput and accuracy questions retain their own entries.
 
@@ -190,6 +190,7 @@ populations or a new ablation study.
 
 | Record | What it demonstrates about the fixes |
 |---|---|
+| [Retained-capture offline qualification](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md) | Projective/Euclidean sampled replay passes all four conditions; polar passes three and retains one box/stereo `NO_SCAN` availability mismatch. All 12 estimator/condition fixed-cache checks are exact. This is partial live parity, independent of the accepted live-repeatability result. |
 | [Accepted isolated-condition repeatability and Gazebo comparison](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md) | Main test report: eight valid fresh sessions, 872 trials and 4,360 sampled batches; per-condition means/maxima and coverage. Largest retained projective/Euclidean delta: 20.527 mm, tied to a cabinet detection/association case. One real Fabric repair, zero persistent events, and 59/60 later trials with identical sampled RGB; later paired numeric projective/Euclidean values stayed equal. Earlier P0 evidence includes four repairs in 3,000 stress cycles, a clean 1,000-cycle reuse control and persistent-injection failure handling. |
 | [PathTracing cache diagnosis](../../archive/engineering/2026-11-05-isaac-render-cache-diagnosis.md) | Controlled frozen scene: cache-on RGB 0/10 identical pairs, result-cache-off 10/10. Furnished result-cache-off RGB matched in 112/115 stereo and 118/118 monocular pairs. The latter is a small timestamp-matched probe, not the later full-scene dataset. |
 | [Cache policy and effective-AA verification](../../archive/engineering/2026-11-05-isaac-cache-policy-and-residual-probes.md) | All 510 settings snapshots had result cache off, many-light sampling on and effective AA off. Residual live pixels and startup HDR transitions remained; texture/many-light changes did not establish a cure. |

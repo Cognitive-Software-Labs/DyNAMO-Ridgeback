@@ -13,24 +13,26 @@ is not approval to implement it.
 
 ## Layered replay validation
 
-**Gap.** Layered replay is implemented; fresh live parity, real segmentation
-model, representative storage, and scaling evidence remain incomplete. The
-[profile reference](profiles.md) owns the implemented contract.
+**Gap.** Baseline box/real-SlimSAM replay has
+[measured parity evidence](unattended_qualification.md#replay-qualification-scope),
+but polar scan-availability preservation, candidate-cache, representative
+storage and scaling evidence remain incomplete. The [profile reference](profiles.md)
+owns the implemented contract.
 
 The [sampled monocular capture plan](../plans/BENCHMARKING_sampled_monocular_capture.md)
 defines the current handoff for collecting bounded stereo/monocular samples
 during the 16 live qualification runs, with matching live references for later replay.
 The [accepted isolated-condition pairs](semantics.md#accepted-isaac-repeatability-scope)
-also supply fresh full-scene captures with passing collection checks; offline
-box/real-SlimSAM parity on those datasets is still unperformed.
+also supply the retained datasets tested offline. Projective/Euclidean parity
+passes all four conditions; box/stereo polar has one recorded `NO_SCAN`
+availability mismatch. The other three polar conditions pass.
 
 **Remaining work.**
 
-- Select and freeze the live sensor dataset for each replay claim, including
-  exact RGB, depth, detections, calibration, and transforms. Retain the passing
-  collection checks, event identity, empty detections and explicit missing evidence.
-- Compare live and offline box/current-SlimSAM measurements over the same
-  captured events: numeric results, outcomes, miss reasons, and association.
+- Preserve missing-scan availability in the capture/replay path. Cover the case
+  where live reports `NO_SCAN` but a provisional scan is later stored; retain
+  the failed sample, add a focused regression and requalify affected parity.
+  Do not coerce outcomes or edit original captures to manufacture agreement.
 - Materialize a candidate checkpoint or changed segmentation parameter from
   that same capture, then reuse both baseline and candidate caches in a paired
   measurement sweep.
@@ -57,9 +59,11 @@ is accepted for its preserved experimental build. It closes that repeatability
 question; small RGB differences and the earlier proposed numerical alert limits
 are not new blockers for it.
 
-**Remaining scope.** Before claiming repeatability for persistent multi-condition
-sweeps, execute the [P0 handoff's original A5](../plans/handoffs/BENCHMARKING_isaac_fabric_leftover_p0_claude.md#7-acceptance-tests):
-two fresh sessions, each switching through all four conditions. Check cross-condition history, scene state,
+**Remaining scope.** Before extending acceptance to persistent multi-condition
+sweeps, verify the transitions the chosen route actually uses. The
+[P0 handoff's A5](../plans/handoffs/BENCHMARKING_isaac_fabric_leftover_p0_claude.md#7-acceptance-tests)
+proposes a full four-condition pair; that exact matrix is not a universal tuning
+prerequisite. Check cross-condition history, scene state,
 persistent residue, repairs and per-instance outputs. The isolated pairs do not
 exercise those transitions. Earlier P0 stress/control/persistent-injection tests
 already have evidence; they are not wholly untested requirements.
@@ -215,6 +219,7 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
+- [Baseline offline replay and the remaining polar scan-availability mismatch](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
 - [Isolated-condition repeatability, acceptance and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
 - [Gazebo and Isaac backend qualification](../../archive/engineering/2026-10-26-benchmark-gazebo-isaac-qualification.md)
 - [Scene recertification for the current camera](../../archive/engineering/2026-10-29-scene-recertification.md)

@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Isaac retained-capture offline replay qualification](2026-11-21-isaac-offline-replay-qualification.md) — four baseline datasets, real SlimSAM, 11/12 passing estimator/condition combinations, exact cached repeats and one retained polar scan-availability failure.
 - [Accepted isolated-condition Isaac repeatability](2026-11-21-isaac-condition-repeatability.md) — eight fresh sessions, means/maxima and historical Gazebo comparison, observed Fabric repair, excluded crash and explicit experiment-coverage audit.
 - [Monocular readiness and Isaac output repeatability](2026-11-05-monocular-readiness-and-isaac-repeatability.md) — two fresh sessions of the previously divergent scenes, cold-start context coverage and per-instance output differences.
 - [Full-matrix Isaac repeatability pair](2026-11-06-isaac-full-repeatability.md) — older four-condition sessions, per-target differences and RGB/depth states; later attributed to stale scene geometry, so its large mask tails are contaminated-run evidence.

@@ -13,8 +13,9 @@ automatically close the [qualification backlog](BACKLOG.md).
 The [accepted isolated-condition workflow](semantics.md#accepted-isaac-repeatability-scope)
 used a separate condition-first harness: eight fresh sessions, one condition
 per session. It did not exercise this helper's persistent four-condition route
-or its heartbeat registration. Acceptance of that collection does not imply
-offline replay parity; the new datasets have not completed the offline phase.
+or its heartbeat registration. Its separate offline validation has
+[partial replay qualification](#replay-qualification-scope); live repeatability
+acceptance alone does not establish offline parity.
 
 `prepare-isaac BUNDLE` prepares two fresh Isaac sessions and only the Isaac
 readiness check. No Gazebo check, run or imported result is included. Each
@@ -329,6 +330,27 @@ monocular model or show that a second inference would be identical.
 Three-replication remote/physical-seat equivalence is outside this two-repetition
 campaign.
 
+## Replay qualification scope
+
+The retained first-repetition P0 captures have been evaluated with the same
+per-dataset materialization/parity functions used for the Gazebo qualification.
+Box and real-SlimSAM measurement replay pass sampled event/trial parity for
+projective ranging and Euclidean reconstruction in all four mask/depth
+conditions. Polar passes in box/monocular and both silhouette conditions.
+All four numeric reruns from immutable caches match exactly.
+
+Box/stereo polar retains a failed live-versus-replay comparison: live reported
+`NO_SCAN`, while a provisional scan stored in the capture allowed replay to
+return a value. Repeatable numeric output does not waive that availability
+difference. The remaining correction and requalification are owned by the
+[replay backlog](BACKLOG.md#layered-replay-validation). This is partial
+qualification, not a full-matrix pass.
+
+The scope is the captured sampled batches and baseline box/SlimSAM settings.
+It does not establish another monocular inference, candidate mask models,
+parallel scaling, full-window parity or live lifecycle behavior. The detailed
+counts, failed attempt and diagnostic continuation are under Archived evidence.
+
 ## Readiness status
 
 The 2026-11-03 probe at
@@ -357,7 +379,8 @@ receive another allocation on launch.
 
 ## Archived evidence
 
-- [Accepted isolated-condition pairs, coverage audit and unreplayed datasets](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
+- [Retained P0 captures: offline parity, exact numeric repeats and the remaining polar availability mismatch](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
+- [Accepted isolated-condition pairs, live collection and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
 - [Full-matrix Isaac repeatability pair, 2026-11-06](../../archive/engineering/2026-11-06-isaac-full-repeatability.md)
 - [Sampled capture and live-scan parity, 2026-11-03](../../archive/engineering/sampled_capture_live_scan_parity_20261103.md)
 - [Qualification campaign stopped by systemd-oomd, 2026-11-03](../../archive/engineering/2026-11-03-qualification-oom.md)
