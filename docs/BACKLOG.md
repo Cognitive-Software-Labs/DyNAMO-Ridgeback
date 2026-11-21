@@ -453,9 +453,23 @@ a frontier goal lay under a 1.04 m tabletop the mast would hit. The same run's c
 also passed within about 0.02 m of a cabinet the LiDARs do see, during ordinary Nav2
 driving: outside passages Nav2 keeps no 0.05 m margin.
 
-**Completion criteria.** Decide how such obstacles reach planning (for example the
-D455 depth stream as a costmap source, within its forward view), validate it in the
-arena, and until then exclude routes under furniture from validation runs.
+**Depth camera (assessed 2026-11-21).** Gazebo and Isaac publish
+`sensors/camera_0/points`; the hardware D455 profile has `pointcloud.enable: false`
+and `depth_image_proc` is not installed. The local costmap's voxel layer could take the
+cloud, but the camera is level at about 1.06 m, sees 80 x 64 deg ahead only from 0.3 m,
+and loses a surface at 0.39 / 0.61 / 0.78 m within 1.07 / 0.72 / 0.45 m of it: the
+sides, rear (basket) and near field stay blind, so only remembered marks would protect,
+and a tabletop near camera height is seen edge-on. Nav2's costmaps are 2D, so marking
+0.25-1.15 m would also mark G1's forearms over the parking pose, which the bin is meant
+to pass under (the mission's own overhead filter excludes 0.45 m around G1). Offline,
+an ideal camera would have seen every invisible surface the 2026-11-21 tracks came near
+before the approach; that is an upper bound, not real depth returns.
+
+**Completion criteria.** Decide how such obstacles reach planning (a height-aware
+camera layer that excludes G1, or per-part envelopes), validate it in the arena, and
+until then evaluate in simulation with the world's known collision geometry (for
+example a keepout mask from the arena mesh, labelled ground truth) or exclude routes
+under furniture from validation runs.
 
 ## MyBotShop follow-ups
 
