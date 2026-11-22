@@ -1,6 +1,6 @@
 # Isaac retained-capture offline replay qualification
 
-Recorded dates: 2026-11-20, 2026-11-21
+Recorded dates: 2026-11-20, 2026-11-21, 2026-11-22
 Tested revisions: `f8b153ad6af23d5078bbf93eb766d57c7224715c`
 Provenance: partial
 
@@ -168,6 +168,15 @@ monocular inference, full-window parity, accuracy, hardware scoring and
 deliberate live cancellation are outside this result. The accepted live
 repeatability conclusion is unchanged; this experiment tests reconstruction
 of the same measured batches, not independent-session repeatability.
+
+## Subsequent correction and requalification
+
+On 2026-11-22, the
+[subsequent offline requalification](2026-11-22-isaac-offline-replay-requalification.md)
+at revision `3b86c431f2d7cfcc1fc43715226b7b17aa9e541c` preserved explicit live
+scan absence in capture and legacy decoding. All 12 baseline comparisons then
+passed using the unchanged original live captures. The failed result and
+diagnostic above remain the evidence for the regression that prompted that fix.
 
 ## Local receipts
 

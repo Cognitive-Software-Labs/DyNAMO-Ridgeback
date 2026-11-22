@@ -14,7 +14,7 @@ The [accepted isolated-condition workflow](semantics.md#accepted-isaac-repeatabi
 used a separate condition-first harness: eight fresh sessions, one condition
 per session. It did not exercise this helper's persistent four-condition route
 or its heartbeat registration. Its separate offline validation has
-[partial replay qualification](#replay-qualification-scope); live repeatability
+[baseline replay qualification](#replay-qualification-scope); live repeatability
 acceptance alone does not establish offline parity.
 
 `prepare-isaac BUNDLE` prepares two fresh Isaac sessions and only the Isaac
@@ -336,22 +336,24 @@ campaign.
 The retained first-repetition P0 captures have been evaluated with the same
 per-dataset materialization/parity functions used for the Gazebo qualification.
 Box and real-SlimSAM measurement replay pass sampled event/trial parity for
-projective ranging and Euclidean reconstruction in all four mask/depth
-conditions. Polar passes in box/monocular and both silhouette conditions.
-All four numeric reruns from immutable caches match exactly.
+projective ranging, Euclidean reconstruction and polar profiling in all four
+mask/depth conditions. All four numeric reruns from immutable caches match
+exactly: 12 estimator/condition checks. Parity uses the unchanged 0.0001 m
+absolute tolerance; the cached numeric repeats require zero tolerance.
 
-Box/stereo polar retains a failed live-versus-replay comparison: live reported
-`NO_SCAN`, while a provisional scan stored in the capture allowed replay to
-return a value. Repeatable numeric output does not waive that availability
-difference. The [capture/legacy-reader correction](profiles.md#sampled-window-capture)
-is implemented; fresh offline requalification remains in the
-[replay backlog](BACKLOG.md#layered-replay-validation). The existing evidence
-is partial qualification, not a full-matrix pass.
+The [capture/legacy-reader correction](profiles.md#sampled-window-capture)
+preserves explicit live `NO_SCAN` when decoding older captures that contain a
+provisional scan. Fresh offline requalification passes the previously failing
+box/stereo event and the complete baseline matrix, without changing original
+captures or live measurements. The initial failure remains archived as
+regression evidence.
 
 The scope is the captured sampled batches and baseline box/SlimSAM settings.
 It does not establish another monocular inference, candidate mask models,
 parallel scaling, full-window parity or live lifecycle behavior. The detailed
-counts, failed attempt and diagnostic continuation are under Archived evidence.
+counts, initial failed attempt and corrected requalification are under Archived
+evidence. Candidate-cache, resource and scaling work remains in the
+[replay backlog](BACKLOG.md#layered-replay-validation).
 
 ## Readiness status
 
@@ -374,14 +376,15 @@ within 0.6 ms of their settings. Both simulator sessions shut down cleanly,
 without outer escalation or owned leftovers. The complete probe took 176.6 s.
 
 These checks establish capture mechanics and replay on one scene per condition.
-The full live runs and deferred offline phase must supply the remaining evidence;
-readiness is not a completed scientific qualification verdict. Charge measured
-preparation probes to the launch bundle's prior-phase budget so they do not
-receive another allocation on launch.
+These initial probe results are distinct from the later baseline replay
+qualification above; readiness is not a completed scientific qualification
+verdict. Charge measured preparation probes to the launch bundle's prior-phase
+budget so they do not receive another allocation on launch.
 
 ## Archived evidence
 
-- [Retained P0 captures: offline parity, exact numeric repeats and the remaining polar availability mismatch](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
+- [Corrected retained-capture replay: all four baseline conditions pass](../../archive/engineering/2026-11-22-isaac-offline-replay-requalification.md)
+- [Initial retained-capture qualification and polar availability regression](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
 - [Accepted isolated-condition pairs, live collection and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
 - [Full-matrix Isaac repeatability pair, 2026-11-06](../../archive/engineering/2026-11-06-isaac-full-repeatability.md)
 - [Sampled capture and live-scan parity, 2026-11-03](../../archive/engineering/sampled_capture_live_scan_parity_20261103.md)

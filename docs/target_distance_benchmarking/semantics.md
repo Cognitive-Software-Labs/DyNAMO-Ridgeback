@@ -97,9 +97,9 @@ changes. Apply this acceptance to matching implementation, inputs and workload;
 later changes require the verification appropriate to the changed behavior.
 
 The [replay qualification scope](unattended_qualification.md#replay-qualification-scope)
-records which captured paths reproduce live and the remaining polar
-availability mismatch. Persistent-session transitions and matched-build Gazebo
-comparisons need their own evidence before extending those claims.
+records the qualified four-condition baseline sampled replay and its limits.
+Persistent-session transitions and matched-build Gazebo comparisons need their
+own evidence before extending those claims.
 The [qualification gaps](BACKLOG.md#isaac-qualification-beyond-isolated-repeatability)
 and [execution-environment scope](running_benchmarks.md#qualified-execution-environments)
 keep those boundaries explicit. Small sampled-RGB differences alone do not

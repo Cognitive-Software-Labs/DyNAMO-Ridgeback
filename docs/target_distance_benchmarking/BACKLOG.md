@@ -14,9 +14,8 @@ is not approval to implement it.
 ## Layered replay validation
 
 **Gap.** Baseline box/real-SlimSAM replay has
-[measured parity evidence](unattended_qualification.md#replay-qualification-scope),
-but corrected polar scan availability needs fresh offline requalification;
-candidate-cache, representative storage and scaling evidence remain incomplete.
+[qualified sampled parity and exact numeric repeats](unattended_qualification.md#replay-qualification-scope).
+Candidate-cache, representative storage and scaling evidence remain incomplete.
 The [profile reference](profiles.md)
 owns the implemented contract.
 
@@ -24,16 +23,12 @@ The [sampled monocular capture plan](../plans/BENCHMARKING_sampled_monocular_cap
 defines the current handoff for collecting bounded stereo/monocular samples
 during the 16 live qualification runs, with matching live references for later replay.
 The [accepted isolated-condition pairs](semantics.md#accepted-isaac-repeatability-scope)
-also supply the retained datasets tested offline. Projective/Euclidean parity
-passes all four conditions; box/stereo polar has one recorded `NO_SCAN`
-availability mismatch. The other three polar conditions pass.
+also supply the retained datasets tested offline. All three estimators pass
+sampled event/trial parity across all four conditions after the
+[scan-availability correction](profiles.md#sampled-window-capture).
 
 **Remaining work.**
 
-- Requalify affected parity with the corrected scan-availability handling.
-  Capture and legacy decoding now preserve `NO_SCAN`; retain the original
-  failed sample and focused callback-order/reader regressions as evidence.
-  Do not coerce outcomes or edit original captures to manufacture agreement.
 - Materialize a candidate checkpoint or changed segmentation parameter from
   that same capture, then reuse both baseline and candidate caches in a paired
   measurement sweep.
@@ -220,7 +215,8 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
-- [Baseline offline replay and the remaining polar scan-availability mismatch](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
+- [Baseline offline requalification: full sampled parity and exact cached repeats](../../archive/engineering/2026-11-22-isaac-offline-replay-requalification.md)
+- [Initial offline replay and polar scan-availability regression](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
 - [Isolated-condition repeatability, acceptance and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
 - [Gazebo and Isaac backend qualification](../../archive/engineering/2026-10-26-benchmark-gazebo-isaac-qualification.md)
 - [Scene recertification for the current camera](../../archive/engineering/2026-10-29-scene-recertification.md)
