@@ -20,6 +20,9 @@ import uuid
 
 import numpy as np
 
+from ridgeback_autonomy.benchmarking.sampled_capture import (
+    preserve_live_scan_availability,
+)
 from ridgeback_localization.core.mask import (
     MaskPrecision,
     MaskRegion,
@@ -610,6 +613,7 @@ def load_sensor_trial(artifact: ReplayArtifact, entry: dict) -> tuple[dict, list
                             payload[scan_key], dtype=np.float32, copy=True),
                     }
                     if scan_key is not None else None)
+                preserve_live_scan_availability(item)
                 _validate_sensor_event(item)
                 events.append(item)
     except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:

@@ -14,6 +14,37 @@ import campaign
 import evidence
 
 
+@pytest.mark.parametrize('known_absent', [True, False])
+def test_sensor_guard_distinguishes_no_scan_from_missing_evidence(monkeypatch, known_absent):
+    from ridgeback_autonomy.benchmarking import replay_artifacts
+
+    bbox = [1, 1, 2, 2]
+    event = {key: object() for key in (
+        'rgb', 'depth_m', 'intrinsics', 'camera_rotation', 'camera_translation')}
+    event.update(stamp_ns=1, image_width=640, image_height=480,
+        detections=[{'bbox_xyxy': bbox}], scan=None, scan_rotation=None,
+        scan_translation=None, depth_source={'depth_source': 'stereoscopic'},
+        depth_usable_max_m=None, live_measurement={'stamp_ns': 1, 'detections': [
+            {'bbox_xyxy': bbox, 'estimators': {'polar_profiling': {
+                'status': 21 if known_absent else 0}}}]})
+    if known_absent:
+        event['live_scan_available'] = False
+    artifact = SimpleNamespace(kind='sensor-capture', id='id', manifest_sha256='sha',
+        manifest={'producer': {'parameters': {'depth_source': 'stereoscopic'}}},
+        trial_entries=[{'trial_id': 'one', 'sha256': 'payload'}])
+    monkeypatch.setattr(replay_artifacts, 'load_artifact', lambda *a, **k: artifact)
+    monkeypatch.setattr(replay_artifacts, 'load_sensor_trial', lambda *a: ({}, [event]))
+    windows = {'one': {'sampled_stamps_ns': [1], 'payload_sha256': 'payload'}}
+
+    if known_absent:
+        result = evidence.sensor_completeness('unused', 'stereoscopic', 1, windows)
+        assert result['explicit_missing_inputs']['scan'] == 1
+        assert result['events_without_live_record'] == 0
+    else:
+        with pytest.raises(ValueError, match='saved scan does not match'):
+            evidence.sensor_completeness('unused', 'stereoscopic', 1, windows)
+
+
 def write_windows(path, seconds=10, events=4, count=1, **sampled):
     window = {'measurement_sec': seconds, 'drain_sec': .2, 'live_raw_batches': 90,
               'requested_samples': 5, 'actual_samples': 5, 'sample_coverage': 'complete',

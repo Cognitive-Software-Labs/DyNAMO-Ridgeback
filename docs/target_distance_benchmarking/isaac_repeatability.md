@@ -130,6 +130,13 @@ Owners: [scene-state checks](semantics.md#background-props) and
 These changes make the evidence interpretable and keep collection reliable.
 They do not independently make the renderer more deterministic.
 
+The [sampled-input contract](profiles.md#sampled-window-capture) also preserves
+explicit live scan absence. A `NO_SCAN` batch must not gain a provisional scan
+only in replay. Capture writes that input decision, and legacy decoding can
+recover it from the recorded input status without altering saved files. This
+corrects replay-input reconstruction; live scan matching and distance estimates
+remain unchanged.
+
 | Safeguard | Why it matters and what it establishes | Owner |
 |---|---|---|
 | Fresh sessions and matched conditions | Repeating a pose inside one session can reuse the same render state. The accepted route tests each condition first in independent sessions; it does not test switching all conditions in one persistent session. | [Comparison discipline](semantics.md#scenario-and-comparison-discipline), [Isaac-only routes](unattended_qualification.md#isaac-only-repeatability) |

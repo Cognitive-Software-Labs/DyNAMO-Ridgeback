@@ -133,8 +133,9 @@ left for its check to guard, so that check is skipped and recorded in
 - a measurement window within 0.5 seconds of its setting, timed apart from the
   sample drain, and more live raw batches than the five it stored;
 - the full five-batch sample, the expected depth source, and 640×480 grids;
-- complete RGB, calibration, transforms and scan for every non-empty sampled
-  batch, and depth wherever the live node produced it, each frame carrying the
+- complete RGB, calibration and camera transforms for every non-empty sampled
+  batch, scan context where live selected a scan (explicit `NO_SCAN` keeps
+  absence), and depth wherever the live node produced it, each frame carrying the
   live source's record (a finite ceiling for monocular, none for stereo);
 - a hashed sampled live reference whose stamps equal the stored events and
   whose live records measured the stored boxes.
@@ -342,9 +343,10 @@ All four numeric reruns from immutable caches match exactly.
 Box/stereo polar retains a failed live-versus-replay comparison: live reported
 `NO_SCAN`, while a provisional scan stored in the capture allowed replay to
 return a value. Repeatable numeric output does not waive that availability
-difference. The remaining correction and requalification are owned by the
-[replay backlog](BACKLOG.md#layered-replay-validation). This is partial
-qualification, not a full-matrix pass.
+difference. The [capture/legacy-reader correction](profiles.md#sampled-window-capture)
+is implemented; fresh offline requalification remains in the
+[replay backlog](BACKLOG.md#layered-replay-validation). The existing evidence
+is partial qualification, not a full-matrix pass.
 
 The scope is the captured sampled batches and baseline box/SlimSAM settings.
 It does not establish another monocular inference, candidate mask models,

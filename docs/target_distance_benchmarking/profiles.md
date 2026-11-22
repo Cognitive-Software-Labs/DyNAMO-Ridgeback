@@ -164,6 +164,21 @@ capture retains its existing nearest-scan policy. The sample guard requires
 the saved scan to match the live selection wherever the polar outcome proves
 that the worker used a scan.
 
+`live_scan_available` distinguishes a known live input decision from an unknown
+selection: `true` means the live polar status proves a scan was selected,
+`false` means the live record explicitly reports `NO_SCAN`, and absent/null
+means unknown or unused. Known absence clears the provisional scan and its
+transforms; later recorder callbacks cannot replace it. The post-deadline
+drain accepts that absence as complete, without changing the live window or
+its scores. Unknown missing input remains subject to the existing guards.
+
+Older sensor captures without this field remain readable. Their recorded
+`NO_SCAN` status establishes the same input absence during decoding, in memory;
+the original manifest and payload bytes stay unchanged. Other miss reasons do
+not imply scan absence, and contradictory availability/selection metadata is
+rejected. Replay still recomputes every measurement: it does not copy live
+distances, target associations or outcomes as its answers.
+
 Monocular depth is recorded only in this mode. Each event stores
 `depth_source`, the live node's description of the frame from
 [`aligned_depth_source`](../target_localization/aligned_depth.md#4-the-strategy-pattern),

@@ -100,6 +100,7 @@ from ridgeback_autonomy.benchmarking.sampled_capture import (
     live_record_expects_depth,
     live_record_expects_scan,
     parse_sensor_capture_mode,
+    preserve_live_scan_availability,
 )
 from ridgeback_autonomy.benchmarking.process_utils import (
     format_commit,
@@ -1069,6 +1070,11 @@ class TargetDistanceBenchmarkRunner(Node):
         Quota captures and batches without a live choice retain nearest matching.
         """
 
+        if event.get('live_scan_available') is False:
+            event['scan'] = None
+            event['scan_rotation'] = None
+            event['scan_translation'] = None
+            return
         if self.sensor_scan_buffer is None:
             return
         stamp_ns = int(event['stamp_ns'])
@@ -1200,7 +1206,7 @@ class TargetDistanceBenchmarkRunner(Node):
         return set(self.replay_capture_events).issubset(measurement_stamps)
 
     def replay_scan_capture_is_complete(self) -> bool:
-        """Whether every frozen batch carries a scan AND its extrinsic.
+        """Whether each batch has scan context or an explicit live absence.
 
         Deliberately not part of ``replay_capture_is_complete``: a scan that
         does not land must not fail a capture the depth path can still use, and
@@ -1211,9 +1217,10 @@ class TargetDistanceBenchmarkRunner(Node):
         if self.sensor_scan_buffer is None:
             return True
         return all(
-            event.get('scan') is not None
-            and event.get('scan_rotation') is not None
-            and event.get('scan_translation') is not None
+            event.get('live_scan_available') is False
+            or (event.get('scan') is not None
+                and event.get('scan_rotation') is not None
+                and event.get('scan_translation') is not None)
             for event in self.replay_capture_events.values()
         )
 
@@ -1222,7 +1229,8 @@ class TargetDistanceBenchmarkRunner(Node):
 
         Unlike the quota predicate, depth is awaited only where the live node
         published one: an empty batch never has depth, and neither has a frame
-        whose live result says the depth source never ran.
+        whose live result says the depth source never ran. A known live
+        ``NO_SCAN`` likewise freezes absence rather than a provisional scan.
         """
 
         live_stamps = {event.stamp_ns for event in self.sampled_live_events.values()}
@@ -1232,6 +1240,7 @@ class TargetDistanceBenchmarkRunner(Node):
         for stamp_ns, event in self.replay_capture_events.items():
             if stamp_ns not in live_stamps:
                 return False
+            preserve_live_scan_availability(event, live_records[stamp_ns])
             if (event['intrinsics'] is None or event['camera_rotation'] is None
                     or event['camera_translation'] is None or event.get('rgb') is None):
                 return False
@@ -2152,6 +2161,7 @@ class TargetDistanceBenchmarkRunner(Node):
                     f'Sampled batch {stamp_ns} has {len(matches)} live results; '
                     'keeping none rather than choosing one.')
             event['live_measurement'] = matches[0] if len(matches) == 1 else None
+            preserve_live_scan_availability(event)
             if event['live_measurement'] is None:
                 missing['live_record'] += 1
             if event.get('depth_m') is not None and event.get('depth_source') is None:
@@ -2168,7 +2178,8 @@ class TargetDistanceBenchmarkRunner(Node):
             if (event['intrinsics'] is None or event['camera_rotation'] is None
                     or event['camera_translation'] is None):
                 missing['camera_context'] += 1
-            if event.get('scan') is None or event.get('scan_rotation') is None:
+            if (event.get('live_scan_available') is not False
+                    and (event.get('scan') is None or event.get('scan_rotation') is None)):
                 missing['scan'] += 1
         return missing
 

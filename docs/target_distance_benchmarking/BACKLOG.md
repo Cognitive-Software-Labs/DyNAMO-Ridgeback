@@ -15,8 +15,9 @@ is not approval to implement it.
 
 **Gap.** Baseline box/real-SlimSAM replay has
 [measured parity evidence](unattended_qualification.md#replay-qualification-scope),
-but polar scan-availability preservation, candidate-cache, representative
-storage and scaling evidence remain incomplete. The [profile reference](profiles.md)
+but corrected polar scan availability needs fresh offline requalification;
+candidate-cache, representative storage and scaling evidence remain incomplete.
+The [profile reference](profiles.md)
 owns the implemented contract.
 
 The [sampled monocular capture plan](../plans/BENCHMARKING_sampled_monocular_capture.md)
@@ -29,9 +30,9 @@ availability mismatch. The other three polar conditions pass.
 
 **Remaining work.**
 
-- Preserve missing-scan availability in the capture/replay path. Cover the case
-  where live reports `NO_SCAN` but a provisional scan is later stored; retain
-  the failed sample, add a focused regression and requalify affected parity.
+- Requalify affected parity with the corrected scan-availability handling.
+  Capture and legacy decoding now preserve `NO_SCAN`; retain the original
+  failed sample and focused callback-order/reader regressions as evidence.
   Do not coerce outcomes or edit original captures to manufacture agreement.
 - Materialize a candidate checkpoint or changed segmentation parameter from
   that same capture, then reuse both baseline and candidate caches in a paired

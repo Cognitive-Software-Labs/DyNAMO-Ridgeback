@@ -108,6 +108,10 @@ def sensor_completeness(path, depth_source, expected_trials, windows=None):
             if (windows is not None and 'depth_m' in missing
                     and (live is None or not live_record_expects_depth(live))):
                 missing.remove('depth_m')
+            if windows is not None and event.get('live_scan_available') is False:
+                # Explicit live absence is an input decision, not lost evidence.
+                missing = [key for key in missing
+                           if key not in ('scan', 'scan_rotation', 'scan_translation')]
             if missing and event['detections']:
                 raise ValueError(f"{entry['trial_id']} stamp {event['stamp_ns']} missing {missing}")
             error = depth_contract_error(event, depth_source)

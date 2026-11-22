@@ -1198,6 +1198,112 @@ def test_sampled_scan_choice_never_substitutes_a_missing_live_scan(monkeypatch):
     assert summary['replay_events'][0]['scan']['stamp_ns'] == chosen
 
 
+@pytest.mark.parametrize('scan_before_live', [True, False])
+def test_sampled_no_scan_decision_discards_provisional_scan(monkeypatch, scan_before_live):
+    stamp, scan_stamp = 11_000_000_000, 10_991_666_667
+
+    def deliver():
+        runner.on_color_image(_color_msg(stamp, fill=7))
+        runner.on_replay_camera_info(_camera_info_msg(stamp))
+        if scan_before_live:
+            runner.on_replay_scan(_laser_scan_msg(scan_stamp))
+        runner.on_replay_raw_detections(_raw_detections_msg(stamp))
+        runner.on_replay_depth_source(_depth_source_msg(stamp))
+        runner.on_replay_aligned_depth(_aligned_depth_msg(stamp))
+        message = _mask_measurement_msg(stamp)
+        message.polar_profiling_status = [int(MissReason.NO_SCAN)]
+        message.polar_profiling_distance_m = [float('nan')]
+        message.polar_profiling_forward_m = [float('nan')]
+        message.polar_profiling_lateral_m = [float('nan')]
+        runner.on_mask_measurement(message)
+        if not scan_before_live:
+            runner.on_replay_scan(_laser_scan_msg(scan_stamp))
+
+    runner = _sampled_runner(monkeypatch, [deliver], batches=1)
+    runner.selected_mask_estimators = {'projective_ranging', 'polar_profiling'}
+    runner.selected_estimators = ('projective_ranging', 'polar_profiling')
+    summary = runner.capture_measurement_window(0.03)
+
+    [event] = summary['replay_events']
+    assert summary['sampled_window']['complete']
+    assert event['live_scan_available'] is False
+    assert event['scan'] is None
+    assert event['scan_rotation'] is None
+    assert event['scan_translation'] is None
+    assert event['live_measurement']['detections'][0]['estimators']['polar_profiling']['status'] == 21
+    # A later recorder callback must not resurrect an input live did not have.
+    runner.attach_replay_scan(event)
+    assert event['scan'] is None
+
+
+def test_legacy_live_no_scan_replay_drops_only_the_provisional_input(tmp_path):
+    event = _event(scan=True)
+    event['live_scan_stamp_ns'] = None
+    event['live_measurement'] = {'detections': [
+        {'estimators': {'polar_profiling': {'status': int(MissReason.NO_SCAN)}}}]}
+    writer = SensorCaptureWriter(tmp_path/'sensor', producer={'commit': 'old', 'parameters': {}})
+    writer.write_trial(_trial(), [event])
+    sensor = writer.finalize()
+    original = {p: p.read_bytes() for p in sensor.root.rglob('*') if p.is_file()}
+
+    _metadata, [loaded] = load_sensor_trial(sensor, sensor.trial_entries[0])
+
+    assert loaded['live_scan_available'] is False
+    assert loaded['scan'] is None
+    assert replay_scan_points(loaded)[1] == MissReason.NO_SCAN
+    assert loaded['depth_m'].tobytes() == event['depth_m'].tobytes()
+    assert all(path.read_bytes() == contents for path, contents in original.items())
+
+
+@pytest.mark.parametrize('live_status', [None, int(MissReason.UNSET), int(MissReason.OK)])
+def test_replay_keeps_scan_without_definitive_live_absence(tmp_path, live_status):
+    event = _event(scan=True)
+    if live_status is not None:
+        event['live_measurement'] = {'detections': [
+            {'estimators': {'polar_profiling': {'status': live_status}}}]}
+    writer = SensorCaptureWriter(tmp_path/'sensor', producer={'commit': 'old', 'parameters': {}})
+    writer.write_trial(_trial(), [event])
+    sensor = writer.finalize()
+
+    _metadata, [loaded] = load_sensor_trial(sensor, sensor.trial_entries[0])
+
+    assert loaded['scan']['ranges'].tobytes() == event['scan']['ranges'].tobytes()
+    assert replay_scan_points(loaded)[1] == MissReason.OK
+
+
+@pytest.mark.parametrize('live_record', [None, {'detections': []}])
+def test_explicit_no_scan_input_round_trips_without_copying_live_outputs(tmp_path, live_record):
+    event = _event(scan=True)
+    event['live_scan_available'] = False
+    event['live_measurement'] = live_record
+    writer = SensorCaptureWriter(tmp_path/'sensor', producer={'commit': 'new', 'parameters': {}})
+    writer.write_trial(_trial(), [event])
+    sensor = writer.finalize()
+
+    _metadata, [loaded] = load_sensor_trial(sensor, sensor.trial_entries[0])
+
+    assert loaded['live_scan_available'] is False
+    assert loaded['scan'] is None
+    assert replay_scan_points(loaded)[1] == MissReason.NO_SCAN
+
+
+@pytest.mark.parametrize('conflict', [
+    {'live_scan_available': True},
+    {'live_scan_stamp_ns': 120},
+])
+def test_conflicting_live_scan_metadata_is_rejected(tmp_path, conflict):
+    event = _event(scan=True)
+    event['live_measurement'] = {'detections': [
+        {'estimators': {'polar_profiling': {'status': int(MissReason.NO_SCAN)}}}]}
+    event.update(conflict)
+    writer = SensorCaptureWriter(tmp_path/'sensor', producer={'commit': 'new', 'parameters': {}})
+    writer.write_trial(_trial(), [event])
+    sensor = writer.finalize()
+
+    with pytest.raises(ValueError, match='contradicts|cannot name a selected scan'):
+        load_sensor_trial(sensor, sensor.trial_entries[0])
+
+
 def test_quota_mode_still_ends_the_window_at_the_batch_quota(monkeypatch):
     first, second = 10_000_000_000, 10_100_000_000
 

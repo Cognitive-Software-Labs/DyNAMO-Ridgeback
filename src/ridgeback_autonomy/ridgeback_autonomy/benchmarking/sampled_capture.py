@@ -143,6 +143,41 @@ def live_record_expects_scan(record: dict | None) -> bool:
         for detection in record['detections'])
 
 
+def preserve_live_scan_availability(event: dict, record: dict | None = None) -> None:
+    """Keep a recorded input absence distinct from an unknown scan selection.
+
+    Older sampled captures can contain a provisional scan despite live
+    ``NO_SCAN``. Resolve that input availability in memory without changing the
+    artifact, copying estimates, or inferring absence from other miss reasons.
+    """
+
+    record = event.get('live_measurement') if record is None else record
+    available = event.get('live_scan_available')
+    if available is not None and not isinstance(available, bool):
+        raise ValueError('live_scan_available must be boolean or null')
+    if record is not None:
+        selected = live_record_expects_scan(record)
+        absent = any(
+            detection['estimators'].get('polar_profiling', {}).get('status')
+            == int(MissReason.NO_SCAN)
+            for detection in record['detections'])
+        if selected and absent:
+            raise ValueError('Conflicting live scan availability within one batch')
+        inferred = True if selected else False if absent else None
+        if inferred is not None:
+            if available is not None and available != inferred:
+                raise ValueError('Explicit scan availability contradicts the live record')
+            available = inferred
+    if available is not None:
+        event['live_scan_available'] = available
+    if available is False:
+        if event.get('live_scan_stamp_ns') is not None:
+            raise ValueError('A live NO_SCAN batch cannot name a selected scan')
+        event['scan'] = None
+        event['scan_rotation'] = None
+        event['scan_translation'] = None
+
+
 def live_record_matches_raw_batch(record: dict, event: dict) -> bool:
     """Whether a live record measured exactly the frozen raw batch, box by box."""
 
