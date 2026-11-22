@@ -7,6 +7,11 @@ owns implemented behavior.
 
 ## Established boundary
 
+The public one-worker fixed-cache offline replay route has separate
+[lifecycle coverage and output limits](../target_distance_benchmarking/profiles.md#sequential-replay-lifecycle)
+for retained Gazebo and Isaac inputs. The remaining live owner/provider work
+below is not a prerequisite already exercised by that offline result.
+
 The single-run compatibility wrapper originally placed configuration and
 environment in one foreground process group. An interrupt asked the client to
 roll back while stopping its provider. Physics-only real Gazebo probes reproduced

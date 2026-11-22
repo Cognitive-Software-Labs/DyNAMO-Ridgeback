@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Sequential fixed-cache replay lifecycle](2026-11-22-offline-replay-lifecycle.md) — startup, numeric-work and result-writing interruption, failure propagation and restart on retained Gazebo and Isaac inputs; 28 scoped attempts and unchanged original inputs.
 - [Isaac corrected offline replay requalification](2026-11-22-isaac-offline-replay-requalification.md) — unchanged live captures, preserved `NO_SCAN` input absence, all 12 baseline estimator/condition comparisons passing and exact cached numeric repeats.
 - [Isaac retained-capture offline replay qualification](2026-11-21-isaac-offline-replay-qualification.md) — four baseline datasets, real SlimSAM, 11/12 passing estimator/condition combinations, exact cached repeats and one retained polar scan-availability failure.
 - [Accepted isolated-condition Isaac repeatability](2026-11-21-isaac-condition-repeatability.md) — eight fresh sessions, means/maxima and historical Gazebo comparison, observed Fabric repair, excluded crash and explicit experiment-coverage audit.

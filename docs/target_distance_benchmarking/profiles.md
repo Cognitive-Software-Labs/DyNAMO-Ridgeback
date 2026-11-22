@@ -254,6 +254,25 @@ claims, artifact hashes, cache lineage, worker count and limitations. Remaining
 live-parity, real-model, storage and scaling gates are owned by the
 [benchmarking backlog](BACKLOG.md#layered-replay-validation).
 
+### Sequential replay lifecycle
+
+The public `ros2 run ridgeback_autonomy target_replay_benchmark <job>` route
+with `mask-output`, existing compatible caches and one measurement worker has
+lifecycle evidence on retained Gazebo and Isaac box/stereo inputs. It covers
+startup/active interrupts, repeated interrupts, result-writing interruption,
+invalid input, task failure, owned executable death and a fresh job afterward.
+The detailed attempts and limits are under [Archived evidence](#archived-evidence).
+Campaign and configurator supervision, other profiles and parallel workers
+retain separate lifecycle boundaries.
+
+The CLI stages results in a hidden sibling directory and publishes the output
+directory only after writing succeeds. An interrupted or failed job returns
+nonzero and may retain `.partial-*` staging without a finalized result manifest.
+Computed numeric tasks are not resumable through this entrypoint. Keep incomplete
+staging out of analysis and start a new job with a fresh output directory.
+Terminal-style cancellation signals the foreground process group, including
+the `ros2 run` parent and replay child; parent-only cancellation is not covered.
+
 ### Layered workflow
 
 Print the four profiles and their legal axes, without importing ROS or a model:
@@ -333,5 +352,6 @@ after the whole job succeeds ([outputs](outputs.md#sweep-outputs)).
 
 ## Archived evidence
 
+- [Sequential fixed-cache replay lifecycle](../../archive/engineering/2026-11-22-offline-replay-lifecycle.md)
 - [the validation history](../../archive/engineering/offline_measurement_replay_validation.md)
 - [the layered replay validation note](../../archive/engineering/layered_replay_implementation_validation.md)

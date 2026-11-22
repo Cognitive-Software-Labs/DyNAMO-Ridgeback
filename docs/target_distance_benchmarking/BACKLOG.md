@@ -196,6 +196,9 @@ operator guidance. UI availability does not itself qualify benchmark results.
 **Status.** Configuration-first ownership is implemented for single runs and
 sweeps. The [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md) owns the
 remaining qualification and dependency investigations.
+The separate [sequential fixed-cache replay route](profiles.md#sequential-replay-lifecycle)
+has offline lifecycle evidence for both simulator input origins; that result
+does not close the live-owner or dependency checks below.
 
 **Gap.** The RViz DDS unload crash has a reproduced view-controller ownership
 defect and passing ownership regression. Its first traced active Isaac stop is
