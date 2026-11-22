@@ -42,8 +42,20 @@ the interrupt misses the declared threshold. Preserve that distinction when
 extending the matrix; ordered cleanup evidence does not establish every workload
 gate.
 
+The lab-workload single-run checks have a passing ordinary Isaac completion,
+but retain a normal Gazebo provider SIGSEGV and active Isaac RViz non-exit that
+requires launch-internal SIGKILL. Interrupted lab-background removal also exceeds
+its bounded rollback allowance. The [technical reference](../target_distance_benchmarking/overview.md#shutdown-lifecycle)
+owns the current coverage and links the retained attempts, including excluded
+harness failures. The remaining live matrices are held at these failures.
+
 ## Remaining execution
 
+- Diagnose the retained normal Gazebo SIGSEGV and active RViz non-exit before
+  resuming the held matrices. Reconcile complete-scene cleanup with the
+  [bounded background rollback](../target_distance_benchmarking/semantics.md#background-props)
+  on the expanded lab workload; preserve its failure records and distinguish
+  an unconfirmed removal from a measured surviving entity.
 - Preserve exact source patches, probe inputs, dependency pins, loaded objects,
   versions, commands, child statuses, escalation, and owned-session checks for
   final qualification runs. Keep failed startup and debugging attempts separate.

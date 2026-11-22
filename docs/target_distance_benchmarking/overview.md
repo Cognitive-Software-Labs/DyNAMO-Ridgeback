@@ -73,6 +73,14 @@ shutdown with outstanding requests; that dependency investigation and remaining
 RViz/bridge qualification live in the
 [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md).
 
+Real-job evidence includes a passing one-trial normal Isaac single run. Full
+live lifecycle qualification remains open: normal Gazebo teardown has a retained
+native server crash, and active Isaac cancellation with the lab background has
+incomplete bounded rollback plus forced RViz teardown. Ordered ownership and a
+bounded process stop do not establish complete scene cleanup or a clean SDK stop.
+The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
+the dated attempts and exclusions are under [Archived evidence](#archived-evidence).
+
 ## Saved hardware diagnostic
 
 The [hardware-bag bridge](hardware_bag_validation.md) reads saved MCAP on the
@@ -113,4 +121,5 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
 
 ## Archived evidence
 
+- [Live lifecycle checks after offline qualification](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
 - [Benchmark shutdown ordering and RViz node ownership](../../archive/engineering/2026-10-23-benchmark-shutdown-ownership.md)

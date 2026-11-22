@@ -193,6 +193,11 @@ deleted and the robot returns home. An interrupted run leaves the rest under
 the `bench_` prefix, which the sweep reaps and which makes the next single run
 refuse to start. The next placed run moves the robot home.
 
+Background rollback under an interrupt has a four-second budget, also bounding
+the remaining return-home work. Failed or skipped removals are attached to the
+interruption as notes. The budget can expire with the expanded lab layout while
+the provider still answers; a bounded stop does not prove complete scene absence.
+
 **Control arm.** `background_props:=false` (only with a background) places
 every scene by the same `dx` and runs the same moves and state checks in the
 bare room. It is the control for the props: compare a props run with the

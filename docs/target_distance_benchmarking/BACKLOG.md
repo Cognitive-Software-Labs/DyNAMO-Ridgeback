@@ -210,6 +210,12 @@ The rare image-bridge teardown failure and safe provider destruction with
 outstanding blocking scene requests also remain open. Application shutdown and complete SDK qualification are
 separate outcomes.
 
+The lab-workload single-run checks also retain a native Gazebo server SIGSEGV
+during normal teardown, and incomplete four-second background rollback plus
+forced RViz teardown during active Isaac cancellation. One valid normal Isaac
+single run passes. The [lifecycle reference](overview.md#shutdown-lifecycle)
+owns the scoped result; subsequent live cases were held at these failures.
+
 **Completion criteria.** Preserve reproducible failing schedules and corrected
 behavior for each remaining signature, then exercise startup, normal completion,
 mid-trial cancellation, pending scene requests, repeated interrupts, and child
@@ -218,6 +224,7 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
+- [Live lifecycle checks: normal Gazebo teardown failure and partial Isaac coverage](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
 - [Baseline offline requalification: full sampled parity and exact cached repeats](../../archive/engineering/2026-11-22-isaac-offline-replay-requalification.md)
 - [Initial offline replay and polar scan-availability regression](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
 - [Isolated-condition repeatability, acceptance and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)

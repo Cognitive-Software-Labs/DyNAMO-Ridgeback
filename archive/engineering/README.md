@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Live lifecycle checks after offline qualification](2026-11-22-live-lifecycle-checks.md) — normal Gazebo teardown SIGSEGV, a passing ordinary Isaac run, failed active Isaac cleanup/forced RViz teardown, retained harness exclusions and held remaining cases.
 - [Sequential fixed-cache replay lifecycle](2026-11-22-offline-replay-lifecycle.md) — startup, numeric-work and result-writing interruption, failure propagation and restart on retained Gazebo and Isaac inputs; 28 scoped attempts and unchanged original inputs.
 - [Isaac corrected offline replay requalification](2026-11-22-isaac-offline-replay-requalification.md) — unchanged live captures, preserved `NO_SCAN` input absence, all 12 baseline estimator/condition comparisons passing and exact cached numeric repeats.
 - [Isaac retained-capture offline replay qualification](2026-11-21-isaac-offline-replay-qualification.md) — four baseline datasets, real SlimSAM, 11/12 passing estimator/condition combinations, exact cached repeats and one retained polar scan-availability failure.
