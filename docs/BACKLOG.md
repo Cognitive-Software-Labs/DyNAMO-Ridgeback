@@ -389,13 +389,14 @@ should stop choosing goals whose routes share a section that has already stalled
 the robot. Validate in a scene with a 0.9-1.2 m passage that the robot crosses it
 or refuses it, rather than wedging at its end.
 
-**Status (2026-11-21, local and unreviewed).** The explorer's goals now align before a
-passage, cross along a route checked against both live scans and watched on every scan,
-and remember refusals ([narrow passages](exploration/parking_mission_states.md#narrow-passages)).
-No live run has validated the scan-checked crossing yet, and mission-owned goals
-(observation views, parking legs, the return home) still cross passages unaided: on
-2026-11-21 the only free views of G1 lay beyond a 0.98 m doorway and the mission failed
-`g1_relocalization_failed`.
+**Status (2026-11-23, local and unreviewed).** Explorer and mission goals (the way home,
+the pre-parking pose, views of G1) share one crossing: align, a route checked against both
+live scans and watched on every scan, checked retreat, one retry, refusal memory
+([narrow passages](exploration/parking_mission_states.md#narrow-passages)). Covered by
+automated tests and offline replays only. The one controlled Gazebo trial
+(`expA_west_doorway`) never reached the doorway: a broken overhead-map integration had
+emptied both costmaps (since fixed). A live doorway trial on a fixed revision is still
+required.
 
 ## Collision-envelope and navigation-footprint validation
 
@@ -465,17 +466,18 @@ to pass under (the mission's own overhead filter excludes 0.45 m around G1). Off
 an ideal camera would have seen every invisible surface the 2026-11-21 tracks came near
 before the approach; that is an upper bound, not real depth returns.
 
-**Simulation evaluation (2026-11-21, local).** RoboCup arena missions in Gazebo now add a
-ground-truth-assisted overhead-obstacle map to both costmaps
+**Simulation evaluation (2026-11-23, local).** RoboCup arena missions in Gazebo add a
+ground-truth-assisted overhead-obstacle map through Nav2's KeepoutFilter in both costmaps and
+into the mission's planning grid
 ([overhead-obstacle maps](../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
-It blocks the recorded hazards and keeps G1's surroundings reachable, but every route
-between the start and G1 passes a 1.0 m opening, and mission-owned goals (the return home,
-parking legs planned from the far side) still cross openings without the explorer's
-passage handling; that, not the furniture, now blocks a live arena evaluation.
+It blocks the recorded hazards and keeps G1's surroundings reachable; every route between
+the start and G1 passes one 1.0 m opening, now crossed by the shared passage handling. Not
+yet validated live: the first integration (a second StaticLayer) erased both costmaps in
+the controlled trial and was replaced.
 
 **Completion criteria.** Decide how such obstacles reach planning outside simulation (a
-height-aware camera layer that excludes G1, or per-part envelopes) and validate it; give
-mission-owned goals the passage handling before an arena evaluation.
+height-aware camera layer that excludes G1, or per-part envelopes) and validate it; validate
+the arena integration live on a fixed revision.
 
 ## MyBotShop follow-ups
 

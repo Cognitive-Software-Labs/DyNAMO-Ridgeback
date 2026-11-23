@@ -181,9 +181,16 @@ cancelled. After Nav2 releases it and odometry confirms the stop, with both scan
 must keep 0.05 m to costmap cells and live returns (a return already touched may only get
 farther); then Nav2's BackUp at 0.05 m/s, a realignment, and one more crossing on a fresh
 plan. Anything else, or a second stall, stops there and marks the passage blocked. A pause
-for G1 abandons the crossing without blocking it. Mission-owned goals (parking legs, the
-return home) do not use this: the mission drives them through its own Nav2 client and
-guarded return, and sharing the crossing would mean moving it out of the explorer.
+for G1 abandons the crossing without blocking it.
+
+The mission's own goals use the same `PassageNavigator` through a host of their own
+(`mission/passage_host.py`): the way home, the pre-parking pose and views of G1 (closer
+views included) are planned first and any narrow passage on the route is crossed as above,
+each leg in the mission's single Nav2 goal slot, before the goal itself goes out. The
+straight, LiDAR-watched step back and departure and the final parking leg keep their own
+checks. The passage geometry runs on a worker thread so the mission's single-threaded
+executor keeps serving odometry; a mission cancel drops the crossing, and a refused or
+failed crossing fails the goal with its reason.
 
 ### Search without G1
 

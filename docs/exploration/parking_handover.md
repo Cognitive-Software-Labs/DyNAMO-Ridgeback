@@ -166,6 +166,27 @@ earlier code exposed the problems addressed during validation, and one of them, 
 heading error below, is still open; the results page's development history and the
 dated record under archived evidence hold them.
 
+## Evaluation readiness
+
+As of 2026-11-23, local work after the final runs above (`ee08648` to `9998345`, unpushed) added doorway
+crossings shared by the explorer and the mission's own goals, closer views of G1 through
+doorways, and the RoboCup arena with a **ground-truth-assisted** overhead-obstacle map: in
+that simulated world only, fixed furniture above the LiDAR plane is read from the world's
+collision mesh, not perceived ([overhead-obstacle maps](../../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
+
+| Environment | Launch ready | Navigation ready | Full mission validated | Known limitations |
+|---|---|---|---|---|
+| Hospital Gazebo | yes | yes, before the local doorway work | complete search missions on `b519ab0` (old): `standard` completed, `no_feasible` refused as intended; none on the latest code | side poses LiDAR-vetoed; heading sometimes unknown |
+| Hospital Isaac | yes | yes, before the local doorway work | complete search missions on `b519ab0` (old), twice `MISSION_COMPLETE`; the latest code has not run in Isaac | no ground truth in Isaac; heading unknown in the recorded run |
+| Depot Gazebo | yes (`069c55a`) | yes, before the local doorway work | one complete search mission on `069c55a`, `MISSION_COMPLETE` parked behind G1 (2026-11-21); none on the latest code | right and left vetoed by LiDAR |
+| RoboCup Gazebo | yes, with the ground-truth-assisted overhead map | **not validated live**: the shared crossing and keepout fix pass automated tests and offline costmap checks only | no: `gz_arena_standard` wedged on a jamb (`091764f`), `gz_arena_standard_doorway` timed out (`ee08648`), `gz_arena_standard_doorfix` found G1 but failed `g1_relocalization_failed` (`a23ab1f`); controlled trial `expA_west_doorway` (`8009711`) failed: the overhead layer then erased both costmaps, stopped by the collision monitor 0.026 m from a wall, fixed offline in `9998345` | every route from the start to G1 passes one ~1.0 m opening (0.05 m to spare aligned on ground truth); overhead map is simulation-only and uninflated |
+
+Old runs predate every local commit; "latest" means `9998345`. The RoboCup trial and runs
+are controlled diagnostics or failed complete missions, kept as evidence; none establishes a
+rate. Still required, all on one fixed revision: the controlled RoboCup doorway trial
+(`tools/narrow_passage_trial.py`), then one RoboCup `standard` mission, and the hospital
+`standard` and `no_feasible`, depot `standard` and Isaac hospital `standard` missions again.
+
 ## Demonstration video
 
 One continuous Isaac `standard` run on the final code, recorded on 2026-11-19, in
