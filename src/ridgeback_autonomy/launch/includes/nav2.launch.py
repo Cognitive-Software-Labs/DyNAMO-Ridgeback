@@ -10,29 +10,45 @@ from nav2_common.launch import RewrittenYaml
 
 
 OVERHEAD_TOPIC = 'overhead_obstacles'
+KEEPOUT_MASK_TOPIC = 'overhead_keepout_mask'
+KEEPOUT_INFO_TOPIC = 'overhead_keepout_info'
 
 
 def _overhead_obstacles(context, namespace):
     """Simulation evaluation only: a ground-truth-assisted map of fixed obstacles the 2D LiDARs
-    cannot see (tools/overhead_obstacle_map.py), served on ``overhead_obstacles`` and added to
-    both costmaps by nav2_overhead_obstacles.yaml with the maximum rule, so it only adds
-    obstacles. Off (no extra nodes or layers) unless ``overhead_obstacles_map`` names its YAML."""
+    cannot see (tools/overhead_obstacle_map.py), served on ``overhead_obstacles`` for a maximum
+    StaticLayer in both costmaps and, as ``overhead_keepout_mask`` (unknown elsewhere), for
+    Nav2's KeepoutFilter there (nav2_overhead_obstacles.yaml): the marked cells are lethal even
+    where SLAM has not mapped the floor, nothing is ever cleared and unknown stays unknown.
+    Off (no extra nodes, layers or filters) unless ``overhead_obstacles_map`` names its YAML."""
     path = LaunchConfiguration('overhead_obstacles_map').perform(context)
     if not path:
         return [], []
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f'overhead_obstacles_map: {path} does not exist')
+    keepout = path[:-len('.yaml')] + '.keepout.yaml'
+    for required in (path, keepout):
+        if not os.path.isfile(required):
+            raise FileNotFoundError(f'overhead_obstacles_map: {required} does not exist')
+    ns = (namespace if isinstance(namespace, str) else namespace.perform(context)).strip('/')
+    ns = f'/{ns}' if ns else ''
+    topics = {name: f'{ns}/{name}' for name in (OVERHEAD_TOPIC, KEEPOUT_MASK_TOPIC, KEEPOUT_INFO_TOPIC)}
     overlay = ParameterFile(RewrittenYaml(
         source_file=os.path.join(get_package_share_directory('ridgeback_autonomy'), 'config',
                                  'nav2_overhead_obstacles.yaml'),
-        root_key=namespace, param_rewrites={}, convert_types=True), allow_substs=True)
+        root_key=namespace,
+        param_rewrites={'map_topic': topics[OVERHEAD_TOPIC], 'filter_info_topic': topics[KEEPOUT_INFO_TOPIC]},
+        convert_types=True), allow_substs=True)
+    servers = ['overhead_obstacles_server', 'overhead_keepout_mask_server', 'overhead_keepout_info_server']
     nodes = [
-        Node(package='nav2_map_server', executable='map_server', name='overhead_obstacles_server',
-             output='screen',
-             parameters=[{'yaml_filename': path, 'topic_name': OVERHEAD_TOPIC, 'frame_id': 'map'}]),
+        Node(package='nav2_map_server', executable='map_server', name=servers[0], output='screen',
+             parameters=[{'yaml_filename': path, 'topic_name': topics[OVERHEAD_TOPIC], 'frame_id': 'map'}]),
+        Node(package='nav2_map_server', executable='map_server', name=servers[1], output='screen',
+             parameters=[{'yaml_filename': keepout, 'topic_name': topics[KEEPOUT_MASK_TOPIC], 'frame_id': 'map'}]),
+        Node(package='nav2_map_server', executable='costmap_filter_info_server', name=servers[2], output='screen',
+             parameters=[{'type': 0, 'filter_info_topic': topics[KEEPOUT_INFO_TOPIC],
+                          'mask_topic': topics[KEEPOUT_MASK_TOPIC], 'base': 0.0, 'multiplier': 1.0}]),
         Node(package='nav2_lifecycle_manager', executable='lifecycle_manager',
              name='lifecycle_manager_overhead_obstacles', output='screen',
-             parameters=[{'autostart': True}, {'node_names': ['overhead_obstacles_server']}]),
+             parameters=[{'autostart': True}, {'node_names': servers}]),
     ]
     return [overlay], nodes
 

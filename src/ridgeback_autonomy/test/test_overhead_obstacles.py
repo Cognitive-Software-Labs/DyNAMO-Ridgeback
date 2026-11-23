@@ -94,6 +94,12 @@ def test_the_overlay_adds_one_maximum_layer_before_inflation_to_both_costmaps():
         layer = params['overhead_layer']
         assert layer['plugin'] == 'nav2_costmap_2d::StaticLayer' and layer['use_maximum'] is True
         assert layer['map_topic'] == nav2.OVERHEAD_TOPIC and layer['trinary_costmap'] is True
+        # Under the maximum rule unknown (255) hides lethal (254): the KeepoutFilter makes the
+        # same cells lethal where SLAM has not mapped the floor (2026-11-23, real Nav2 costmap).
+        assert params['filters'] == ['overhead_keepout']
+        keepout = params['overhead_keepout']
+        assert keepout['plugin'] == 'nav2_costmap_2d::KeepoutFilter'
+        assert keepout['filter_info_topic'] == nav2.KEEPOUT_INFO_TOPIC
 
 
 def context(**values):
@@ -121,6 +127,72 @@ def test_nav2_adds_the_layer_and_map_server_only_when_asked():
     nav2 = _module(PKG / 'launch' / 'includes' / 'nav2.launch.py', 'nav2_launch_overhead')
     assert nav2._overhead_obstacles(context(overhead_obstacles_map=''), 'r100_0001') == ([], [])
     overlay, nodes = nav2._overhead_obstacles(context(overhead_obstacles_map=str(MAP) + '.yaml'), 'r100_0001')
-    assert len(overlay) == 1 and len(nodes) == 2
+    assert len(overlay) == 1 and len(nodes) == 4        # two map servers, the filter info, lifecycle
     with pytest.raises(FileNotFoundError):
         nav2._overhead_obstacles(context(overhead_obstacles_map='/nonexistent.yaml'), 'r100_0001')
+
+
+def keepout_image():
+    meta = yaml.safe_load((MAP.parent / 'robocup_hcc_arena.keepout.yaml').read_text())
+    raw = (MAP.parent / meta['image']).read_bytes().split(b'\n', 3)
+    w, h = map(int, raw[1].split())
+    return np.frombuffer(raw[3][:w * h], np.uint8).reshape(h, w), meta
+
+
+def test_the_keepout_mask_marks_the_same_cells_and_leaves_the_rest_unknown():
+    keepout, meta = keepout_image()
+    meta_main = yaml.safe_load((MAP.parent / 'robocup_hcc_arena.yaml').read_text())
+    raw = (MAP.parent / meta_main['image']).read_bytes().split(b'\n', 3)
+    w, h = map(int, raw[1].split())
+    main = np.frombuffer(raw[3][:w * h], np.uint8).reshape(h, w)
+    assert meta['origin'] == meta_main['origin'] and meta['resolution'] == meta_main['resolution']
+    assert ((keepout == 0) == (main == 0)).all()                     # the same obstacle cells
+    assert set(np.unique(keepout[keepout != 0])) == {205}            # never free: unknown elsewhere
+
+
+def test_a_shifted_and_rotated_spawn_moves_the_geometry_into_the_map_frame():
+    top = box(2.0, 2.4, -0.2, 0.2, 0.8, 0.82)
+    moved = tool.world_to_map(top, (1.0, 0.0, math.pi / 2))         # robot spawned at (1, 0) facing +y
+    centre = moved.reshape(-1, 3)[:, :2].mean(0)
+    assert centre == pytest.approx((0.0, -1.2), abs=1e-9)           # 1.2 m to the robot's right
+    assert np.allclose(moved[..., 2], top[..., 2])
+
+
+def test_the_mission_planning_grid_gets_the_same_obstacles_over_unknown_and_free_cells(monkeypatch):
+    import rclpy
+    from nav_msgs.msg import OccupancyGrid
+    from test_mission_manager import FakePathClient, FakePauseClient, FakeTfBuffer, WallClock
+    from ridgeback_autonomy.mission.mission_manager_node import MissionManagerNode
+    rclpy.init()
+    try:
+        m = MissionManagerNode(tf_buffer=FakeTfBuffer(), pause_client=FakePauseClient(),
+                               compute_path_client=FakePathClient(), monotonic=WallClock())
+
+        def grid_msg(values, origin=(0.0, 0.0), size=40):
+            msg = OccupancyGrid()
+            msg.header.frame_id = 'map'
+            msg.info.resolution = 0.05
+            msg.info.width = msg.info.height = size
+            msg.info.origin.position.x, msg.info.origin.position.y = origin
+            msg.info.origin.orientation.w = 1.0
+            msg.data = list(values)
+            return msg
+        slam = np.zeros((40, 40), int)
+        slam[:, 20:] = -1                                            # east half unmapped
+        slam[5, 5] = 100                                             # a SLAM obstacle outside the mask
+        mask = np.zeros((40, 40), int)
+        mask[10:14, 15:25] = 100                                     # a tabletop over both halves
+        m._on_overhead_mask(grid_msg(mask.ravel(), origin=(0.5, 0.5)))  # its own origin: 10 cells over
+        fused = m._planning_grid(grid_msg(slam.ravel()))
+        assert (fused.data[20:24, 25:35] == 100).all()               # marked over free and unknown
+        assert fused.data[5, 5] == 100 and fused.data[30, 30] == -1  # SLAM kept, unknown stays unknown
+        assert (fused.data[:20, :20][fused.data[:20, :20] == 0]).size > 0   # free elsewhere stays free
+        m._on_overhead_mask(grid_msg(mask.ravel(), origin=(0.5, 0.5)))
+        other = grid_msg(mask.ravel())
+        other.header.frame_id = 'odom'
+        before = m._overhead_mask
+        m._on_overhead_mask(other)                                    # another frame: refused
+        assert m._overhead_mask is before
+        m.destroy_node()
+    finally:
+        rclpy.shutdown()

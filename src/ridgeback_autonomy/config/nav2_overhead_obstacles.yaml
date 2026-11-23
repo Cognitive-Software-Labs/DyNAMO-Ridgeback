@@ -2,13 +2,19 @@
 # result. Loaded over nav2_params.yaml by launch/includes/nav2.launch.py only when
 # overhead_obstacles_map names a map from tools/overhead_obstacle_map.py (the RoboCup arena's
 # tabletops and shelves that neither 2D LiDAR sees, 0.39-1.05 m against a 1.12 m mast).
-# Each list repeats nav2_params.yaml's own and inserts overhead_layer before inflation, so the
-# marked cells are inflated like any obstacle. use_maximum: the layer only raises costs; it
-# never clears what SLAM or the LiDARs mark, and its free cells leave unknown cells unknown.
+#
+# overhead_layer: each plugin list repeats nav2_params.yaml's own with this StaticLayer before
+# inflation, so the marked cells are inflated like any obstacle. use_maximum: it only raises
+# costs and never clears what SLAM or the LiDARs mark; its free cells leave unknown unknown.
+# Under the maximum rule an unknown cell (255) would still hide a marked one (254), so
+# overhead_keepout, Nav2's KeepoutFilter on the same cells (unknown everywhere else), makes the
+# marked cells lethal whether or not SLAM has mapped their floor; unknown cells stay unknown.
+# The launch rewrites map_topic and filter_info_topic to absolute names in the robot namespace.
 local_costmap:
   local_costmap:
     ros__parameters:
       plugins: ["voxel_layer", "overhead_layer", "inflation_layer"]
+      filters: ["overhead_keepout"]
       overhead_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_topic: overhead_obstacles
@@ -16,10 +22,15 @@ local_costmap:
         subscribe_to_updates: false
         use_maximum: true
         trinary_costmap: true
+      overhead_keepout:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: true
+        filter_info_topic: overhead_keepout_info
 global_costmap:
   global_costmap:
     ros__parameters:
       plugins: ["static_layer", "obstacle_layer", "overhead_layer", "inflation_layer"]
+      filters: ["overhead_keepout"]
       overhead_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_topic: overhead_obstacles
@@ -27,3 +38,7 @@ global_costmap:
         subscribe_to_updates: false
         use_maximum: true
         trinary_costmap: true
+      overhead_keepout:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: true
+        filter_info_topic: overhead_keepout_info

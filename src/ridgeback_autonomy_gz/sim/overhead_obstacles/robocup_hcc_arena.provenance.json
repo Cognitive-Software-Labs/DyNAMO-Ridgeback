@@ -3,7 +3,7 @@
   "world": "robocup_hcc_arena",
   "source_mesh": "src/ridgeback_autonomy_gz/sim/worlds/meshes/robocup_hcc_arena_collision.stl",
   "source_mesh_sha256": "9b0ab164aa28537001f249718507f4c2472619c4a8857aa7ecd85d89629d4128",
-  "frame": "world; equals SLAM map only for the robot spawn below",
+  "frame": "SLAM map: the world moved to the robot spawn below",
   "valid_spawn_xyyaw": [
     0.0,
     0.0,

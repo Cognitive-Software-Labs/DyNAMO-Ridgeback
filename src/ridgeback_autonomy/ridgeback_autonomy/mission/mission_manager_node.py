@@ -389,6 +389,7 @@ class MissionManagerNode(Node):
         # No reliable view of a detected G1 at hand (2026-11-21 RoboCup: 3.85 m away): at most
         # this many straight, checked, LiDAR-watched moves to a closer view (g1_viewpoint.py).
         self.declare_parameter('g1_viewpoint_max_moves', 2)
+        self.declare_parameter('overhead_obstacles_topic', 'overhead_obstacles')
         self.declare_parameter('g1_exploration_protected_margin_m', 0.15)
         # G1's heading from the depth frames of each stationary localization; it only
         # orders parking candidates. Off, or without a reliable heading, ranking is undirected.
@@ -624,6 +625,13 @@ class MissionManagerNode(Node):
             self._on_map,
             map_qos,
         )
+        # Simulation evaluation only: the ground-truth-assisted overhead obstacles that Nav2's
+        # costmaps also get (RoboCup arena; tools/overhead_obstacle_map.py). Nothing publishes it
+        # in any other world.
+        self._overhead_mask = None
+        self._planning_grid_cache = (None, None, None)
+        self.create_subscription(OccupancyGrid, str(self.get_parameter('overhead_obstacles_topic').value),
+                                 self._on_overhead_mask, map_qos)
         self.parking_marker_publisher = self.create_publisher(
             MarkerArray,
             str(self.get_parameter('parking_visualization_topic').value),
@@ -4407,11 +4415,46 @@ class MissionManagerNode(Node):
                 'preference': sel.preference_label, 'path_length_m': sel.path_length_m}
         return summary
 
+    def _on_overhead_mask(self, msg: OccupancyGrid) -> None:
+        with self._lock:
+            if msg.header.frame_id.lstrip('/') != self.map_frame.lstrip('/'):
+                self.get_logger().error(f'Overhead-obstacle map in {msg.header.frame_id!r}, not '
+                                        f'{self.map_frame!r}: not used')
+                return
+            self._overhead_mask = GridSnapshot.from_msg(msg)
+            self.get_logger().info(f'Overhead-obstacle map received ({int((self._overhead_mask.data >= 100).sum())} '
+                                   'cells; ground-truth-assisted, simulation only)')
+
+    def _with_overhead_mask(self, grid, msg):
+        """``grid`` with every cell whose centre falls in a marked overhead-obstacle cell
+        occupied, whatever SLAM says there (unknown included); nothing becomes free. Cached per
+        SLAM map and mask."""
+        mask = self._overhead_mask
+        if mask is None:
+            return grid
+        cached_msg, cached_mask, cached = self._planning_grid_cache
+        if cached_msg is msg and cached_mask is mask:
+            return cached
+        rows, cols = np.mgrid[0:grid.height, 0:grid.width]
+        x, y = grid.cell_centers(cols, rows)
+        lx, ly = mask.map_to_local(x.ravel(), y.ravel())
+        mc = np.floor(np.asarray(lx) / mask.resolution).astype(int)
+        mr = np.floor(np.asarray(ly) / mask.resolution).astype(int)
+        inside = (mc >= 0) & (mc < mask.width) & (mr >= 0) & (mr < mask.height)
+        marked = np.zeros(mc.shape, bool)
+        marked[inside] = mask.data[mr[inside], mc[inside]] >= 100
+        data = grid.data.copy()
+        data.ravel()[marked] = 100
+        fused = replace(grid, data=data)
+        self._planning_grid_cache = (msg, mask, fused)
+        return fused
+
     def _planning_grid(self, msg):
         """The SLAM map plus obstacles the camera saw at robot height near G1, which the 2D
-        LiDARs pass under (a tabletop over the floor between its legs). Planning only: the
+        LiDARs pass under (a tabletop over the floor between its legs), plus the simulation's
+        ground-truth-assisted overhead obstacles when they are published. Planning only: the
         map, Nav2 and the LiDAR monitor are unchanged."""
-        grid = GridSnapshot.from_msg(msg)
+        grid = self._with_overhead_mask(GridSnapshot.from_msg(msg), msg)
         if self._overhead_points is None or not len(self._overhead_points):
             return grid
         rows, cols = occupied_cells(self._overhead_points, grid)

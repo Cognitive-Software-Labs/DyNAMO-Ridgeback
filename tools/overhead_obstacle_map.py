@@ -12,8 +12,12 @@ cabinet's top above its own walls): the 0.05 m margin kept to the visible face c
 dilating it would only narrow every doorway. Edges and centroid are sampled, so a tabletop on
 corner legs stays marked.
 
-The map is in the world frame. SLAM's ``map`` frame starts at the robot's spawn pose, so the map
-is valid only for the spawn recorded in its provenance (the world origin by default).
+SLAM's ``map`` frame starts at the robot's spawn pose, so the geometry is moved into that frame
+(``--spawn x y yaw``, world origin by default) before it is rasterised; the provenance records the
+spawn and the mission launch refuses any other. Two images are written: ``<world>.pgm`` (marked
+cells occupied, the rest free) for a costmap layer combined by maximum, and ``<world>.keepout.pgm``
+(marked cells occupied, the rest unknown) for Nav2's KeepoutFilter, which keeps the marked cells
+lethal where SLAM has not mapped the floor yet without ever making an unknown cell free.
 
     python3 tools/overhead_obstacle_map.py --world robocup_hcc_arena
 """
@@ -40,6 +44,27 @@ LIDAR_BAND_M = 0.005                                       # a triangle this nea
 RESOLUTION = 0.05
 DILATION_M = 0.10
 COVERED_M = 0.03                                           # below the 0.05 m navigation margin
+
+
+def world_to_map(triangles, spawn):
+    """World-frame triangles in the SLAM map frame, which starts at the spawn pose (x, y, yaw)."""
+    x, y, yaw = spawn
+    c, s = math.cos(-yaw), math.sin(-yaw)
+    out = triangles.copy()
+    dx, dy = triangles[..., 0] - x, triangles[..., 1] - y
+    out[..., 0], out[..., 1] = c * dx - s * dy, s * dx + c * dy
+    return out
+
+
+def write_map(base, image_name, cells, lo, shape, other):
+    """A trinary map_server image and YAML: ``cells`` occupied, everything else ``other``."""
+    image = np.where(cells, 0, other).astype(np.uint8)[::-1]       # PGM row 0 is the top
+    with open(base + '.pgm', 'wb') as f:
+        f.write(b'P5\n%d %d\n255\n' % (shape[1], shape[0]))
+        f.write(image.tobytes())
+    with open(base + '.yaml', 'w') as f:
+        f.write(f'image: {image_name}\nmode: trinary\nresolution: {RESOLUTION:.4f}\n'
+                f'origin: [{lo[0]:.4f}, {lo[1]:.4f}, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
 
 
 def stl_triangles(path):
@@ -152,12 +177,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--world', default='robocup_hcc_arena')
     parser.add_argument('--out', default=OUT)
+    parser.add_argument('--spawn', type=float, nargs=3, default=(0.0, 0.0, 0.0), metavar=('X', 'Y', 'YAW'),
+                        help='robot spawn pose in the world (m, m, rad): the SLAM map frame')
     args = parser.parse_args()
     sdf_path = os.path.join(WORLDS, f'{args.world}.sdf')
     sdf = open(sdf_path).read()
     mesh = re.search(r'<collision.*?<uri>([^<]+\.stl)</uri>', sdf, re.S).group(1)
     mesh_path = os.path.join(WORLDS, mesh)
-    triangles = stl_triangles(mesh_path)
+    triangles = world_to_map(stl_triangles(mesh_path), args.spawn)
     pieces, covered = invisible_pieces(triangles)
     xy = triangles[:, :, :2].reshape(-1, 2)
     lo = np.floor((xy.min(0) - 1.0) / RESOLUTION) * RESOLUTION
@@ -167,19 +194,14 @@ def main():
     occupied = dilate(raw, DILATION_M)
     os.makedirs(args.out, exist_ok=True)
     base = os.path.join(args.out, args.world)
-    image = np.where(occupied, 0, 254).astype(np.uint8)[::-1]       # PGM row 0 is the top
-    with open(base + '.pgm', 'wb') as f:
-        f.write(b'P5\n%d %d\n255\n' % (shape[1], shape[0]))
-        f.write(image.tobytes())
-    with open(base + '.yaml', 'w') as f:
-        f.write(f'image: {args.world}.pgm\nmode: trinary\nresolution: {RESOLUTION:.4f}\n'
-                f'origin: [{lo[0]:.4f}, {lo[1]:.4f}, 0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    write_map(base, f'{args.world}.pgm', occupied, lo, shape, 254)                       # rest free
+    write_map(base + '.keepout', f'{args.world}.keepout.pgm', occupied, lo, shape, 205)  # rest unknown
     provenance = {
         'what': 'ground-truth-assisted overhead-obstacle map for simulation evaluation; not a perception result',
         'world': args.world, 'source_mesh': os.path.relpath(mesh_path, ROOT),
         'source_mesh_sha256': hashlib.sha256(open(mesh_path, 'rb').read()).hexdigest(),
-        'frame': 'world; equals SLAM map only for the robot spawn below',
-        'valid_spawn_xyyaw': [0.0, 0.0, 0.0],
+        'frame': 'SLAM map: the world moved to the robot spawn below',
+        'valid_spawn_xyyaw': [float(v) for v in args.spawn],
         'envelope_m': [round(v, 4) for v in ENVELOPE_M], 'lidar_plane_m': round(LIDAR_PLANE_M, 4),
         'resolution_m': RESOLUTION, 'dilation_m': DILATION_M,
         'covered_by_visible_m': COVERED_M, 'triangles_covered': covered, 'triangles_marked': len(pieces), 'cells_raw': int(raw.sum()), 'cells_marked': int(occupied.sum()),
