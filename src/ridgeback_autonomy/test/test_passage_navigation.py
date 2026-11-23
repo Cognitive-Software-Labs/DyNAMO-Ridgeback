@@ -694,3 +694,38 @@ def test_no_fresh_localization_no_crossing(explorer):
     finish_leg(node, pose=(*align, yaw))
     assert node.passages.crossing is None and node.passages.follow_client.calls == []
     assert 'fresh robot pose' in node.passages.reports[-1]['outcome']
+
+
+def test_two_doorways_on_one_route_are_each_aligned_and_crossed(explorer):
+    node = explorer()
+    data = np.array(doorway_msg().data, dtype=np.int16).reshape(200, 200)
+    xs = (np.arange(200) + 0.5) * RES
+    data[np.ix_(np.abs(xs - 5.0) >= 0.5, np.abs(xs - 8.0) <= 0.05)] = 100      # a second wall at x 8
+    node.costmap_callback(doorway_msg(data=data))
+    scans_of(node, jambs())
+    c = start_crossing(node, target=(9.5, 5.0))
+    crossings = 0
+    for _ in range(2):
+        align, yaw, _ = node.test.sent[-1]
+        finish_leg(node, pose=(*align, yaw))
+        release, ryaw, kind = node.test.sent[-1]
+        assert kind == 'follow_path'
+        crossings += 1
+        finish_leg(node, pose=(*release, ryaw))
+        path_result(node.passages.path_client, straight(release, (9.5, 5.0)))
+        if node.passages.crossing is None:
+            break
+        scans_of(node, (jambs()[0] + 3.0, jambs()[1]))                    # the second doorway's jambs
+    assert crossings == 2 and node.test.sent[-1] == ((9.5, 5.0), None, '')
+
+
+def test_odometry_going_stale_during_the_crossing_stops_it(explorer):
+    node = explorer()
+    node.mission_guard.cancel = lambda: None
+    c = crossing_started(node, jambs())
+    node.mission_guard.handle = object()
+    node.test.state['pose'] = (4.6, 5.0, 0.0)
+    node.passages.twist = (0.15, 0.0, 0.0, node.test.clock.t - 2.0)       # last odometry 2 s ago
+    node.test.clock.t += 0.2
+    node.passages.watch()
+    assert c['phase'] == 'stall_cancel' and 'odometry stale' in c['notes'][-1]

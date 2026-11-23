@@ -97,6 +97,8 @@ from ridgeback_autonomy.mission.parking_visualization import (
 )
 from ridgeback_autonomy.mission.mission_state_diagram import state_diagram_overlay
 from ridgeback_autonomy.mission.g1_viewpoint import closer_viewpoints
+from ridgeback_autonomy.mission.passage_host import MissionPassageHost
+from ridgeback_autonomy.frontier_explorer.passage_navigation import PassageNavigator
 from ridgeback_autonomy.mission.motion_settlement import MotionSettlement
 from ridgeback_autonomy.mission.parking_clearance import (
     ClearanceLimits, ClearanceResult, clearance_reason, route_deviation, scan_points,
@@ -885,6 +887,15 @@ class MissionManagerNode(Node):
         self._nav_cancel_deadline_s = None
         self._nav_deadline_s = None
         self._nav_pending_tolerance = None
+        # Narrow passages on the mission's own goals (views of G1, the pre-parking pose, the way
+        # home): the explorer's crossing protocol, its legs sent through this goal slot.
+        self._nav_passage_leg = False         # the owned goal is a passage leg
+        self._nav_cancel_by_passage = False   # its cancellation came from the crossing itself
+        self._protected_nav = None            # the goal a crossing is on the way to
+        self._passage_failure = None          # why, once a cancelled final leg is released
+        self._last_goal_tolerance = None
+        self.passage_host = MissionPassageHost(self)
+        self.passages = PassageNavigator(self, self.passage_host)
         self._parked_settled_ns = None
         self._parking_failure = None
         self._arrival_errors = {}
@@ -946,6 +957,8 @@ class MissionManagerNode(Node):
                 self._draw_plan_rays()
             self._poll_safety_evidence(now_s)
             self._log_motion_restarts(now_s)
+            if self.passages.active:
+                self.passages.poll()
             self._publish_keepout_mask()
             stage_was_busy = self.stage_paths.busy
             if stage_was_busy:
@@ -3114,7 +3127,7 @@ class MissionManagerNode(Node):
         sel = self.parking_plan.selected
         pose = preparking_pose(sel.base_x, sel.base_y, sel.yaw,
                                self.execution.limits.preparking_offset_m)
-        self._send_navigation_goal(pose, self.parking_navigation_timeout_s)
+        self._send_navigation_goal(pose, self.parking_navigation_timeout_s, protected=True)
 
     def _send_final_goal(self, ok):
         if not ok:
@@ -3129,9 +3142,11 @@ class MissionManagerNode(Node):
             # Never return loosely: the view, not just the place, must be restored.
             self._navigation_finished(False, 'observation goal tolerance not applied')
             return
+        # The step back and departure are straight, LiDAR-watched moves of their own.
         self._send_navigation_goal(self._observation_goal,
                                    self.g1_reobservation_timeout_s if self._step_back_route is not None
-                                   else self.parking_navigation_timeout_s)
+                                   else self.parking_navigation_timeout_s,
+                                   protected=self._step_back_route is None and self._departure_route is None)
 
     def _restore_shared_tolerance(self, context):
         def done(ok):
@@ -3208,6 +3223,7 @@ class MissionManagerNode(Node):
             for name, value in zip(('xy_goal_tolerance', 'yaw_goal_tolerance'), tolerance)]
         self._nav_deadline_s = self._monotonic() + 5.0
         self._nav_pending_tolerance = on_done
+        self._last_goal_tolerance = tuple(float(v) for v in tolerance)
 
         def done(future):
             with self._lock:
@@ -3222,31 +3238,96 @@ class MissionManagerNode(Node):
 
         self._goal_checker_set_client.call_async(request).add_done_callback(done)
 
-    def _send_navigation_goal(self, pose, timeout_s):
+    def _send_navigation_goal(self, pose, timeout_s, *, protected=False):
+        """NavigateToPose to ``pose``. ``protected``: the route is planned first and any narrow
+        passage on it is crossed with the explorer's protocol (passage_host.py) before the goal
+        itself goes out; without one the goal goes out unchanged."""
         if self._nav_goal_generation is not None:
             # Never compete with a goal Nav2 may still be executing.
             self.get_logger().error(f'{self.state.name}: previous NavigateToPose goal not released')
             self._navigation_finished(False, 'previous navigation goal not released')
+            return
+        if protected and self.passages.enabled:
+            self._protected_nav = {'pose': tuple(pose), 'state': self.state,
+                                   'deadline': self._monotonic() + timeout_s}
+            self._nav_deadline_s = self._protected_nav['deadline']
+            self.passage_host.tolerance = self._last_goal_tolerance
+            if self.passages.navigate(pose[:2], None):
+                return
+            self._protected_nav = None
+            self._navigation_finished(False, 'compute_path_to_pose server unavailable')
             return
         if not self.navigation_client.server_is_ready():
             self._navigation_finished(False, 'navigate_to_pose server unavailable')
             return
         goal = NavigateToPose.Goal()
         goal.pose = self._pose_stamped(*pose)
+        self._send_goal(self.navigation_client, goal, self._monotonic() + timeout_s,
+                        f'NavigateToPose x={pose[0]:.3f}, y={pose[1]:.3f}, yaw={pose[2]:.3f}')
+
+    def _send_goal(self, client, goal, deadline_s, label, *, passage_leg=False):
+        """Send one goal through the single owned slot (NavigateToPose, or a crossing's
+        FollowPath or BackUp leg); its terminal result releases it."""
         self._nav_generation += 1
         generation = self._nav_generation
         self._nav_goal_generation, self._nav_handle = generation, None
         self._nav_canceling, self._nav_cancel_deadline_s = False, None
-        self._nav_deadline_s = self._monotonic() + timeout_s
-        self.get_logger().info(f'{self.state.name}: NavigateToPose x={pose[0]:.3f}, '
-                               f'y={pose[1]:.3f}, yaw={pose[2]:.3f}')
+        self._nav_passage_leg, self._nav_cancel_by_passage = passage_leg, False
+        self._nav_deadline_s = deadline_s
+        self.get_logger().info(f'{self.state.name}: {label}')
         try:
-            future = self.navigation_client.send_goal_async(goal)
+            future = client.send_goal_async(goal)
         except Exception as exc:
             # The request may have reached Nav2: the goal stays owned until the cancel deadline.
             self._abandon_navigation(f'goal transport failed: {exc}')
             return
         future.add_done_callback(lambda f: self._navigation_accepted(f, generation))
+
+    # The shared narrow-passage crossing on the mission's own goals (passage_host.py).
+
+    def _send_passage_leg(self, pose, behavior_tree):
+        if self._nav_goal_generation is not None or not self.navigation_client.server_is_ready():
+            return False
+        goal = NavigateToPose.Goal()
+        goal.pose = self._pose_stamped(*pose)
+        goal.behavior_tree = behavior_tree
+        self._send_goal(self.navigation_client, goal, self._protected_nav['deadline'],
+                        f'narrow-passage leg NavigateToPose x={pose[0]:.3f}, y={pose[1]:.3f}, yaw={pose[2]:.3f}',
+                        passage_leg=True)
+        return True
+
+    def _send_passage_action(self, client, goal):
+        if self._nav_goal_generation is not None:
+            return False
+        self._send_goal(client, goal, self._protected_nav['deadline'],
+                        f'narrow-passage leg {type(goal).__name__.split("_")[0]}', passage_leg=True)
+        return True
+
+    def _passage_final(self):
+        """The way is clear of narrow passages (or none was found): the goal itself, unchanged."""
+        nav, self._protected_nav = self._protected_nav, None
+        if nav is None or self.state != nav['state']:
+            return
+        if not self.navigation_client.server_is_ready():
+            self._navigation_finished(False, 'navigate_to_pose server unavailable')
+            return
+        goal = NavigateToPose.Goal()
+        goal.pose = self._pose_stamped(*nav['pose'])
+        pose = nav['pose']
+        self._send_goal(self.navigation_client, goal, nav['deadline'],
+                        f'NavigateToPose x={pose[0]:.3f}, y={pose[1]:.3f}, yaw={pose[2]:.3f} (after passage checks)')
+
+    def _passage_failed(self, why):
+        """The crossing refused or failed: the mission's goal fails with that reason, once Nav2
+        has released any leg it was cancelling."""
+        nav, self._protected_nav = self._protected_nav, None
+        if nav is None or self.state != nav['state']:
+            return
+        if self._nav_goal_generation is not None:
+            self._passage_failure = why
+            return
+        self._nav_deadline_s = None
+        self._navigation_finished(False, f'narrow passage: {why}')
 
     def _navigation_accepted(self, future, generation):
         with self._lock:
@@ -3286,8 +3367,21 @@ class MissionManagerNode(Node):
     def _release_navigation_goal(self, detail, *, ok):
         """Nav2 no longer owns the goal; a cancelled goal's outcome is never reported as the leg's."""
         canceling = self._nav_canceling
+        passage_leg, by_passage = self._nav_passage_leg, self._nav_cancel_by_passage
         self._nav_goal_generation = self._nav_handle = self._nav_cancel_deadline_s = None
         self._nav_canceling = False
+        self._nav_passage_leg = self._nav_cancel_by_passage = False
+        if passage_leg and (not canceling or by_passage):
+            # A crossing leg: its outcome goes back to the crossing, not to the mission's state.
+            if self.passages.active:
+                self.passages.on_leg_result(GoalStatus.STATUS_SUCCEEDED if ok and not canceling
+                                            else GoalStatus.STATUS_CANCELED if canceling
+                                            else GoalStatus.STATUS_ABORTED)
+            elif self._passage_failure is not None:
+                why, self._passage_failure = self._passage_failure, None
+                self._nav_deadline_s = None
+                self._navigation_finished(False, f'narrow passage: {why}')
+            return
         if not canceling:
             self._nav_deadline_s = None
             self._navigation_finished(ok, detail)
@@ -3926,14 +4020,23 @@ class MissionManagerNode(Node):
         start = self.start_pose.pose
         self._send_navigation_goal(
             (start.position.x, start.position.y, _yaw(start.orientation)),
-            self.return_navigation_timeout_s)
+            self.return_navigation_timeout_s, protected=True)
 
-    def _cancel_navigation_goal(self):
-        """Request cancellation; only the goal's terminal result releases it, within a bounded wait."""
+    def _cancel_navigation_goal(self, *, by_passage=False):
+        """Request cancellation; only the goal's terminal result releases it, within a bounded wait.
+        ``by_passage``: the crossing stopping its own leg (it continues); otherwise the mission
+        takes Nav2 back and any crossing on the way to its goal is dropped."""
+        deadline = self._nav_deadline_s
+        if not by_passage and (self.passages.active or self._protected_nav is not None):
+            self._protected_nav = self._passage_failure = None
+            self.passages.abandon(f'{self.state.name}: the mission cancelled its goal')
         self._nav_generation += 1   # ignore a late goal-checker response
         self._nav_deadline_s = self._nav_pending_tolerance = None
+        if by_passage:
+            self._nav_deadline_s = deadline     # the goal's own deadline still runs
         if self._nav_goal_generation is None or self._nav_canceling:
             return
+        self._nav_cancel_by_passage = by_passage
         self._nav_canceling = True
         self._nav_cancel_deadline_s = self._monotonic() + self.execution.limits.cancellation_timeout_s
         self._request_navigation_cancel()   # deferred to acceptance when no handle exists yet

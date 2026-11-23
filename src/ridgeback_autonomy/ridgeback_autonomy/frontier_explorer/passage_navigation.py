@@ -1,7 +1,14 @@
-"""Narrow-passage crossings for the explorer's goals: check it fits, align before it, cross at
-that heading, and retreat and retry once if a crossing genuinely stalls.
+"""Narrow-passage crossings, shared by the explorer and the mission manager: check it fits,
+align before it, cross at that heading, and retreat and retry once if a crossing stalls.
 
-Before an exploration goal is sent, Nav2's own planner gives the path; ``narrow_passage``
+One ``PassageNavigator`` runs the whole protocol; its node supplies a small host (the lock it
+works under, how a leg is sent, cancelled and finished, the map it checks against, and where
+heavy geometry runs). ``ExplorerPassageHost`` below drives frontier goals through the
+explorer's MissionGuard; ``mission.passage_host.MissionPassageHost`` drives the mission's own
+goals (views of G1, the pre-parking pose, the way home) through its single Nav2 goal slot,
+with the geometry on a worker thread so its single-threaded executor keeps serving odometry.
+
+Before a goal is sent, Nav2's own planner gives the path; ``narrow_passage``
 finds the first stretch of it too narrow to turn in. Without one the goal goes out as before.
 With one that fits, the goal becomes legs, each owned by the explorer's MissionGuard like any
 frontier goal: the alignment pose (tight goal checker, the robot turning where it can), the
@@ -74,6 +81,72 @@ def _yaw(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
+class ExplorerPassageHost:
+    """The explorer's side: its MissionGuard owns every leg, its global costmap is the map,
+    and a refused or failed passage counts as a failure of the frontier goal."""
+
+    def __init__(self, node):
+        self.node = node
+        self._grid_cache = (None, None)
+
+    @property
+    def lock(self):
+        return self.node.mission_guard.lock
+
+    def frame(self):
+        return self.node.current_costmap_frame()
+
+    def base_frame(self):
+        return self.node.robot_base_frame
+
+    def paused(self):
+        return self.node.mission_guard.paused
+
+    def can_send(self):
+        guard = self.node.mission_guard
+        return guard.allowed() and guard.handle is None
+
+    def driving(self):
+        guard = self.node.mission_guard
+        return guard.handle is not None or guard.goal_pending
+
+    def grid(self):
+        msg = self.node.current_costmap
+        if msg is None:
+            return None
+        if self._grid_cache[0] is not msg:
+            self._grid_cache = (msg, map_view(msg))
+        return self._grid_cache[1]
+
+    def send_leg(self, pose, behavior_tree):
+        return self.node.send_goal_to_nav2((pose[0], pose[1]), yaw=pose[2], behavior_tree=behavior_tree)
+
+    def send_action(self, client, goal):
+        self.node.mission_guard.goal_pending = True
+        client.send_goal_async(goal).add_done_callback(self.node._goal_response_callback)
+        return True
+
+    def cancel(self):
+        self.node.mission_guard.cancel()
+
+    def compute(self, work, then):
+        then(work())                    # the explorer's executor has threads to spare
+
+    def final(self, crossing, start_xy):
+        if not self.node.send_goal_to_nav2(crossing['target'], start_xy):
+            self.node.current_goal = None
+
+    def abandoned(self):
+        self.node.current_goal = None
+
+    def failed(self, crossing, why, blocked):
+        node = self.node
+        if node.current_goal is not None:
+            node._register_goal_failure(node.current_goal, why)
+        node.current_goal = None
+        node._retry_after_wall_time = time.time() + node._abort_retry_delay
+
+
 class PassageNavigator:
     PARAMETERS = dict(
         narrow_passage_enabled=False,
@@ -113,8 +186,9 @@ class PassageNavigator:
     BAND_ALONG_M, BAND_ACROSS_M = 1.5, 0.6
     MAX_LEGS = 6                     # passage legs for one goal
 
-    def __init__(self, node):
+    def __init__(self, node, host=None):
         self.node = node
+        self.host = host if host is not None else ExplorerPassageHost(node)
         for name, value in self.PARAMETERS.items():
             node.declare_parameter(name, value)
         node.declare_parameter('narrow_passage_nav2_params_path', os.path.join(
@@ -144,7 +218,6 @@ class PassageNavigator:
         self.refusals = []            # refused goals and what the refusal depended on
         self.reconsidered = []        # [goal, map-change reconsiderations since the robot moved]
         self.unfinished = None        # a passage left where the map ended, robot still in it
-        self._grid_cache = (None, None)
         self.reports = []             # one summary per crossing, for logs and tests
         self.scans = {}
         self.motion = MotionSettlement(stable_s=0.5)
@@ -163,7 +236,8 @@ class PassageNavigator:
         for topic in p('lidar_topics'):
             node.create_subscription(LaserScan, topic, lambda m, t=topic: self.on_scan(t, m), 10,
                                      callback_group=group)
-        node.get_logger().info('Narrow-passage crossings enabled: align, cross, one retreat and retry')
+        node.get_logger().info(f'Narrow-passage crossings enabled ({type(self.host).__name__}): align, '
+                               'cross, one retreat and retry')
 
     @property
     def active(self):
@@ -175,11 +249,11 @@ class PassageNavigator:
         t = msg.twist.twist
         self.twist = (t.linear.x, t.linear.y, t.angular.z, time.monotonic())
         self.watch()
-        with self.node.mission_guard.lock:
+        with self.host.lock:
             self.motion.observe((t.linear.x, t.linear.y, t.linear.z, t.angular.x, t.angular.y, t.angular.z),
                                 Time.from_msg(msg.header.stamp).nanoseconds,
                                 self.node.get_clock().now().nanoseconds, time.monotonic(),
-                                frame_valid=msg.child_frame_id == self.node.robot_base_frame)
+                                frame_valid=msg.child_frame_id == self.host.base_frame())
 
     def on_scan(self, topic, msg):
         self.scans[topic] = (msg, time.monotonic())
@@ -190,7 +264,7 @@ class PassageNavigator:
         localization transform is at most that old on the node's clock."""
         try:
             stamped = self.node.tf_buffer.lookup_transform(
-                self.node.current_costmap_frame(), self.node.robot_base_frame, Time())
+                self.host.frame(), self.host.base_frame(), Time())
         except TransformException:
             return None
         if max_age_s is not None:
@@ -211,7 +285,7 @@ class PassageNavigator:
                 return f'lidar_stale: {topic}'
             scan = entry[0]
             try:
-                t = self.node.tf_buffer.lookup_transform(self.node.robot_base_frame, scan.header.frame_id,
+                t = self.node.tf_buffer.lookup_transform(self.host.base_frame(), scan.header.frame_id,
                                                          Time()).transform
             except TransformException:
                 return f'lidar_frame_unavailable: {scan.header.frame_id}'
@@ -233,8 +307,8 @@ class PassageNavigator:
     # Starting a goal.
 
     def navigate(self, target, start):
-        """Plan ``target`` (world xy) first; the explorer's goal stays ``current_goal`` while
-        this runs. False when nothing could be started (the caller retries next tick)."""
+        """Plan ``target`` (map xy) first; the host's goal stays its own while this runs.
+        False when nothing could be started (the caller retries next tick)."""
         if not self.path_client.server_is_ready():
             return False
         goal = ComputePathToPose.Goal()
@@ -248,7 +322,7 @@ class PassageNavigator:
 
     def _pose(self, x, y, yaw):
         msg = PoseStamped()
-        msg.header.frame_id = self.node.current_costmap_frame()
+        msg.header.frame_id = self.host.frame()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.pose.position.x, msg.pose.position.y = float(x), float(y)
         msg.pose.orientation.z, msg.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
@@ -274,17 +348,26 @@ class PassageNavigator:
 
     def _planned(self, crossing, path, problem):
         node = self.node
-        with node.mission_guard.lock:
+        with self.host.lock:
             if crossing is not self.crossing or crossing['phase'] not in ('planning', 'replanning'):
                 return
             if problem is not None:
                 # Unknown passages: the goal goes out as the explorer always sent it.
                 return self._send_final(f'{problem}; goal sent unchanged')
-            costmap = self._grid()
+            costmap = self.host.grid()
             robot = self.robot_pose()
             path = self._behind(robot) + list(path)
-            passage = None if costmap is None else find_passage(path, costmap, self.footprint, self.limits,
-                                                                robot)
+            if costmap is None:
+                return self._send_final(None)
+            crossing['phase'] = 'checking'
+        self.host.compute(lambda: find_passage(path, costmap, self.footprint, self.limits, robot),
+                          lambda passage: self._apply_plan(crossing, passage, costmap, robot))
+
+    def _apply_plan(self, crossing, passage, costmap, robot):
+        node = self.node
+        with self.host.lock:
+            if crossing is not self.crossing or crossing['phase'] != 'checking':
+                return
             if passage is None:
                 return self._send_final(None)
             crossing['passage'] = passage
@@ -346,12 +429,12 @@ class PassageNavigator:
         crossing.update(phase=phase, leg_pose=pose)
 
         def tolerance_set(ok):
-            with self.node.mission_guard.lock:
+            with self.host.lock:
                 if crossing is not self.crossing or crossing['phase'] != phase:
                     return
                 if not ok:
                     return self._fail('goal checker tolerance not applied', blocked=False)
-                sent = self.node.send_goal_to_nav2((pose[0], pose[1]), yaw=pose[2], behavior_tree=NO_RECOVERY_BT)
+                sent = self.host.can_send() and self.host.send_leg(pose, NO_RECOVERY_BT)
                 if not sent:
                     return self._fail('exploration paused or Nav2 unavailable', blocked=False)
                 robot = self.robot_pose()
@@ -362,25 +445,29 @@ class PassageNavigator:
         crossing = self.crossing
 
         def restored(ok):
-            with self.node.mission_guard.lock:
+            with self.host.lock:
                 if crossing is not self.crossing:
                     return
                 self.crossing = None
                 self._report(crossing, note or ('no narrow passage' if crossing.get('passage') is None
                                                 else 'crossed'))
-                if not self.node.send_goal_to_nav2(crossing['target'], self._start_xy()):
-                    self.node.current_goal = None
+                self.host.final(crossing, self._start_xy())
         if crossing.get('passage') is None and crossing['attempts'] == 0 and not crossing.get('tightened'):
-            restored(True)          # the shared checker was never changed
+            restored(True)          # the host's checker was never changed
         else:
-            self._set_tolerance(self.shared_tol, restored)
+            self._set_tolerance(self._base_tolerance(), restored)
+
+    def _base_tolerance(self):
+        """The goal checker the host's own goal runs with (the explorer's shared one, or the
+        tolerance the mission set for its goal)."""
+        return tuple(getattr(self.host, 'tolerance', None) or self.shared_tol)
 
     def _start_xy(self):
         robot = self.robot_pose()
         return None if robot is None else robot[:2]
 
     def _set_tolerance(self, tolerance, then):
-        if tolerance != self.shared_tol and self.crossing is not None:
+        if tolerance != self._base_tolerance() and self.crossing is not None:
             self.crossing['tightened'] = True
         if not self.param_client.service_is_ready():
             then(False)
@@ -404,7 +491,7 @@ class PassageNavigator:
         if c is None:
             return
         phase = c['phase']
-        if self.node.mission_guard.paused and phase != 'stall_cancel':
+        if self.host.paused() and phase != 'stall_cancel':
             # The mission took Nav2 (a G1 confirmation): not a failure of the passage.
             return self.abandon('exploration paused')
         if phase == 'stall_cancel':
@@ -500,10 +587,10 @@ class PassageNavigator:
         self.node.get_logger().warning(f'Narrow-passage crossing stopped: {why}; cancelling')
         if c['attempts'] >= 1:
             c['phase'] = 'stall_final'
-            self.node.mission_guard.cancel()
+            self.host.cancel()
             return self._fail(f'{final}: {why}', blocked=True, cancelled=True)
         c['phase'] = 'stall_cancel'
-        self.node.mission_guard.cancel()
+        self.host.cancel()
 
     # The crossing leg.
 
@@ -514,14 +601,26 @@ class PassageNavigator:
         c, node = self.crossing, self.node
         passage = c['passage']
         # Where the robot actually stands and faces, from fresh localization.
-        robot, grid = self.robot_pose(max_age_s=self.scan_age), self._grid()
+        robot, grid = self.robot_pose(max_age_s=self.scan_age), self.host.grid()
         if robot is None or grid is None:
             return self._fail('fresh robot pose or costmap unavailable for the crossing', blocked=False)
         points = self.live_points(robot)
         if isinstance(points, str):
             return self._fail(f'crossing not started: {points}', blocked=False)
-        route, least, problem = live_crossing(crossing_route(passage, robot), points, grid, self.footprint,
-                                              self.limits.margin_m)
+        c['phase'] = 'checking_cross'
+        self.host.compute(
+            lambda: live_crossing(crossing_route(passage, robot), points, grid, self.footprint, self.limits.margin_m),
+            lambda result: self._apply_cross(c, robot, grid, *result))
+
+    def _apply_cross(self, c, robot, grid, route, least, problem):
+        node = self.node
+        with self.host.lock:
+            if c is not self.crossing or c['phase'] != 'checking_cross':
+                return
+            self._start_cross(c, robot, grid, route, least, problem)
+
+    def _start_cross(self, c, robot, grid, route, least, problem):
+        node, passage = self.node, c['passage']
         if problem is not None:
             passage.problem, passage.kind = problem, 'blocked'
             self._remember_refusal(c, passage, grid, robot)
@@ -531,29 +630,27 @@ class PassageNavigator:
         c.update(phase='cross', leg_pose=route[-1], route=route, window=None, best=None)
 
         def tolerance_set(ok):
-            with node.mission_guard.lock:
+            with self.host.lock:
                 if c is not self.crossing or c['phase'] != 'cross':
                     return
                 if not ok:
                     return self._fail('goal checker tolerance not applied', blocked=False)
-                guard = node.mission_guard
-                if not guard.allowed() or guard.handle is not None or not self.follow_client.server_is_ready():
-                    return self._fail('exploration paused or Nav2 controller unavailable', blocked=False)
+                if not self.host.can_send() or not self.follow_client.server_is_ready():
+                    return self._fail('goal owner busy or Nav2 controller unavailable', blocked=False)
                 goal = FollowPath.Goal()
                 goal.path = Path()
-                goal.path.header.frame_id = node.current_costmap_frame()
+                goal.path.header.frame_id = self.host.frame()
                 goal.path.header.stamp = node.get_clock().now().to_msg()
                 goal.path.poses = [self._pose(*pose) for pose in route]
                 goal.controller_id = self.controller
                 goal.goal_checker_id = self.checker
                 goal.progress_checker_id = self.progress_checker
                 self._speed(self.cross_speed)
-                guard.goal_pending = True
                 c.update(window=(time.monotonic(), robot, None), best=None)
                 node.get_logger().info(
                     f'Crossing along the checked route ({len(route)} poses, live clearance {least:.3f} m, '
                     f'{self.cross_speed:.2f} m/s)')
-                self.follow_client.send_goal_async(goal).add_done_callback(node._goal_response_callback)
+                self.host.send_action(self.follow_client, goal)
         self._set_tolerance(self.cross_tol, tolerance_set)
 
     def _speed(self, limit):
@@ -568,10 +665,10 @@ class PassageNavigator:
         """On every scan and odometry message during the crossing leg: the parking legs' LiDAR
         rule at the robot's actual pose (fresh scans, the margin over the stopping path at the
         current velocity, nothing on the rest of the route)."""
-        c, guard = self.crossing, self.node.mission_guard
+        c = self.crossing
         if c is None or c.get('phase') != 'cross' or not c.get('route'):
             return
-        if guard.handle is None and not guard.goal_pending:
+        if not self.host.driving():
             return                      # the route is not driving yet
         now = time.monotonic()
         if now - self._watched_s < self.WATCH_PERIOD_S:
@@ -596,14 +693,14 @@ class PassageNavigator:
                 why += f' (nearest return {result.nearest_m:.3f} m)'
         if why is None:
             return
-        with self.node.mission_guard.lock:
+        with self.host.lock:
             if c is self.crossing and c['phase'] == 'cross':
                 self._stop_crossing(why, 'second crossing attempt stopped')
 
     def _retreat(self):
         c = self.crossing
         robot = self.robot_pose()
-        costmap = None if self.node.current_costmap is None else map_view(self.node.current_costmap)
+        costmap = self.host.grid()
         if robot is None or costmap is None:
             return self._fail('robot pose or costmap unavailable for the retreat', blocked=True)
         points = self.live_points(robot)
@@ -624,20 +721,17 @@ class PassageNavigator:
         problem = retreat_problem(points, costmap, self.footprint, robot, goal, self.limits.margin_m)
         if problem is not None:
             return self._fail(f'retreat not safe: {problem}', blocked=True)
-        guard = self.node.mission_guard
-        if not guard.allowed() or guard.handle is not None or not self.backup_client.server_is_ready():
-            return self._fail('exploration paused or Nav2 back-up unavailable', blocked=True)
+        if not self.host.can_send() or not self.backup_client.server_is_ready():
+            return self._fail('goal owner busy or Nav2 back-up unavailable', blocked=True)
         request = BackUp.Goal()
         request.target.x = float(back)
         request.speed = float(self.retreat_speed)
         allowance = back / self.retreat_speed + 10.0
         request.time_allowance = Duration(sec=int(allowance), nanosec=0)
-        guard.goal_pending = True
         c.update(phase='retreat')
         c['notes'].append(f'retreating {back:.2f} m at {self.retreat_speed:.2f} m/s')
         self.node.get_logger().info(f'Retreating {back:.2f} m straight back')
-        future = self.backup_client.send_goal_async(request)
-        future.add_done_callback(self.node._goal_response_callback)
+        self.host.send_action(self.backup_client, request)
 
     def abandon(self, why):
         """Exploration was paused (the mission takes Nav2): drop the crossing quietly. The goal
@@ -648,7 +742,7 @@ class PassageNavigator:
             if c.get('route'):
                 self._speed(0.0)
             self._report(c, f'abandoned: {why}')
-            self.node.current_goal = None
+            self.host.abandoned()
 
     def _fail(self, why, *, blocked, cancelled=False):
         c, self.crossing = self.crossing, None
@@ -663,22 +757,10 @@ class PassageNavigator:
         self.node.get_logger().error(f'Narrow passage: {why}' + ('; stopped, passage marked blocked'
                                                                if blocked else ''))
         if c.get('tightened'):
-            self._set_tolerance(self.shared_tol, lambda ok: None)
-        node = self.node
-        if node.current_goal is not None:
-            node._register_goal_failure(node.current_goal, why)
-        node.current_goal = None
-        node._retry_after_wall_time = time.time() + node._abort_retry_delay
+            self._set_tolerance(self._base_tolerance(), lambda ok: None)
+        self.host.failed(c, why, blocked)
 
     # Refusals: remembered until what they depended on changes.
-
-    def _grid(self):
-        msg = self.node.current_costmap
-        if msg is None:
-            return None
-        if self._grid_cache[0] is not msg:
-            self._grid_cache = (msg, map_view(msg))
-        return self._grid_cache[1]
 
     def _band(self, passage):
         ux, uy = math.cos(passage.heading), math.sin(passage.heading)
@@ -760,7 +842,7 @@ class PassageNavigator:
         once more."""
         if not self.refusals:
             return None
-        robot, grid = self.robot_pose(), self._grid()
+        robot, grid = self.robot_pose(), self.host.grid()
         for record in list(self.refusals):
             if math.dist(record['goal'], goal_xy) > self.REPEAT_RADIUS_M:
                 continue

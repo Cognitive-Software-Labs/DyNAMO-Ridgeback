@@ -174,6 +174,9 @@ def _startup_nodes(context):
         name='mission_manager_node', namespace=value('namespace'),
         parameters=[{'use_sim_time': True,
             'startup_paused': demo,
+            # The explorer's narrow-passage crossing, shared, on the mission's own goals.
+            'narrow_passage_enabled': True,
+            'narrow_passage_odometry_topic': LaunchConfiguration('odometry_topic'),
             **{name: LaunchConfiguration(name) for name in (
                 'map_frame', 'robot_base_frame', 'handoff_timeout_s',
                 'target_localization_timeout_s', 'parking_navigation_enabled', 'odometry_topic')}}],
