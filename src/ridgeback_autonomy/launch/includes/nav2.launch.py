@@ -16,11 +16,11 @@ KEEPOUT_INFO_TOPIC = 'overhead_keepout_info'
 
 def _overhead_obstacles(context, namespace):
     """Simulation evaluation only: a ground-truth-assisted map of fixed obstacles the 2D LiDARs
-    cannot see (tools/overhead_obstacle_map.py), served on ``overhead_obstacles`` for a maximum
-    StaticLayer in both costmaps and, as ``overhead_keepout_mask`` (unknown elsewhere), for
-    Nav2's KeepoutFilter there (nav2_overhead_obstacles.yaml): the marked cells are lethal even
-    where SLAM has not mapped the floor, nothing is ever cleared and unknown stays unknown.
-    Off (no extra nodes, layers or filters) unless ``overhead_obstacles_map`` names its YAML."""
+    cannot see (tools/overhead_obstacle_map.py). Its keepout image (marked cells occupied, the
+    rest unknown) feeds Nav2's KeepoutFilter in both costmaps (nav2_overhead_obstacles.yaml):
+    marked cells are lethal even where SLAM has not mapped the floor; nothing else changes.
+    The plain image is served on ``overhead_obstacles`` for the mission's planning grid.
+    Off (no extra nodes or filters) unless ``overhead_obstacles_map`` names its YAML."""
     path = LaunchConfiguration('overhead_obstacles_map').perform(context)
     if not path:
         return [], []
@@ -35,7 +35,7 @@ def _overhead_obstacles(context, namespace):
         source_file=os.path.join(get_package_share_directory('ridgeback_autonomy'), 'config',
                                  'nav2_overhead_obstacles.yaml'),
         root_key=namespace,
-        param_rewrites={'map_topic': topics[OVERHEAD_TOPIC], 'filter_info_topic': topics[KEEPOUT_INFO_TOPIC]},
+        param_rewrites={'filter_info_topic': topics[KEEPOUT_INFO_TOPIC]},
         convert_types=True), allow_substs=True)
     servers = ['overhead_obstacles_server', 'overhead_keepout_mask_server', 'overhead_keepout_info_server']
     nodes = [

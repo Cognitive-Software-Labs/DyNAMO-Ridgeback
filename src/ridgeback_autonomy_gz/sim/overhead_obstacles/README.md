@@ -15,10 +15,15 @@ any world without a map here, nothing replaces it.
 - The map is in the world frame. SLAM's `map` frame starts at the robot's spawn pose, so the
   mission launch uses a map only for the spawn its provenance names (the world origin) and
   refuses any other.
-- Only `ridgeback_mission.launch.py` with `backend:=gz world:=robocup_hcc_arena` uses it: a
-  `map_server` serves it as `overhead_obstacles`, and
-  `config/nav2_overhead_obstacles.yaml` adds it to both costmaps before inflation with the
-  maximum rule. It only adds obstacles, never clears SLAM's, and leaves unknown cells unknown.
-  The explorer reads the global costmap, so its frontiers, goals and passage checks include it.
-- The mission's own planning grid (parking candidates, the step back, closer views) does not
-  read it; their Nav2 routes and the controller do.
+- Only `ridgeback_mission.launch.py` with `backend:=gz world:=robocup_hcc_arena` uses it. Its
+  keepout image (marked cells occupied, the rest unknown) feeds Nav2's KeepoutFilter in both
+  costmaps (`config/nav2_overhead_obstacles.yaml`): marked cells are lethal whatever SLAM or the
+  LiDARs hold there, unknown included; every other cell keeps its cost. Filters run after
+  inflation, so marked cells are not inflated; the 0.10 m dilation and the controller's
+  footprint check keep the robot off them. The explorer reads the global costmap, so its
+  frontiers, goals and passage checks include them.
+- The plain image is served as `overhead_obstacles`; the mission fuses it into its planning
+  grid (parking candidates, step back, closer views, departure and return checks) the same way.
+- A second StaticLayer is not usable for this: in Nav2 Jazzy `use_maximum` is a costmap-wide
+  setting, and such a layer overwrote both costmaps within its extent, erasing SLAM's walls and
+  the LiDARs' obstacles (2026-11-23 RoboCup trial, `expA_west_doorway`).

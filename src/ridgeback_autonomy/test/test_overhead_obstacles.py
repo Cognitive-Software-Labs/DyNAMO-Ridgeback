@@ -82,20 +82,14 @@ def test_the_committed_arena_map_matches_its_mesh_and_blocks_the_recorded_hazard
         assert not occupied(*free), free          # start, doorways, G1's spot: left to SLAM
 
 
-def test_the_overlay_adds_one_maximum_layer_before_inflation_to_both_costmaps():
-    base = yaml.safe_load((PKG / 'config' / 'nav2_params.yaml').read_text())
+def test_the_overlay_adds_only_a_keepout_filter_to_both_costmaps():
+    # 2026-11-23: a second StaticLayer overwrote both costmaps (use_maximum is costmap-wide in
+    # Jazzy), erasing walls and LiDAR obstacles; only the KeepoutFilter remains, layers untouched.
     overlay = yaml.safe_load((PKG / 'config' / 'nav2_overhead_obstacles.yaml').read_text())
     nav2 = _module(PKG / 'launch' / 'includes' / 'nav2.launch.py', 'nav2_launch')
     for costmap in ('local_costmap', 'global_costmap'):
-        plugins = base[costmap][costmap]['ros__parameters']['plugins']
         params = overlay[costmap][costmap]['ros__parameters']
-        expected = plugins[:plugins.index('inflation_layer')] + ['overhead_layer', 'inflation_layer']
-        assert params['plugins'] == expected
-        layer = params['overhead_layer']
-        assert layer['plugin'] == 'nav2_costmap_2d::StaticLayer' and layer['use_maximum'] is True
-        assert layer['map_topic'] == nav2.OVERHEAD_TOPIC and layer['trinary_costmap'] is True
-        # Under the maximum rule unknown (255) hides lethal (254): the KeepoutFilter makes the
-        # same cells lethal where SLAM has not mapped the floor (2026-11-23, real Nav2 costmap).
+        assert set(params) == {'filters', 'overhead_keepout'}         # no plugin list, no layer
         assert params['filters'] == ['overhead_keepout']
         keepout = params['overhead_keepout']
         assert keepout['plugin'] == 'nav2_costmap_2d::KeepoutFilter'
