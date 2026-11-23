@@ -11,9 +11,11 @@ when, in the planning grid (the SLAM map plus what the camera saw at robot heigh
 * the basket-aware footprint there is free;
 * the camera's line of sight to G1 is known free (G1's own legs excepted);
 * the straight route from the robot is free for the swept footprint and never nearer G1
-  than the given gap.
+  than the given gap, or (``straight_only=False``) there is none: then Nav2 plans the way,
+  through the mission's shared narrow-passage crossing (2026-11-21: the only free views lay
+  beyond a 0.98 m doorway that no straight route reaches).
 
-The mission then checks that route against both live scans and drives it like the step back,
+A straight route is checked against both live scans and driven like the step back,
 LiDAR-watched. Nothing here moves the robot or changes what counts as a reliable view.
 """
 from dataclasses import dataclass
@@ -29,7 +31,8 @@ from ridgeback_autonomy.mission.parking_planner import footprint_rejection_reaso
 class ViewpointLimits:
     camera_ranges_m: tuple = (2.5, 2.0, 3.0, 1.5)       # inside the 1.3-3.5 m relocalization range
     bearings_deg: tuple = (0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90)
-    max_step_m: float = 3.0
+    max_step_m: float = 3.0              # a straight step
+    max_nav_step_m: float = 6.0          # straight-line distance to a view Nav2 plans the way to
     sight_skip_m: float = 0.35          # last stretch to G1: its own legs are occupied cells
 
 
@@ -37,7 +40,7 @@ class ViewpointLimits:
 class Viewpoint:
     pose: tuple                         # map (x, y, yaw) of the base
     camera_range_m: float
-    route: list                         # straight route from the robot, poses
+    route: list | None                  # straight route from the robot, or None: Nav2 plans it
     step_m: float
 
 
@@ -84,7 +87,7 @@ def route_problem(grid, route, footprint, occupied_threshold, target_xy, min_gap
 
 
 def closer_viewpoints(grid, footprint, occupied_threshold, robot, camera_ahead_m, mount_rad, target_xy,
-                      min_gap_m, limits=ViewpointLimits()):
+                      min_gap_m, limits=ViewpointLimits(), *, straight_only=True):
     """Viewpoints that pass every check above, by camera range in ``camera_ranges_m`` order
     (2.5 m first, well inside the relocalization range), then the shortest move. ``camera_ahead_m`` and ``mount_rad``: the camera's offset along and its axis from
     the base heading, as the robot's current view shows them."""
@@ -98,7 +101,7 @@ def closer_viewpoints(grid, footprint, occupied_threshold, robot, camera_ahead_m
             x, y = tx + ux * (camera_range + camera_ahead_m), ty + uy * (camera_range + camera_ahead_m)
             yaw = normalize_angle(math.atan2(-uy, -ux) - mount_rad)
             step = math.hypot(x - robot[0], y - robot[1])
-            if step > limits.max_step_m:
+            if step > (limits.max_step_m if straight_only else limits.max_nav_step_m):
                 continue
             polygon = rotated_footprint_vertices(footprint, x, y, yaw)
             if footprint_rejection_reason(polygon, grid, occupied_threshold) is not None:
@@ -107,8 +110,12 @@ def closer_viewpoints(grid, footprint, occupied_threshold, robot, camera_ahead_m
                                  occupied_threshold, limits.sight_skip_m):
                 continue
             route = straight_route(robot, (x, y, yaw))
-            if route_problem(grid, route, footprint, occupied_threshold, target_xy, min_gap_m) is not None:
-                continue
+            if step > limits.max_step_m or \
+                    route_problem(grid, route, footprint, occupied_threshold, target_xy, min_gap_m) is not None:
+                if straight_only:
+                    continue
+                route = None
             out.append(Viewpoint((x, y, yaw), camera_range, route, step))
-    out.sort(key=lambda v: (limits.camera_ranges_m.index(v.camera_range_m), v.step_m))
+    # Straight routes first, then by camera range (2.5 m first) and the shortest move.
+    out.sort(key=lambda v: (v.route is None, limits.camera_ranges_m.index(v.camera_range_m), v.step_m))
     return out

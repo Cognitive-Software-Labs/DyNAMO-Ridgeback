@@ -3701,28 +3701,39 @@ class MissionManagerNode(Node):
         ahead = math.hypot(view[0] - robot[0], view[1] - robot[1])
         g1 = (target.map_x_m, target.map_y_m)
         candidates = closer_viewpoints(grid, self.planner_config.footprint, self.planner_config.occupied_threshold,
-                                       robot, ahead, mount, g1, route_gap)
+                                       robot, ahead, mount, g1, route_gap, straight_only=not self.passages.enabled)
         if not candidates:
-            return 'no viewpoint 1.5-3.0 m from G1 with a known free sight line and a free straight route'
-        problem = None
-        for viewpoint in candidates[:5]:
-            check = self._lidar_clearance(lambda _robot, r=viewpoint.route: r, g1, live_gap)
+            return 'no viewpoint 1.5-3.0 m from G1 with a known free sight line and a free footprint' + (
+                '' if self.passages.enabled else ' and straight route')
+        problem, viewpoint = None, None
+        for candidate in [c for c in candidates if c.route is not None][:5]:
+            check = self._lidar_clearance(lambda _robot, r=candidate.route: r, g1, live_gap)
             problem = check.reason if isinstance(check, ClearanceResult) else check
             if problem is None:
+                viewpoint = candidate
                 break
             if not isinstance(check, ClearanceResult):
                 break                          # stale or missing scans: no route can pass
-        if problem is not None:
+        if viewpoint is None and problem is not None and not isinstance(check, ClearanceResult):
             return f'lidar_clearance: {problem}'
+        if viewpoint is None:
+            # No straight route: Nav2 plans the way, any narrow passage crossed by the shared
+            # protocol (its live checks included); its own costmaps hold the overhead obstacles.
+            viewpoint = next((c for c in candidates if c.route is None), None)
+            if viewpoint is None:
+                return f'lidar_clearance: {problem}'
         self._viewpoint_moves += 1
         before = math.hypot(g1[0] - view[0], g1[1] - view[1])
-        how = (f'moving {viewpoint.step_m:.2f} m to a closer view of G1 (camera {viewpoint.camera_range_m:.1f} m '
-               f'from it, {before:.2f} m now; move {self._viewpoint_moves}/{self.g1_viewpoint_max_moves})')
+        by = 'straight' if viewpoint.route is not None else 'Nav2, narrow passages protected'
+        how = (f'moving to a closer view of G1 {viewpoint.step_m:.2f} m away ({by}; camera '
+               f'{viewpoint.camera_range_m:.1f} m from it, {before:.2f} m now; move '
+               f'{self._viewpoint_moves}/{self.g1_viewpoint_max_moves})')
         self.g1_reobservation = {
-            'trigger': why, 'started': True, 'outcome': None, 'purpose': 'closer view',
+            'trigger': why, 'started': True, 'outcome': None, 'purpose': 'closer view', 'route': by,
             'camera_range_before_m': round(before, 2), 'camera_range_planned_m': viewpoint.camera_range_m,
             'position_before': [round(g1[0], 3), round(g1[1], 3)]}
-        self._step_back_route, self._step_back_g1_gap_m = viewpoint.route, live_gap
+        if viewpoint.route is not None:
+            self._step_back_route, self._step_back_g1_gap_m = viewpoint.route, live_gap
         self._observation_goal, self._observation_fallback = viewpoint.pose, False
         self._view_choice = how
         self.get_logger().info(f'No reliable view of G1: {how}')

@@ -205,7 +205,7 @@ def test_a_distant_g1_is_viewed_again_from_a_closer_checked_pose(manager_factory
     m = seen_from_afar(manager_factory)
     t = m.target_position
     assert m.state == MissionState.RETURNING_TO_OBSERVATION
-    assert 'closer view of G1 (camera 2.5 m' in m._view_choice
+    assert 'closer view of G1 1.40 m away (straight; camera 2.5 m' in m._view_choice
     goal = m._observation_goal
     assert goal[:2] == pytest.approx((t.map_x_m + 2.5, t.map_y_m), abs=1e-6)
     assert abs(math.remainder(goal[2] - math.pi, 2 * math.pi)) < 1e-6        # facing G1
@@ -242,3 +242,33 @@ def test_closer_view_moves_are_bounded(manager_factory):
     assert m._viewpoint_moves == 1
     m._viewpoint_moves = m.g1_viewpoint_max_moves
     assert m._closer_view('again') == '2 closer-view moves already made'
+
+
+def test_a_closer_view_beyond_a_doorway_is_reached_by_nav2_through_the_shared_crossing(manager_factory):
+    # 2026-11-21: the only free views of G1 lay beyond a 0.98 m doorway; no straight route.
+    m0 = exploring_manager(manager_factory)
+    t = m0.target_position
+    msg = occupancy_map(size=200)
+    data = np.array(msg.data, dtype=np.int16).reshape(200, 200)
+    wall_col = int((t.map_x_m + 3.2) / 0.05)
+    door = (np.arange(200) + 0.5) * 0.05
+    data[np.abs(door - (t.map_y_m - 3.5)) >= 0.5, wall_col] = 100      # a doorway well off to the side
+    msg.data = data.ravel().tolist()
+    from test_parking_clearance import feed
+    m = exploring_manager(manager_factory)
+    unreliable_first_view(m)
+    stand(m, t.map_x_m + 3.9, t.map_y_m, math.pi)
+    m._on_map(msg)
+    m.passages.enabled = True                                           # the mission launch's setting
+    asked = []
+    m.passages.navigate = lambda target, start: asked.append(tuple(target)) or True
+    feed(m)
+    m.tick()
+    stop_before_the_view(m)
+    assert 'Nav2, narrow passages protected' in m._view_choice and m._step_back_route is None
+    assert m.state == MissionState.RETURNING_TO_OBSERVATION
+    answer(m._goal_checker_set_client)                                  # the observation checker
+    goal = m._observation_goal
+    assert asked == [pytest.approx(goal[:2])] and m._protected_nav['pose'] == goal
+    camera = math.hypot(goal[0] - t.map_x_m, goal[1] - t.map_y_m)
+    assert 1.3 <= camera <= 3.5 and goal[0] < t.map_x_m + 3.2           # beyond the wall
