@@ -173,3 +173,23 @@ def test_the_way_home_pre_parking_and_views_of_g1_ask_for_protection_but_not_the
     m._send_preparking_goal(True)
     m._send_final_goal(True)
     assert asked == [True, True, False, True, False]
+
+
+def test_the_mission_checks_passages_off_its_executor_thread(protected):
+    # The mission's executor is single-threaded; a 0.3 s passage check on it would hold back
+    # odometry (2026-11-20: blocking route checks starved it). The check returns at once.
+    import threading
+    import time as wall
+    m = protected()
+    m.passage_host.inline = False
+    done, seen = threading.Event(), {}
+
+    def work():
+        seen['thread'] = threading.current_thread().name
+        wall.sleep(0.3)
+        return 'checked'
+    start = wall.perf_counter()
+    m.passage_host.compute(work, lambda result: (seen.__setitem__('result', result), done.set()))
+    assert wall.perf_counter() - start < 0.05                           # the executor is free again
+    assert done.wait(2.0) and seen == {'thread': seen['thread'], 'result': 'checked'}
+    assert seen['thread'].startswith('passage_check')

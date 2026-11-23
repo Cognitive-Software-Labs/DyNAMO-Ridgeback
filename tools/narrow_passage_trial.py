@@ -131,7 +131,7 @@ class Trial(Node):
         self.nav = PassageNavigator(self, self.host)
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, 'global_costmap/costmap', self._costmap, qos)
-        self.rows, self.started = [], None
+        self.rows, self.started, self.route = [], None, None
         self.create_timer(0.1, self._tick)
 
     def _costmap(self, msg):
@@ -155,6 +155,8 @@ class Trial(Node):
                 clearance = float(d.min()) if d.size else None
             twist = self.nav.twist
             c = self.nav.crossing
+            if c and c.get('route') and self.route is None:
+                self.route = [list(map(float, p)) for p in c['route']]     # the checked crossing
             self.rows.append([round(time.monotonic() - self.started, 2), *(robot or (None, None, None)),
                               None if twist is None else round(math.hypot(twist[0], twist[1]), 3),
                               None if twist is None else round(twist[2], 3),
@@ -181,7 +183,8 @@ def main():
         w = csv.writer(f)
         w.writerow(['t_s', 'x', 'y', 'yaw', 'speed_mps', 'wz', 'phase', 'live_clearance_m'])
         w.writerows(node.rows)
-    summary = {'target': node.target, 'outcome': node.host.outcome or 'timeout', 'reports': node.nav.reports}
+    summary = {'target': node.target, 'outcome': node.host.outcome or 'timeout', 'reports': node.nav.reports,
+               'checked_route': node.route}
     json.dump(summary, open(os.path.join(args.out, 'trial.json'), 'w'), indent=2, default=str)
     print(json.dumps(summary, indent=2, default=str))
     node.destroy_node()
