@@ -190,3 +190,26 @@ def test_the_mission_planning_grid_gets_the_same_obstacles_over_unknown_and_free
         m.destroy_node()
     finally:
         rclpy.shutdown()
+
+
+def test_both_costmaps_read_the_robot_namespace_scans_not_their_own():
+    # 2026-11-23: relative observation topics resolved under /<ns>/<costmap>/, where nothing
+    # publishes; neither costmap's LiDAR layer received a scan. The launch rewrites them.
+    import tempfile
+    from nav2_common.launch import RewrittenYaml
+    nav2 = _module(PKG / 'launch' / 'includes' / 'nav2.launch.py', 'nav2_launch_topics')
+    source = PKG / 'config' / 'nav2_params.yaml'
+    keys = nav2.costmap_sensor_topics(yaml.safe_load(source.read_text()))
+    assert len(keys) == 4                                    # both scans, both costmaps
+    ctx = context(namespace='r100_0001')
+    from launch.substitutions import LaunchConfiguration
+    rewritten = RewrittenYaml(source_file=str(source), root_key='r100_0001', convert_types=True,
+                              param_rewrites={k: nav2._absolute(LaunchConfiguration('namespace'), t)
+                                              for k, t in keys.items()}).perform(ctx)
+    params = yaml.safe_load(open(rewritten))['r100_0001']
+    for costmap, layer in (('local_costmap', 'voxel_layer'), ('global_costmap', 'obstacle_layer')):
+        cfg = params[costmap][costmap]['ros__parameters'][layer]
+        assert cfg['scan']['topic'] == '/r100_0001/sensors/lidar2d_0/scan'
+        assert cfg['scan_rear']['topic'] == '/r100_0001/sensors/lidar2d_1/scan'
+    collision = params['collision_monitor']['ros__parameters']
+    assert collision['scan']['topic'] == 'sensors/lidar2d_0/scan'   # a node in /<ns>: already right

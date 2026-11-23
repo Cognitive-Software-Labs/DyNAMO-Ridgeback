@@ -3,13 +3,39 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, OpaqueFunction, SetEnvironmentVariable
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
+import yaml
 from launch_ros.actions import Node, PushRosNamespace, SetParameter
 from launch_ros.descriptions import ParameterFile
 from nav2_common.launch import RewrittenYaml
 
 
 OVERHEAD_TOPIC = 'overhead_obstacles'
+
+
+def costmap_sensor_topics(params):
+    """{rewrite key: relative topic} for every costmap layer's observation source.
+
+    A costmap runs as its own node, /<ns>/<costmap>/<costmap>, so a relative observation topic
+    resolves under /<ns>/<costmap>/, where nothing publishes: until 2026-11-23 neither costmap's
+    LiDAR layer received a scan (live RoboCup check: the local costmap held none of 1331 returns).
+    The launch rewrites them to the robot namespace's absolute topics."""
+    out = {}
+    for costmap in ('local_costmap', 'global_costmap'):
+        node = params.get(costmap, {}).get(costmap, {}).get('ros__parameters', {})
+        for layer in node.get('plugins', []):
+            config = node.get(layer, {})
+            sources = config.get('observation_sources', '')
+            for source in (sources.split() if isinstance(sources, str) else sources):
+                topic = config.get(source, {}).get('topic')
+                if topic and not topic.startswith('/'):
+                    out[f'{costmap}.{costmap}.ros__parameters.{layer}.{source}.topic'] = topic
+    return out
+
+
+def _absolute(namespace, topic):
+    return PythonExpression(["('/' + '", namespace, "'.strip('/') if '", namespace,
+                             "'.strip('/') else '') + '/", topic, "'"])
 KEEPOUT_MASK_TOPIC = 'overhead_keepout_mask'
 KEEPOUT_INFO_TOPIC = 'overhead_keepout_info'
 
@@ -80,6 +106,8 @@ def generate_launch_description():
             param_rewrites={
                 'autostart': 'true',
                 'controller_server.ros__parameters.FollowPath.visualize': mppi_visualize,
+                **{key: _absolute(namespace, topic) for key, topic in
+                   costmap_sensor_topics(yaml.safe_load(open(nav2_params_file))).items()},
             },
             convert_types=True,
         ),
