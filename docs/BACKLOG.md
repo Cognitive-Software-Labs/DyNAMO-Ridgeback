@@ -393,10 +393,15 @@ or refuses it, rather than wedging at its end.
 the pre-parking pose, views of G1) share one crossing: align, a route checked against both
 live scans and watched on every scan, checked retreat, one retry, refusal memory
 ([narrow passages](exploration/parking_mission_states.md#narrow-passages)). Covered by
-automated tests and offline replays only. The one controlled Gazebo trial
-(`expA_west_doorway`) never reached the doorway: a broken overhead-map integration had
-emptied both costmaps (since fixed). A live doorway trial on a fixed revision is still
-required.
+automated tests and offline replays only. The first controlled Gazebo trial
+(`expA_west_doorway`, `8009711`) never reached the doorway, because a broken overhead-map
+integration had emptied both costmaps (fixed in `9998345`). The second (`phaseA3_doorway_trial`,
+`a0ca862`, 2026-11-24) ran after the stationary costmap checks had passed. It refused at
+planning: with LiDAR marking, which the costmaps lacked until `c6cf32c`, the arena's ~1.0 m
+opening reads 0.875-0.90 m, and one marked cell put the aligned footprint within 0.05 m.
+That is a safe refusal, but the trial is inconclusive: no crossing has been driven live.
+Next: a scene whose passage leaves a clear margin above one cell (for example 1.1 m), to
+exercise the crossing itself.
 
 ## Collision-envelope and navigation-footprint validation
 
@@ -471,9 +476,13 @@ ground-truth-assisted overhead-obstacle map through Nav2's KeepoutFilter in both
 into the mission's planning grid
 ([overhead-obstacle maps](../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
 It blocks the recorded hazards and keeps G1's surroundings reachable; every route between
-the start and G1 passes one 1.0 m opening, now crossed by the shared passage handling. Not
-yet validated live: the first integration (a second StaticLayer) erased both costmaps in
-the controlled trial and was replaced.
+the start and G1 passes one 1.0 m opening, which the shared passage handling must cross.
+The first integration, a second StaticLayer, erased both costmaps in the controlled trial
+and was replaced by a KeepoutFilter. On 2026-11-24 (`a0ca862`) the live stationary checks
+passed: the mask was lethal in both costmaps, also over unknown SLAM cells, as running,
+after clearing and after re-activation. The opening was then refused (see
+[narrow passages](#orientation-aware-navigation-through-narrow-passages)), so no arena
+mission has completed.
 
 **Completion criteria.** Decide how such obstacles reach planning outside simulation (a
 height-aware camera layer that excludes G1, or per-part envelopes) and validate it; validate

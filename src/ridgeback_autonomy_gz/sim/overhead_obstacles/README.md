@@ -27,3 +27,7 @@ any world without a map here, nothing replaces it.
 - A second StaticLayer is not usable for this: in Nav2 Jazzy `use_maximum` is a costmap-wide
   setting, and such a layer overwrote both costmaps within its extent, erasing SLAM's walls and
   the LiDARs' obstacles (2026-11-23 RoboCup trial, `expA_west_doorway`).
+- Live stationary checks on `a0ca862` (2026-11-24, `tools/costmap_check_live.py`) found the mask
+  lethal in both costmaps (also over unknown SLAM cells) alongside the walls and both LiDARs, as
+  running, after clearing and after the mask server was re-activated. No arena mission has
+  completed ([evaluation readiness](../../../../docs/exploration/parking_handover.md#evaluation-readiness)).

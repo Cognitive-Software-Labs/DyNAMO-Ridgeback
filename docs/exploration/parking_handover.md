@@ -71,6 +71,12 @@ the parking poses. Ground truth is never an input. Details:
 - **Live LiDAR check.** During both legs, both raw scans are checked against the
   stopping path and the route ahead with a 0.05 m margin; a return there cancels the
   leg, and the mission tries the next direction (at most three attempts).
+- **Narrow passages.** A route through an opening narrower than the robot's diagonal
+  is crossed by one protocol shared by the explorer and the mission's own goals. The
+  robot aligns first, then follows a route checked against both live scans with
+  0.05 m to spare, at 0.15 m/s. The crossing is watched on every scan. When it is
+  blocked, the robot backs out, checked, and retries once; after that the opening is
+  refused ([narrow passages](parking_mission_states.md#narrow-passages)).
 - **Goal ownership, wait and return.** The mission owns at most one Nav2 goal and
   releases it only on a terminal result; it waits five seconds after the stop is
   confirmed, departs straight back to the pre-parking pose under the same LiDAR check
@@ -88,7 +94,10 @@ identical collision boxes. The robot starts in the corridor at the world origin;
 stands at (0.5, -4.5) m in the south room, facing its worktable, out of the camera's
 sight. Eight scenarios change what stands around G1 and which way it faces
 ([scenarios](parking_scenarios.md)). Gazebo's earlier world, Clearpath's warehouse,
-stays available with `world:=depot` to reproduce the runs recorded there.
+stays available with `world:=depot` to reproduce the runs recorded there. Gazebo also
+loads the RoboCup arena (`world:=robocup_hcc_arena`), where the mission launch adds the
+arena's ground-truth-assisted overhead-obstacle map automatically; no complete mission has
+succeeded there ([evaluation readiness](#evaluation-readiness)).
 
 ## Installation and launch
 
@@ -168,24 +177,83 @@ dated record under archived evidence hold them.
 
 ## Evaluation readiness
 
-As of 2026-11-23, local work after the final runs above (`ee08648` to `9998345`, unpushed) added doorway
-crossings shared by the explorer and the mission's own goals, closer views of G1 through
-doorways, and the RoboCup arena with a **ground-truth-assisted** overhead-obstacle map: in
-that simulated world only, fixed furniture above the LiDAR plane is read from the world's
-collision mesh, not perceived ([overhead-obstacle maps](../../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
+Local work after the final runs above (`ee08648` to `a0ca862`, 2026-11-22 to 2026-11-24,
+unpushed) added:
 
-| Environment | Launch ready | Navigation ready | Full mission validated | Known limitations |
-|---|---|---|---|---|
-| Hospital Gazebo | yes | yes, before the local doorway work | complete search missions on `b519ab0` (old): `standard` completed, `no_feasible` refused as intended; none on the latest code | side poses LiDAR-vetoed; heading sometimes unknown |
-| Hospital Isaac | yes | yes, before the local doorway work | complete search missions on `b519ab0` (old), twice `MISSION_COMPLETE`; the latest code has not run in Isaac | no ground truth in Isaac; heading unknown in the recorded run |
-| Depot Gazebo | yes (`069c55a`) | yes, before the local doorway work | one complete search mission on `069c55a`, `MISSION_COMPLETE` parked behind G1 (2026-11-21); none on the latest code | right and left vetoed by LiDAR |
-| RoboCup Gazebo | yes, with the ground-truth-assisted overhead map | **not validated live**: the shared crossing and keepout fix pass automated tests and offline costmap checks only | no: `gz_arena_standard` wedged on a jamb (`091764f`), `gz_arena_standard_doorway` timed out (`ee08648`), `gz_arena_standard_doorfix` found G1 but failed `g1_relocalization_failed` (`a23ab1f`); controlled trial `expA_west_doorway` (`8009711`) failed: the overhead layer then erased both costmaps, stopped by the collision monitor 0.026 m from a wall, fixed offline in `9998345` | every route from the start to G1 passes one ~1.0 m opening (0.05 m to spare aligned on ground truth); overhead map is simulation-only and uninflated |
+- doorway crossings shared by the explorer and the mission's own goals;
+- closer views of G1 through doorways;
+- the RoboCup arena with a **ground-truth-assisted** overhead-obstacle map. In that
+  simulated world only, fixed furniture above the LiDAR plane is read from the world's
+  collision mesh, not perceived
+  ([overhead-obstacle maps](../../src/ridgeback_autonomy_gz/sim/overhead_obstacles/README.md)).
 
-Old runs predate every local commit; "latest" means `9998345`. The RoboCup trial and runs
-are controlled diagnostics or failed complete missions, kept as evidence; none establishes a
-rate. Still required, all on one fixed revision: the controlled RoboCup doorway trial
-(`tools/narrow_passage_trial.py`), then one RoboCup `standard` mission, and the hospital
-`standard` and `no_feasible`, depot `standard` and Isaac hospital `standard` missions again.
+The same work fixed a defect present since the costmaps were configured: their LiDAR
+layers subscribed under each costmap's namespace and never received a scan (`c6cf32c`).
+On 2026-11-24 the hospital and depot missions were repeated on `a0ca862`, one run each.
+
+| Environment | Exact revision | Detection | Parking | Return | Final state |
+|---|---|---|---|---|---|
+| Hospital Gazebo `standard` (`final_regression_2026-11-24/gz_hospital_standard`) | `a0ca862` | confirmed while exploring (173 s); G1 0.039 m and 6 deg off | right cancelled by the LiDAR check (0.067 m); left had no valid pose; parked behind G1 on attempt 2: reach 0.471 m, basket 0.081 m from G1 | departure, then 0.25 m from the start | `MISSION_COMPLETE` |
+| Depot Gazebo `standard` (`final_regression_2026-11-24/gz_depot_standard`) | `a0ca862` | confirmed after 54 s; G1 0.068 m and 5.9 deg off | left (no right pose was valid yet) cancelled by the LiDAR check (0.082 m); parked at the right on attempt 2: reach 0.528 m, basket 0.136 m from G1 | departure, then 0.24 m from the start | `MISSION_COMPLETE` |
+| Hospital Isaac `standard` (`final_regression_2026-11-24/isaac_hospital_standard`) | `a0ca862` | confirmed after 174 s; G1 estimate 0.10 m from its configured position (no ground truth) | parked at the right on attempt 1; arrival error 0.029 m (mission estimate) | departure (LiDAR at least 0.295 m), then 0.389 m from the start (limit 0.40 m) | `MISSION_COMPLETE` |
+| RoboCup Gazebo `standard` | — | not run | — | — | not run: the controlled doorway trial did not pass (below) |
+| Hospital Gazebo `no_feasible` | `b519ab0` only | — | 0 of 258 poses valid, as intended | 0.35 m from the start | `MISSION_FAILED` `no_valid_candidate` (not repeated on `a0ca862`) |
+
+**Notes on the 2026-11-24 runs:**
+
+- Gazebo values are ground truth. Isaac records none.
+- The depot run's `world.txt` is `depot`, and G1 stood at the depot pose, although the
+  backend loads Clearpath's `warehouse.sdf`. The depot's only earlier complete mission
+  (`069c55a`, 2026-11-21) parked behind G1 after LiDAR vetoes at the right and left.
+- No run loaded an overhead-obstacle map, and no run reported a narrow passage, a
+  crossing stop or a collision-monitor stop.
+- Isaac ran at 0.40 of real time during the return, which therefore took 155 s of wall
+  time for a 9.2 m route.
+
+These are demonstrations, not rates.
+
+### RoboCup arena: controlled diagnostics
+
+These are not complete missions.
+
+| Diagnostic | Revision | Result |
+|---|---|---|
+| `robocup_2026-11-23/expA_west_doorway`, controlled doorway trial | `8009711` | failed: the overhead map, then served by a second StaticLayer, erased both costmaps; the collision monitor stopped a reversal 0.026 m from a wall (ground truth); fixed in `9998345` |
+| `phaseA_doorway`, stationary costmap check | `f8dadd7` | failed: the local costmap marked no LiDAR return; fixed in `c6cf32c` |
+| `phaseA2_doorway`, stationary costmap check | `a0ca862` | passed every check in both costmaps, as running, after clearing and after the mask was re-activated: walls, both LiDARs, the overhead mask (also over unknown SLAM cells), unknown space, the footprint, and SLAM within 0.10 m of the walls in 99% of cells. The doorway was represented in each capture: its chord read 0.875-0.90 m and the aligned sweep cleared 0.055-0.065 m. One capture refused the doorway outright |
+| `phaseA3_doorway_trial` (`tools/narrow_passage_trial.py`) | `a0ca862` | the same checks passed; the crossing refused at planning: "the aligned footprint would pass within 0.05 m of an obstacle in the passage" (a LiDAR-marked cell at (-1.375, 0.825) m). The robot did not move (ground truth 0.756 m from the nearest obstacle). Safe refusal; crossing not demonstrated: **inconclusive** |
+
+Earlier RoboCup missions also failed:
+
+- `gz_arena_standard` (`091764f`) wedged on a jamb;
+- `gz_arena_standard_doorway` (`ee08648`) timed out;
+- `gz_arena_standard_doorfix` (`a23ab1f`) found G1 but failed with
+  `g1_relocalization_failed`.
+
+The arena's true opening on every route between the start and G1 is about 1.0 m, and the
+robot's footprint is 0.80 m wide. With 0.05 m cells and LiDAR marking, the opening reads
+0.875-0.90 m, which leaves about 0.05 m to spare when aligned. Whether the robot can cross
+it within the 0.05 m margin therefore depends on single cells.
+
+Reproduction. The controlled checks run with the stack started without autonomous motion. The
+west-doorway goal used was (-3.2, 0.2) m, facing west:
+
+```bash
+MAP=install/ridgeback_autonomy_gz/share/ridgeback_autonomy_gz/sim/overhead_obstacles/robocup_hcc_arena.yaml
+bash start_exploration.sh robocup_hcc_arena autonomous_motion_enabled:=false \
+  target_localization_enabled:=false overhead_obstacles_map:=$MAP
+ARGS="--ros-args -r __ns:=/r100_0001 -r /tf:=tf -r /tf_static:=tf_static"
+python3 tools/costmap_check_live.py OUT -3.2 0.2 $ARGS                       # stationary checks
+python3 tools/narrow_passage_trial.py OUT/trial -3.2 0.2 3.14159 $ARGS       # one crossing
+```
+
+The complete missions above:
+
+```bash
+LIMIT=900 tools/parking_scenarios/run_scenario.sh gz standard OUT                    # hospital
+DEMO_ARGS="world:=depot" LIMIT=900 tools/parking_scenarios/run_scenario.sh gz standard OUT
+LIMIT=1200 tools/parking_scenarios/run_scenario.sh isaac standard OUT
+```
 
 ## Demonstration video
 
@@ -227,8 +295,16 @@ recordings are kept untracked under `artifacts/`, not in Git.
 
 ## Known limitations
 
-- **Few final-code runs.** Four runs on the final code; no success rate can be stated,
-  and search time depends on the explorer's frontier order.
+- **Few final-code runs.** Four runs on the final code and one each in the hospital
+  (Gazebo and Isaac) and the depot on the latest local code (`a0ca862`). No success rate
+  can be stated, and search time depends on the explorer's frontier order. `no_feasible`
+  was not repeated on `a0ca862`.
+- **Costmaps without LiDAR before `c6cf32c`.** Until `c6cf32c` (2026-11-24) the Nav2
+  costmaps' LiDAR layers resolved their topics under each costmap's namespace and
+  received no scan. Every earlier run, including the final results above, planned and
+  controlled on SLAM's map alone. The mission's own LiDAR checks and the collision
+  monitor read the scans directly and were unaffected. The three 2026-11-24 runs are the
+  only complete missions with LiDAR-marked costmaps.
 - **Parking without G1's heading.** When G1's forearms are not seen reliably, the heading
   is unknown and poses are ranked by the approach side instead of G1's sides; the
   recorded Isaac run then parked behind G1, a valid pose but not the side the scene
@@ -307,9 +383,16 @@ recordings are kept untracked under `artifacts/`, not in Git.
 - **LiDAR vetoes beside G1.** The reach band leaves 0.12-0.17 m between the robot and
   G1's legs, so the live LiDAR check cancels many Gazebo approaches beside G1 and the
   mission moves to another side ([backlog](../BACKLOG.md#parking-clearance-beside-g1)).
-- **Narrow passages.** Nothing chooses the heading at which the robot enters a passage
-  between its width (0.80 m) and its diagonal (1.05 m); orientation-aware navigation is
-  not implemented ([backlog](../BACKLOG.md#orientation-aware-navigation-through-narrow-passages)).
+- **Narrow passages.** The shared crossing has not crossed a doorway live. The one
+  controlled trial on `a0ca862` refused at planning: the RoboCup arena's 1.0 m opening
+  reads 0.875-0.90 m with LiDAR marking, leaving about 0.05 m aligned. That refusal is
+  safe, but the crossing, the watch, the retreat and the retry are covered by automated
+  tests and offline replays only. None of the hospital or depot runs used a passage
+  ([backlog](../BACKLOG.md#orientation-aware-navigation-through-narrow-passages)).
+- **Obstacles above the LiDAR plane.** Outside G1's surroundings, which the camera checks,
+  Nav2 sees only the LiDARs at 0.25 m. The RoboCup arena's overhead map comes from the
+  simulated world's ground truth, so it has no counterpart on a real robot
+  ([backlog](../BACKLOG.md#obstacles-outside-the-2d-lidar-plane)).
 - **No physical validation.** Parking, the basket's dimensions and G1's reach to the
   basket have not been tested on the real robot or the real G1; the
   [technical review](parking_review.md#before-a-real-robot) lists what must come first.
