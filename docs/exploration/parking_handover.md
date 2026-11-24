@@ -95,7 +95,7 @@ stands at (0.5, -4.5) m in the south room, facing its worktable, out of the came
 sight. Eight scenarios change what stands around G1 and which way it faces
 ([scenarios](parking_scenarios.md)). Gazebo's earlier world, Clearpath's warehouse,
 stays available with `world:=depot` to reproduce the runs recorded there. Gazebo also
-loads the RoboCup arena (`world:=robocup_hcc_arena`), where the mission launch adds the
+loads the RoboCup arena, **experimental and not validated live** (`world:=robocup_hcc_arena`), where the mission launch adds the
 arena's ground-truth-assisted overhead-obstacle map automatically; no complete mission has
 succeeded there ([evaluation readiness](#evaluation-readiness)).
 
@@ -196,7 +196,7 @@ On 2026-11-24 the hospital and depot missions were repeated on `a0ca862`, one ru
 | Hospital Gazebo `standard` (`final_regression_2026-11-24/gz_hospital_standard`) | `a0ca862` | confirmed while exploring (173 s); G1 0.039 m and 6 deg off | right cancelled by the LiDAR check (0.067 m); left had no valid pose; parked behind G1 on attempt 2: reach 0.471 m, basket 0.081 m from G1 | departure, then 0.25 m from the start | `MISSION_COMPLETE` |
 | Depot Gazebo `standard` (`final_regression_2026-11-24/gz_depot_standard`) | `a0ca862` | confirmed after 54 s; G1 0.068 m and 5.9 deg off | left (no right pose was valid yet) cancelled by the LiDAR check (0.082 m); parked at the right on attempt 2: reach 0.528 m, basket 0.136 m from G1 | departure, then 0.24 m from the start | `MISSION_COMPLETE` |
 | Hospital Isaac `standard` (`final_regression_2026-11-24/isaac_hospital_standard`) | `a0ca862` | confirmed after 174 s; G1 estimate 0.10 m from its configured position (no ground truth) | parked at the right on attempt 1; arrival error 0.029 m (mission estimate) | departure (LiDAR at least 0.295 m), then 0.389 m from the start (limit 0.40 m) | `MISSION_COMPLETE` |
-| RoboCup Gazebo `standard` | — | not run | — | — | not run: the controlled doorway trial did not pass (below) |
+| RoboCup Gazebo `standard` (experimental) | — | not run | — | — | not run, not validated: the controlled doorway trial did not pass (below) |
 | Hospital Gazebo `no_feasible` | `b519ab0` only | — | 0 of 258 poses valid, as intended | 0.35 m from the start | `MISSION_FAILED` `no_valid_candidate` (not repeated on `a0ca862`) |
 
 **Notes on the 2026-11-24 runs:**
@@ -220,8 +220,8 @@ These are not complete missions.
 |---|---|---|
 | `robocup_2026-11-23/expA_west_doorway`, controlled doorway trial | `8009711` | failed: the overhead map, then served by a second StaticLayer, erased both costmaps; the collision monitor stopped a reversal 0.026 m from a wall (ground truth); fixed in `9998345` |
 | `phaseA_doorway`, stationary costmap check | `f8dadd7` | failed: the local costmap marked no LiDAR return; fixed in `c6cf32c` |
-| `phaseA2_doorway`, stationary costmap check | `a0ca862` | passed every check in both costmaps, as running, after clearing and after the mask was re-activated: walls, both LiDARs, the overhead mask (also over unknown SLAM cells), unknown space, the footprint, and SLAM within 0.10 m of the walls in 99% of cells. The doorway was represented in each capture: its chord read 0.875-0.90 m and the aligned sweep cleared 0.055-0.065 m. One capture refused the doorway outright |
-| `phaseA3_doorway_trial` (`tools/narrow_passage_trial.py`) | `a0ca862` | the same checks passed; the crossing refused at planning: "the aligned footprint would pass within 0.05 m of an obstacle in the passage" (a LiDAR-marked cell at (-1.375, 0.825) m). The robot did not move (ground truth 0.756 m from the nearest obstacle). Safe refusal; crossing not demonstrated: **inconclusive** |
+| `phaseA2_doorway`, stationary costmap check | `a0ca862` | passed every check in both costmaps, as running, after clearing and after the mask was re-activated: walls, both LiDARs, the overhead mask (also over unknown SLAM cells), unknown space, the footprint, and SLAM within 0.10 m of the walls in 99% of cells. The doorway was represented in each capture: its chord read 0.875-0.90 m. Two captures accepted it with 0.055-0.065 m of swept clearance; the capture after clearing refused it. In a refusal, the reported 0.056 m is the clearance before the blocking pose |
+| `phaseA3_doorway_trial` (`tools/narrow_passage_trial.py`) | `a0ca862` | the same checks passed; the crossing refused at planning: "the aligned footprint would pass within 0.05 m of an obstacle in the passage" (LiDAR-marked cells at y 0.80-0.85 m, x -1.33 to -1.23 m; see below). The robot did not move (ground truth 0.756 m from the nearest obstacle). Safe refusal; crossing not demonstrated: **inconclusive** |
 
 Earlier RoboCup missions also failed:
 
@@ -234,6 +234,26 @@ The arena's true opening on every route between the start and G1 is about 1.0 m,
 robot's footprint is 0.80 m wide. With 0.05 m cells and LiDAR marking, the opening reads
 0.875-0.90 m, which leaves about 0.05 m to spare when aligned. Whether the robot can cross
 it within the 0.05 m margin therefore depends on single cells.
+
+**Cause of the refusal** (from the trial's recording):
+
+- **What marked the cells.** The simulated UST-10LX has Gaussian range noise with a
+  standard deviation of 0.036 m, as the real sensor's ±40 mm accuracy implies. Every beam
+  varied by about that much while the robot stood still.
+- **Why only the north jamb.** The north jamb face (true y ≈ 0.88 m) is seen at 42-64 deg
+  from its normal, so range noise moves its returns across the doorway: 1,284 of about
+  9,800 returns on that face fell more than 0.03 m short. The costmap marks every cell
+  that holds a return, and the clearance is measured to cell centres. The south face is
+  seen almost edge-on, and none of its returns fell inside it.
+- **What it was not.** It was not a real obstacle: the ground-truth mesh holds nothing
+  there. It was not misalignment either: map to odom was 0, and the south jamb read
+  -0.147 m against its true -0.15 m.
+- **The true opening.** It is about 1.02 m. On the true geometry, the aligned footprint
+  clears it by 0.084 m, so a crossing is geometrically possible. With realistic noise the
+  costmap's chord varies between 0.875 and 0.925 m, and the crossing is accepted or
+  refused from one capture to the next.
+- **What remains uncertain.** It is not established whether the controller would hold
+  the 0.05 m margin, so the refusal stands.
 
 Reproduction. The controlled checks run with the stack started without autonomous motion. The
 west-doorway goal used was (-3.2, 0.2) m, facing west:

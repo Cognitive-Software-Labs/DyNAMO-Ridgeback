@@ -29,5 +29,5 @@ any world without a map here, nothing replaces it.
   the LiDARs' obstacles (2026-11-23 RoboCup trial, `expA_west_doorway`).
 - Live stationary checks on `a0ca862` (2026-11-24, `tools/costmap_check_live.py`) found the mask
   lethal in both costmaps (also over unknown SLAM cells) alongside the walls and both LiDARs, as
-  running, after clearing and after the mask server was re-activated. No arena mission has
-  completed ([evaluation readiness](../../../../docs/exploration/parking_handover.md#evaluation-readiness)).
+  running, after clearing and after the mask server was re-activated. The arena integration
+  is experimental: no arena mission has completed ([evaluation readiness](../../../../docs/exploration/parking_handover.md#evaluation-readiness)).

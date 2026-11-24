@@ -398,7 +398,10 @@ automated tests and offline replays only. The first controlled Gazebo trial
 integration had emptied both costmaps (fixed in `9998345`). The second (`phaseA3_doorway_trial`,
 `a0ca862`, 2026-11-24) ran after the stationary costmap checks had passed. It refused at
 planning: with LiDAR marking, which the costmaps lacked until `c6cf32c`, the arena's ~1.0 m
-opening reads 0.875-0.90 m, and one marked cell put the aligned footprint within 0.05 m.
+opening reads 0.875-0.90 m. Cells marked by the simulated LiDAR's 0.036 m range noise
+put the aligned footprint within 0.05 m: that noise matches the real sensor, and the north
+jamb is seen obliquely. On the true geometry the footprint clears the opening by 0.084 m
+([handover](exploration/parking_handover.md#evaluation-readiness)).
 That is a safe refusal, but the trial is inconclusive: no crossing has been driven live.
 Next: a scene whose passage leaves a clear margin above one cell (for example 1.1 m), to
 exercise the crossing itself.
