@@ -1,0 +1,554 @@
+NATIVE_CRASH_STACK_BEGIN
+
+Thread 20 (Thread 0x7fffc1ffb6c0 (LWP 2021178) "gzserver"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=32767, cancel=true, abstime=0x7fffc1ff9c70, op=393, expected=0, futex_word=0x7fffc8004134) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=32767, abstime=0x7fffc1ff9c70, clockid=0, expected=0, futex_word=0x7fffc8004134) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x7fffc8004134, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffc1ff9c70, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749bd4e in __pthread_cond_wait_common (abstime=0x7fffc1ff9c70, clockid=0, mutex=0x7fffc80040c8, cond=0x7fffc8004108) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_timedwait64 (cond=0x7fffc8004108, mutex=0x7fffc80040c8, abstime=0x7fffc1ff9c70) at ./nptl/pthread_cond_wait.c:652
+#5  0x00007ffff43d5897 in gz::transport::v13::NodeSharedPrivate::PublishThread() () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#6  0x00007ffff78ecdb4 in ?? () from /lib/x86_64-linux-gnu/libstdc++.so.6
+#7  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#8  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 19 (Thread 0x7fffc27fc6c0 (LWP 2021177) "gzserver"):
+#0  0x00007ffff751b75d in __GI___poll (fds=0x7fffc27fabb0, nfds=1, timeout=99) at ../sysdeps/unix/sysv/linux/poll.c:29
+#1  0x00007ffff40902e3 in zmq_poll () from /lib/x86_64-linux-gnu/libzmq.so.5
+#2  0x00007ffff43ad64b in gz::transport::v13::pollSockets(std::vector<int, std::allocator<int> > const&, int) () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#3  0x00007ffff43d24ba in gz::transport::v13::Discovery<gz::transport::v13::ServicePublisher>::RecvMessages() () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#4  0x00007ffff78ecdb4 in ?? () from /lib/x86_64-linux-gnu/libstdc++.so.6
+#5  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#6  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 18 (Thread 0x7fffc2ffd6c0 (LWP 2021176) "gzserver"):
+#0  0x00007ffff751b75d in __GI___poll (fds=0x7fffc2ffbbb0, nfds=1, timeout=99) at ../sysdeps/unix/sysv/linux/poll.c:29
+#1  0x00007ffff40902e3 in zmq_poll () from /lib/x86_64-linux-gnu/libzmq.so.5
+#2  0x00007ffff43ad64b in gz::transport::v13::pollSockets(std::vector<int, std::allocator<int> > const&, int) () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#3  0x00007ffff43d76aa in gz::transport::v13::Discovery<gz::transport::v13::MessagePublisher>::RecvMessages() () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#4  0x00007ffff78ecdb4 in ?? () from /lib/x86_64-linux-gnu/libstdc++.so.6
+#5  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#6  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 17 (Thread 0x7fffc37fe6c0 (LWP 2021175) "gzserver"):
+#0  0x00007ffff751b75d in __GI___poll (fds=0x7fffc37fcbc0, nfds=3, timeout=213) at ../sysdeps/unix/sysv/linux/poll.c:29
+#1  0x00007ffff40902e3 in zmq_poll () from /lib/x86_64-linux-gnu/libzmq.so.5
+#2  0x00007ffff43ccd89 in gz::transport::v13::NodeShared::RunReceptionTask() () from /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+#3  0x00007ffff78ecdb4 in ?? () from /lib/x86_64-linux-gnu/libstdc++.so.6
+#4  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#5  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 16 (Thread 0x7fffc3fff6c0 (LWP 2021173) "ZMQbg/IO/0"):
+#0  0x00007ffff752a292 in epoll_wait (epfd=50, events=0x7fffc3ffcf60, maxevents=256, timeout=24) at ../sysdeps/unix/sysv/linux/epoll_wait.c:30
+#1  0x00007ffff405805b in ?? () from /lib/x86_64-linux-gnu/libzmq.so.5
+#2  0x00007ffff4084d79 in ?? () from /lib/x86_64-linux-gnu/libzmq.so.5
+#3  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#4  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 15 (Thread 0x7fffe57c06c0 (LWP 2021172) "ZMQbg/Reaper"):
+#0  0x00007ffff752a292 in epoll_wait (epfd=48, events=0x7fffe57bdf60, maxevents=256, timeout=-1) at ../sysdeps/unix/sysv/linux/epoll_wait.c:30
+#1  0x00007ffff405805b in ?? () from /lib/x86_64-linux-gnu/libzmq.so.5
+#2  0x00007ffff4084d79 in ?? () from /lib/x86_64-linux-gnu/libzmq.so.5
+#3  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#4  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 13 (Thread 0x7fffe5ffb6c0 (LWP 2021168) "gzserver"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=21845, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0x7fffc4000ddc) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=21845, abstime=0x0, clockid=0, expected=0, futex_word=0x7fffc4000ddc) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x7fffc4000ddc, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749b8ad in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0x7fffc4000d88, cond=0x7fffc4000db0) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0x7fffc4000db0, mutex=0x7fffc4000d88) at ./nptl/pthread_cond_wait.c:627
+#5  0x00007ffff62545dd in ddsrt_cond_wait () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff6254695 in ddsrt_cond_waituntil () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff623ab39 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff62dd2c9 in ?? () from /opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so
+#9  0x00007ffff78ecdb4 in ?? () from /lib/x86_64-linux-gnu/libstdc++.so.6
+#10 0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#11 0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 12 (Thread 0x7fffe67fc6c0 (LWP 2021167) "recvUC"):
+#0  0x00007ffff752c08b in __recvmsg_syscall (flags=0, msg=0x7fffe67fa980, fd=40) at ../sysdeps/unix/sysv/linux/recvmsg.c:27
+#1  __libc_recvmsg (fd=40, msg=0x7fffe67fa980, flags=0) at ../sysdeps/unix/sysv/linux/recvmsg.c:41
+#2  0x00007ffff624daa5 in ddsrt_recvmsg () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#3  0x00007ffff61a17e9 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#4  0x00007ffff6208dd5 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#5  0x00007ffff6208fb8 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#9  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 11 (Thread 0x7fffe6ffd6c0 (LWP 2021166) "recvMC"):
+#0  0x00007ffff624daa5 in ddsrt_recvmsg () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#1  0x00007ffff61a17e9 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#2  0x00007ffff6208dd5 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#3  0x00007ffff6208fb8 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#4  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#5  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#7  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 10 (Thread 0x7fffe77fe6c0 (LWP 2021165) "recv"):
+#0  0x00007ffff7526f67 in __GI___select (nfds=45, readfds=0x5555556eb3d0, writefds=0x0, exceptfds=0x0, timeout=0x0) at ../sysdeps/unix/sysv/linux/select.c:69
+#1  0x00007ffff624dcd6 in ddsrt_select () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#2  0x00007ffff6209031 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#3  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#4  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#5  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#6  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 9 (Thread 0x7fffe7fff6c0 (LWP 2021164) "tev"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=32767, cancel=true, abstime=0x7fffe7ffdb00, op=393, expected=0, futex_word=0x5555556d606c) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=32767, abstime=0x7fffe7ffdb00, clockid=1431655765, expected=0, futex_word=0x5555556d606c) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555556d606c, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffe7ffdb00, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749bd4e in __pthread_cond_wait_common (abstime=0x7fffe7ffdb00, clockid=0, mutex=0x5555556d6018, cond=0x5555556d6040) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_timedwait64 (cond=0x5555556d6040, mutex=0x5555556d6018, abstime=0x7fffe7ffdb00) at ./nptl/pthread_cond_wait.c:652
+#5  0x00007ffff6254660 in ddsrt_cond_waituntil () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff621238f in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#9  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#10 0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 8 (Thread 0x7fffecb546c0 (LWP 2021163) "dq.user"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0x5555556eb010) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0x5555556eb010) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555556eb010, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749b8ad in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0x5555556eafc0, cond=0x5555556eafe8) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0x5555556eafe8, mutex=0x5555556eafc0) at ./nptl/pthread_cond_wait.c:627
+#5  0x00007ffff62545dd in ddsrt_cond_wait () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff6203205 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#9  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#10 0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 7 (Thread 0x7fffe49ff6c0 (LWP 2021161) "dq.builtins"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=0, cancel=true, abstime=0x0, op=393, expected=0, futex_word=0x555555653fa4) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=0, abstime=0x0, clockid=0, expected=0, futex_word=0x555555653fa4) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x555555653fa4, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749b8ad in __pthread_cond_wait_common (abstime=0x0, clockid=0, mutex=0x555555653f50, cond=0x555555653f78) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_wait (cond=0x555555653f78, mutex=0x555555653f50) at ./nptl/pthread_cond_wait.c:627
+#5  0x00007ffff62545dd in ddsrt_cond_wait () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff6203205 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#9  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#10 0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 6 (Thread 0x7fffed3556c0 (LWP 2021160) "gc"):
+#0  0x00007ffff7498e31 in __futex_abstimed_wait_common64 (private=-1, cancel=true, abstime=0x7fffed353bb0, op=393, expected=0, futex_word=0x5555556eaf90) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=-1, abstime=0x7fffed353bb0, clockid=0, expected=0, futex_word=0x5555556eaf90) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x5555556eaf90, expected=expected@entry=0, clockid=clockid@entry=0, abstime=abstime@entry=0x7fffed353bb0, private=private@entry=0) at ./nptl/futex-internal.c:139
+#3  0x00007ffff749bd4e in __pthread_cond_wait_common (abstime=0x7fffed353bb0, clockid=0, mutex=0x5555556eaf40, cond=0x5555556eaf68) at ./nptl/pthread_cond_wait.c:503
+#4  ___pthread_cond_timedwait64 (cond=0x5555556eaf68, mutex=0x5555556eaf40, abstime=0x7fffed353bb0) at ./nptl/pthread_cond_wait.c:652
+#5  0x00007ffff6254660 in ddsrt_cond_waituntil () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#6  0x00007ffff61f5450 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#7  0x00007ffff620b038 in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#8  0x00007ffff62570fd in ?? () from /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+#9  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#10 0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 3 (Thread 0x7ffff6baf6c0 (LWP 2021119) "gzserver-ust"):
+#0  syscall () at ../sysdeps/unix/sysv/linux/x86_64/syscall.S:38
+#1  0x00007ffff772b2fe in ?? () from /lib/x86_64-linux-gnu/liblttng-ust.so.1
+#2  0x00007ffff749cb64 in start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#3  0x00007ffff7529e8c in clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+
+Thread 1 (Thread 0x7ffff73b2900 (LWP 2021072) "gzserver"):
+#0  _dl_close_worker (map=<optimized out>, map@entry=0x5555555b51e0, force=force@entry=false) at ./elf/dl-close.c:741
+#1  0x00007ffff7fc77be in _dl_close_worker (force=false, map=0x5555555b51e0) at ./elf/dl-close.c:120
+#2  _dl_close (_map=0x5555555b51e0) at ./elf/dl-close.c:793
+#3  0x00007ffff7fc651c in __GI__dl_catch_exception (exception=exception@entry=0x7fffffff8790, operate=0x7ffff7fc7750 <_dl_close>, args=0x5555555b51e0) at ./elf/dl-catch.c:237
+#4  0x00007ffff7fc6669 in _dl_catch_error (objname=0x7fffffff87f8, errstring=0x7fffffff8800, mallocedp=0x7fffffff87f7, operate=<optimized out>, args=<optimized out>) at ./elf/dl-catch.c:256
+#5  0x00007ffff7497d43 in _dlerror_run (operate=<optimized out>, args=<optimized out>) at ./dlfcn/dlerror.c:138
+#6  0x00007ffff7497a76 in __dlclose (handle=<optimized out>) at ./dlfcn/dlclose.c:31
+#7  0x00007ffff7f5f5fb in rcutils_unload_shared_library () from /opt/ros/jazzy/lib/librcutils.so
+#8  0x00007ffff7f1b610 in rcpputils::SharedLibrary::~SharedLibrary() () from /opt/ros/jazzy/lib/librcpputils.so
+#9  0x00007ffff7bf6b45 in ?? () from /opt/ros/jazzy/lib/librmw_implementation.so
+#10 0x00007ffff7447382 in __cxa_finalize (d=0x7ffff7bff0c8) at ./stdlib/cxa_finalize.c:82
+#11 0x00007ffff7bf69c7 in ?? () from /opt/ros/jazzy/lib/librmw_implementation.so
+#12 0x00007fffffff8d90 in ?? ()
+#13 0x00007ffff7fc60f2 in _dl_call_fini (closure_map=0x7ffff7eb95e0) at ./elf/dl-call_fini.c:43
+Backtrace stopped: frame did not save the PC
+From                To                  Syms Read   Shared Object Library
+0x00007ffff7fc6000  0x00007ffff7ff0175  Yes         /lib64/ld-linux-x86-64.so.2
+0x00007ffff7fabd20  0x00007ffff7fb3354  Yes (*)     /opt/ros/jazzy/lib/libclass_loader.so
+0x00007ffff7f76340  0x00007ffff7f76f74  Yes (*)     /lib/x86_64-linux-gnu/libconsole_bridge.so.1.0
+0x00007ffff7cc79d0  0x00007ffff7e102a6  Yes (*)     /opt/ros/jazzy/lib/librclcpp.so
+0x00007ffff7f59fa0  0x00007ffff7f65212  Yes (*)     /opt/ros/jazzy/lib/librcutils.so
+0x00007ffff78a55c0  0x00007ffff79e4ce2  Yes (*)     /lib/x86_64-linux-gnu/libstdc++.so.6
+0x00007ffff7f2a780  0x00007ffff7f4d745  Yes (*)     /lib/x86_64-linux-gnu/libgcc_s.so.1
+0x00007ffff7428800  0x00007ffff75b0039  Yes         /lib/x86_64-linux-gnu/libc.so.6
+0x00007ffff7f19c00  0x00007ffff7f1f984  Yes (*)     /opt/ros/jazzy/lib/librcpputils.so
+0x00007ffff7f0f3e0  0x00007ffff7f11032  Yes (*)     /opt/ros/jazzy/lib/liblibstatistics_collector.so
+0x00007ffff7ed4d20  0x00007ffff7efb00f  Yes (*)     /opt/ros/jazzy/lib/librcl.so
+0x00007ffff7ebc820  0x00007ffff7ec19a3  Yes (*)     /opt/ros/jazzy/lib/librcl_yaml_param_parser.so
+0x00007ffff7eb4160  0x00007ffff7eb4389  Yes (*)     /opt/ros/jazzy/lib/librosgraph_msgs__rosidl_typesupport_cpp.so
+0x00007ffff7ead0a0  0x00007ffff7ead1e9  Yes (*)     /opt/ros/jazzy/lib/libstatistics_msgs__rosidl_typesupport_cpp.so
+0x00007ffff7e9b240  0x00007ffff7ea1aab  Yes (*)     /opt/ros/jazzy/lib/libtracetools.so
+0x00007ffff7e8d140  0x00007ffff7e8d57c  Yes (*)     /opt/ros/jazzy/lib/librcl_logging_interface.so
+0x00007ffff7bf6360  0x00007ffff7bfac12  Yes (*)     /opt/ros/jazzy/lib/librmw_implementation.so
+0x00007ffff7be9890  0x00007ffff7befcd1  Yes (*)     /opt/ros/jazzy/lib/libament_index_cpp.so
+0x00007ffff7be2040  0x00007ffff7be21fc  Yes (*)     /opt/ros/jazzy/lib/libtype_description_interfaces__rosidl_typesupport_c.so
+0x00007ffff7bd0840  0x00007ffff7bd5379  Yes (*)     /opt/ros/jazzy/lib/librcl_interfaces__rosidl_typesupport_cpp.so
+0x00007ffff7bbc5c0  0x00007ffff7bbf900  Yes (*)     /opt/ros/jazzy/lib/librmw.so
+0x00007ffff7ba7cc0  0x00007ffff7bb1b3c  Yes (*)     /opt/ros/jazzy/lib/librosidl_dynamic_typesupport.so
+0x00007ffff7b9a040  0x00007ffff7b9a0f9  Yes (*)     /opt/ros/jazzy/lib/librosidl_typesupport_introspection_cpp.so
+0x00007ffff7b82020  0x00007ffff7b8d54f  Yes (*)     /opt/ros/jazzy/lib/librosidl_runtime_c.so
+0x00007ffff7aa1420  0x00007ffff7b1f3a6  Yes         /lib/x86_64-linux-gnu/libm.so.6
+0x00007ffff7a8b7c0  0x00007ffff7a8da8d  Yes (*)     /opt/ros/jazzy/lib/librcl_logging_spdlog.so
+0x00007ffff77f9040  0x00007ffff77f951c  Yes (*)     /opt/ros/jazzy/lib/librcl_interfaces__rosidl_typesupport_c.so
+0x00007ffff77dedc0  0x00007ffff77e5483  Yes (*)     /opt/ros/jazzy/lib/libtype_description_interfaces__rosidl_generator_c.so
+0x00007ffff77b9240  0x00007ffff77d1c28  Yes (*)     /lib/x86_64-linux-gnu/libyaml-0.so.2
+0x00007ffff77a6020  0x00007ffff77ace6f  Yes (*)     /opt/ros/jazzy/lib/librosgraph_msgs__rosidl_generator_c.so
+0x00007ffff7a80280  0x00007ffff7a81289  Yes (*)     /opt/ros/jazzy/lib/librosidl_typesupport_cpp.so
+0x00007ffff7799520  0x00007ffff779aed6  Yes (*)     /opt/ros/jazzy/lib/libstatistics_msgs__rosidl_generator_c.so
+0x00007ffff771e2e0  0x00007ffff7767545  Yes (*)     /lib/x86_64-linux-gnu/liblttng-ust.so.1
+0x00007ffff770c280  0x00007ffff770d4e9  Yes (*)     /opt/ros/jazzy/lib/librosidl_typesupport_c.so
+0x00007ffff76d6280  0x00007ffff76eef6f  Yes (*)     /opt/ros/jazzy/lib/librcl_interfaces__rosidl_generator_c.so
+0x00007ffff7669da0  0x00007ffff76a8e50  Yes (*)     /lib/x86_64-linux-gnu/libspdlog.so.1.12
+0x00007ffff7632260  0x00007ffff7632c37  Yes (*)     /opt/ros/jazzy/lib/libservice_msgs__rosidl_generator_c.so
+0x00007ffff762a260  0x00007ffff762b17e  Yes (*)     /opt/ros/jazzy/lib/libbuiltin_interfaces__rosidl_generator_c.so
+0x00007ffff761d820  0x00007ffff7623036  Yes (*)     /lib/x86_64-linux-gnu/libnuma.so.1
+0x00007ffff73f56c0  0x00007ffff73fbb68  Yes (*)     /lib/x86_64-linux-gnu/liblttng-ust-common.so.1
+0x00007ffff73d8460  0x00007ffff73de7c7  Yes (*)     /lib/x86_64-linux-gnu/liblttng-ust-tracepoint.so.1
+0x00007ffff73b8710  0x00007ffff73ce52d  Yes (*)     /lib/x86_64-linux-gnu/libfmt.so.9
+0x00007ffff62d3590  0x00007ffff63202bc  Yes (*)     /opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so
+0x00007ffff619a3a0  0x00007ffff6263d72  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/libddsc.so.0
+0x00007ffff614df60  0x00007ffff615f3b3  Yes (*)     /opt/ros/jazzy/lib/librmw_dds_common.so
+0x00007ffff61420a0  0x00007ffff61421e9  Yes (*)     /opt/ros/jazzy/lib/librmw_dds_common__rosidl_typesupport_cpp.so
+0x00007ffff613c040  0x00007ffff613c0f9  Yes (*)     /opt/ros/jazzy/lib/librosidl_typesupport_introspection_c.so
+0x00007ffff6086ed0  0x00007ffff60e4862  Yes (*)     /lib/x86_64-linux-gnu/libssl.so.3
+0x00007ffff6044b80  0x00007ffff60581d9  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/libiceoryx_binding_c.so
+0x00007ffff5ab5000  0x00007ffff5de63a2  Yes (*)     /lib/x86_64-linux-gnu/libcrypto.so.3
+0x00007ffff60304c0  0x00007ffff6032027  Yes (*)     /opt/ros/jazzy/lib/librmw_dds_common__rosidl_generator_c.so
+0x00007ffff5f7f1b0  0x00007ffff5fb3a2f  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/libiceoryx_posh.so
+0x00007ffff59a3fd0  0x00007ffff59c3567  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/libiceoryx_hoofs.so
+0x00007ffff5f62200  0x00007ffff5f623a9  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/libiceoryx_platform.so
+0x00007ffff5f593b0  0x00007ffff5f5d4df  Yes (*)     /lib/x86_64-linux-gnu/libacl.so.1
+0x00007ffff48af490  0x00007ffff4953b69  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/ros_gz_sim/lib/libgzserver_component.so
+0x00007ffff5f3b180  0x00007ffff5f4540f  Yes (*)     /opt/ros/jazzy/lib/libsimulation_interfaces__rosidl_typesupport_cpp.so
+0x00007ffff4530d10  0x00007ffff468ef54  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/libgz-sim8.so.8
+0x00007ffff47eebb0  0x00007ffff480b361  Yes (*)     /opt/ros/jazzy/lib/librclcpp_action.so
+0x00007ffff47945a0  0x00007ffff47ccfe0  Yes (*)     /opt/ros/jazzy/opt/gz_common_vendor/lib/libgz-common5.so.5
+0x00007ffff43a4e20  0x00007ffff43ecb2a  Yes (*)     /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13.so.13
+0x00007fffefd0cde0  0x00007fffefe2903f  Yes (*)     /opt/ros/jazzy/opt/gz_msgs_vendor/lib/libgz-msgs10.so.10
+0x00007fffef841510  0x00007fffef99cb59  Yes (*)     /opt/ros/jazzy/opt/sdformat_vendor/lib/libsdformat14.so.14
+0x00007fffef493fc0  0x00007fffef65fb7f  Yes (*)     /lib/x86_64-linux-gnu/libprotobuf.so.32
+0x00007ffff476ec20  0x00007ffff4776fbf  Yes (*)     /opt/ros/jazzy/lib/librcl_action.so
+0x00007ffff42f48c0  0x00007ffff433e87f  Yes (*)     /opt/ros/jazzy/lib/libsimulation_interfaces__rosidl_generator_c.so
+0x00007ffff5f172c0  0x00007ffff5f17999  Yes (*)     /opt/ros/jazzy/lib/libaction_msgs__rosidl_typesupport_cpp.so
+0x00007ffff4240f10  0x00007ffff429c80d  Yes (*)     /opt/ros/jazzy/opt/gz_fuel_tools_vendor/lib/libgz-fuel_tools9.so.9
+0x00007ffff4757a20  0x00007ffff47645c6  Yes (*)     /opt/ros/jazzy/opt/gz_plugin_vendor/lib/libgz-plugin2-loader.so.2
+0x00007ffff474a640  0x00007ffff474e95d  Yes (*)     /opt/ros/jazzy/opt/gz_plugin_vendor/lib/libgz-plugin2.so.2
+0x00007ffff47431e0  0x00007ffff4743cfa  Yes (*)     /opt/ros/jazzy/opt/gz_common_vendor/lib/libgz-common5-events.so.5
+0x00007ffff41609d0  0x00007ffff4200d44  Yes (*)     /opt/ros/jazzy/opt/gz_common_vendor/lib/libgz-common5-graphics.so.5
+0x00007ffff4728140  0x00007ffff4738d93  Yes (*)     /opt/ros/jazzy/opt/gz_transport_vendor/lib/libgz-transport13-parameters.so.13
+0x00007ffff41243c0  0x00007ffff412d7c6  Yes (*)     /lib/x86_64-linux-gnu/libtinyxml2.so.10
+0x00007ffff40daa00  0x00007ffff410cdeb  Yes (*)     /opt/ros/jazzy/opt/gz_math_vendor/lib/libgz-math7.so.7
+0x00007ffff4716500  0x00007ffff471a2fb  Yes (*)     /lib/x86_64-linux-gnu/libuuid.so.1
+0x00007ffff403bc20  0x00007ffff40a15c4  Yes (*)     /lib/x86_64-linux-gnu/libzmq.so.5
+0x00007ffff4018480  0x00007ffff401ddbd  Yes (*)     /opt/ros/jazzy/opt/gz_utils_vendor/lib/libgz-utils2.so.2
+0x00007fffeffe8ac0  0x00007fffefff8f7a  Yes (*)     /opt/ros/jazzy/lib/x86_64-linux-gnu/liburdfdom_model.so.4.0
+0x00007fffeffca260  0x00007fffeffdbc80  Yes (*)     /lib/x86_64-linux-gnu/libz.so.1
+0x00007fffeff9b3a0  0x00007fffeffb0f27  Yes (*)     /opt/ros/jazzy/lib/libgeometry_msgs__rosidl_generator_c.so
+0x00007ffff4710180  0x00007ffff471098e  Yes (*)     /opt/ros/jazzy/lib/libunique_identifier_msgs__rosidl_generator_c.so
+0x00007fffeff68280  0x00007fffeff77c5f  Yes (*)     /opt/ros/jazzy/lib/libstd_msgs__rosidl_generator_c.so
+0x00007ffff400aa80  0x00007ffff400f183  Yes (*)     /opt/ros/jazzy/lib/libaction_msgs__rosidl_generator_c.so
+0x00007fffeff2c820  0x00007fffeff4ba6b  Yes (*)     /lib/x86_64-linux-gnu/libjsoncpp.so.25
+0x00007fffeff08ee0  0x00007fffeff1a67d  Yes (*)     /lib/x86_64-linux-gnu/libzip.so.4
+0x00007fffefb53ec0  0x00007fffefbdbe08  Yes (*)     /lib/x86_64-linux-gnu/libcurl.so.4
+0x00007fffeecdf4a0  0x00007fffef1b8d67  Yes (*)     /lib/x86_64-linux-gnu/libassimp.so.5
+0x00007fffefaeb9c0  0x00007fffefb2daaa  Yes (*)     /lib/x86_64-linux-gnu/libgts-0.7.so.5
+0x00007fffef763bd0  0x00007fffef7d8e83  Yes (*)     /lib/x86_64-linux-gnu/libfreeimage.so.3
+0x00007fffeead6e90  0x00007fffeeb74842  Yes (*)     /lib/x86_64-linux-gnu/libglib-2.0.so.0
+0x00007fffefef2de0  0x00007fffefefd4f6  Yes (*)     /lib/x86_64-linux-gnu/libbsd.so.0
+0x00007fffefa982a0  0x00007fffefad09d0  Yes (*)     /lib/x86_64-linux-gnu/libsodium.so.23
+0x00007fffef701b60  0x00007fffef72769e  Yes (*)     /lib/x86_64-linux-gnu/libpgm-5.3.so.0
+0x00007fffee9b5bc0  0x00007fffee9f7c2b  Yes (*)     /lib/x86_64-linux-gnu/libnorm.so.1
+0x00007fffef3ba470  0x00007fffef3f1bb8  Yes (*)     /lib/x86_64-linux-gnu/libgssapi_krb5.so.2
+0x00007fffefedc280  0x00007fffefee8ff3  Yes (*)     /lib/x86_64-linux-gnu/libbz2.so.1.0
+0x00007fffef386200  0x00007fffef39b75b  Yes (*)     /lib/x86_64-linux-gnu/libnghttp2.so.14
+0x00007fffef3613e0  0x00007fffef3649b9  Yes (*)     /lib/x86_64-linux-gnu/libidn2.so.0
+0x00007fffef346da0  0x00007fffef3565a1  Yes (*)     /lib/x86_64-linux-gnu/librtmp.so.1
+0x00007fffee94a640  0x00007fffee98f8a1  Yes (*)     /lib/x86_64-linux-gnu/libssh.so.4
+0x00007fffee9283e0  0x00007fffee929fa0  Yes (*)     /lib/x86_64-linux-gnu/libpsl.so.5
+0x00007fffee8d7fc0  0x00007fffee91145d  Yes (*)     /lib/x86_64-linux-gnu/libldap.so.2
+0x00007fffef6f0360  0x00007fffef6f7741  Yes (*)     /lib/x86_64-linux-gnu/liblber.so.2
+0x00007fffee812400  0x00007fffee8b87b2  Yes (*)     /lib/x86_64-linux-gnu/libzstd.so.1
+0x00007fffefecd1a0  0x00007fffefed4bca  Yes (*)     /lib/x86_64-linux-gnu/libbrotlidec.so.1
+0x00007fffee46b2d0  0x00007fffee65fcb5  Yes (*)     /lib/x86_64-linux-gnu/libdraco.so.8
+0x00007fffee803400  0x00007fffee80acba  Yes (*)     /lib/x86_64-linux-gnu/libminizip.so.1
+0x00007fffee7ce640  0x00007fffee7f3b90  Yes (*)     /lib/x86_64-linux-gnu/libpugixml.so.1
+0x00007fffee7ab450  0x00007fffee7bb478  Yes (*)     /lib/x86_64-linux-gnu/libjxrglue.so.0
+0x00007fffee723580  0x00007fffee76f720  Yes (*)     /lib/x86_64-linux-gnu/libjpeg.so.8
+0x00007fffee6c2580  0x00007fffee70c36e  Yes (*)     /lib/x86_64-linux-gnu/libopenjp2.so.7
+0x00007fffee3cd510  0x00007fffee3f4cf8  Yes (*)     /lib/x86_64-linux-gnu/libpng16.so.16
+0x00007fffee2c9de0  0x00007fffee354ff2  Yes (*)     /lib/x86_64-linux-gnu/libraw.so.23
+0x00007fffee22a010  0x00007fffee27895b  Yes (*)     /lib/x86_64-linux-gnu/libtiff.so.6
+0x00007fffee215440  0x00007fffee21c29a  Yes (*)     /lib/x86_64-linux-gnu/libwebpmux.so.3
+0x00007fffede3a0a0  0x00007fffedef1077  Yes (*)     /lib/x86_64-linux-gnu/libOpenEXR-3_1.so.30
+0x00007fffee1e1320  0x00007fffee1f8e54  Yes (*)     /lib/x86_64-linux-gnu/libIex-3_1.so.30
+0x00007fffee1440e0  0x00007fffee14ca3b  Yes (*)     /lib/x86_64-linux-gnu/libImath-3_1.so.29
+0x00007fffedd68300  0x00007fffeddd53b0  Yes (*)     /lib/x86_64-linux-gnu/libpcre2-8.so.0
+0x00007fffee135160  0x00007fffee13da7a  Yes (*)     /lib/x86_64-linux-gnu/libmd.so.0
+0x00007fffedcbef50  0x00007fffedd1d25e  Yes (*)     /lib/x86_64-linux-gnu/libkrb5.so.3
+0x00007fffee10b3c0  0x00007fffee1256f1  Yes (*)     /lib/x86_64-linux-gnu/libk5crypto.so.3
+0x00007ffff40023c0  0x00007ffff4002fc1  Yes (*)     /lib/x86_64-linux-gnu/libcom_err.so.2
+0x00007fffedc93630  0x00007fffedc98934  Yes (*)     /lib/x86_64-linux-gnu/libkrb5support.so.0
+0x00007fffedaf47a0  0x00007fffedb2ab85  Yes (*)     /lib/x86_64-linux-gnu/libunistring.so.5
+0x00007fffed91dd00  0x00007fffeda5497d  Yes (*)     /lib/x86_64-linux-gnu/libgnutls.so.30
+0x00007fffed8a8ca0  0x00007fffed8bb9bd  Yes (*)     /lib/x86_64-linux-gnu/libhogweed.so.6
+0x00007fffed857280  0x00007fffed885285  Yes (*)     /lib/x86_64-linux-gnu/libnettle.so.8
+0x00007fffed7d1240  0x00007fffed833192  Yes (*)     /lib/x86_64-linux-gnu/libgmp.so.10
+0x00007fffed7b0950  0x00007fffed7bfaea  Yes (*)     /lib/x86_64-linux-gnu/libsasl2.so.2
+0x00007fffed78b0a0  0x00007fffed78b7be  Yes (*)     /lib/x86_64-linux-gnu/libbrotlicommon.so.1
+0x00007fffed753320  0x00007fffed781fd7  Yes (*)     /lib/x86_64-linux-gnu/libjpegxr.so.0
+0x00007fffed6f7680  0x00007fffed73558a  Yes (*)     /lib/x86_64-linux-gnu/liblcms2.so.2
+0x00007fffed6a2f00  0x00007fffed6ddce2  Yes (*)     /lib/x86_64-linux-gnu/libgomp.so.1
+0x00007fffed61f3a0  0x00007fffed67e095  Yes (*)     /lib/x86_64-linux-gnu/libwebp.so.7
+0x00007fffed5ed400  0x00007fffed60e66f  Yes (*)     /lib/x86_64-linux-gnu/liblzma.so.5
+0x00007fffed568400  0x00007fffed5dfcac  Yes (*)     /lib/x86_64-linux-gnu/libLerc.so.4
+0x00007fffed555140  0x00007fffed55dfc9  Yes (*)     /lib/x86_64-linux-gnu/libjbig.so.0
+0x00007fffed5410c0  0x00007fffed54cfc8  Yes (*)     /lib/x86_64-linux-gnu/libdeflate.so.0
+0x00007fffed5394c0  0x00007fffed53b0e0  Yes (*)     /lib/x86_64-linux-gnu/libIlmThread-3_1.so.30
+0x00007fffef33c260  0x00007fffef33d4c8  Yes (*)     /lib/x86_64-linux-gnu/libkeyutils.so.1
+0x00007fffed5276e0  0x00007fffed52ff19  Yes         /lib/x86_64-linux-gnu/libresolv.so.2
+0x00007fffed3b8c80  0x00007fffed489a70  Yes (*)     /lib/x86_64-linux-gnu/libp11-kit.so.0
+0x00007fffed36d4c0  0x00007fffed37aed5  Yes (*)     /lib/x86_64-linux-gnu/libtasn1.so.6
+0x00007fffed363140  0x00007fffed3658aa  Yes (*)     /lib/x86_64-linux-gnu/libsharpyuv.so.0
+0x00007fffed358460  0x00007fffed35e07a  Yes (*)     /lib/x86_64-linux-gnu/libffi.so.8
+0x00007ffff6136300  0x00007ffff613747c  Yes (*)     /opt/ros/jazzy/lib/librmw_dds_common__rosidl_typesupport_introspection_cpp.so
+0x00007fffec0420a0  0x00007fffec0460c6  Yes (*)     /opt/ros/jazzy/lib/librcl_interfaces__rosidl_typesupport_introspection_c.so
+0x00007ffff612f0e0  0x00007ffff612f27a  Yes (*)     /opt/ros/jazzy/lib/libservice_msgs__rosidl_typesupport_introspection_c.so
+0x00007ffff612a0c0  0x00007ffff612a239  Yes (*)     /opt/ros/jazzy/lib/libbuiltin_interfaces__rosidl_typesupport_introspection_c.so
+0x00007fffe57dd3a0  0x00007fffe57eea89  Yes (*)     /opt/ros/jazzy/lib/librcl_interfaces__rosidl_typesupport_introspection_cpp.so
+0x00007ffff61250c0  0x00007ffff612529c  Yes (*)     /opt/ros/jazzy/lib/libservice_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007ffff6120040  0x00007ffff61201bc  Yes (*)     /opt/ros/jazzy/lib/libbuiltin_interfaces__rosidl_typesupport_introspection_cpp.so
+0x00007ffff61196c0  0x00007ffff611a266  Yes (*)     /opt/ros/jazzy/lib/libtype_description_interfaces__rosidl_typesupport_introspection_c.so
+0x00007fffe4d489c0  0x00007fffe4df8f99  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-physics-system.so
+0x00007fffe4fa09c0  0x00007fffe4fb8821  Yes (*)     /opt/ros/jazzy/opt/gz_physics_vendor/lib/libgz-physics7.so.7
+0x00007fffec01a920  0x00007fffec01f88a  Yes (*)     /opt/ros/jazzy/opt/gz_common_vendor/lib/libgz-common5-geospatial.so.5
+0x00007fffb2ae1ed0  0x00007fffb3af9c30  Yes (*)     /lib/x86_64-linux-gnu/libgdal.so.34
+0x00007fffe4f03720  0x00007fffe4f53bcd  Yes (*)     /lib/x86_64-linux-gnu/libodbc.so.2
+0x00007fffec005520  0x00007fffec00e608  Yes (*)     /lib/x86_64-linux-gnu/libodbcinst.so.2
+0x00007fffe4a4de70  0x00007fffe4bb2ede  Yes (*)     /lib/x86_64-linux-gnu/libxml2.so.2
+0x00007fffe4edd180  0x00007fffe4ef7e8c  Yes (*)     /lib/x86_64-linux-gnu/liblz4.so.1
+0x00007fffe4ecc5c0  0x00007fffe4ed59f0  Yes (*)     /lib/x86_64-linux-gnu/libblosc.so.1
+0x00007fffe4ec1f40  0x00007fffe4ec3d59  Yes (*)     /lib/libarmadillo.so.12
+0x00007fffe4196580  0x00007fffe41dce58  Yes (*)     /lib/x86_64-linux-gnu/libqhull_r.so.8.0
+0x00007fffc14e2ca0  0x00007fffc165e424  Yes (*)     /lib/x86_64-linux-gnu/libxerces-c-3.2.so
+0x00007fffe4e90880  0x00007fffe4e9d0c9  Yes (*)     /lib/x86_64-linux-gnu/libgeotiff.so.5
+0x00007fffe40e10d0  0x00007fffe416974f  Yes (*)     /lib/x86_64-linux-gnu/libheif.so.1
+0x00007fffe4e79160  0x00007fffe4e7de1e  Yes (*)     /lib/x86_64-linux-gnu/libaec.so.0
+0x00007fffc10cdef0  0x00007fffc1265e12  Yes (*)     /lib/x86_64-linux-gnu/libpoppler.so.134
+0x00007fffe4a152c0  0x00007fffe4a19e91  Yes (*)     /lib/x86_64-linux-gnu/libgif.so.7
+0x00007fffc0e3bfe0  0x00007fffc0ee0402  Yes (*)     /lib/x86_64-linux-gnu/libnetcdf.so.19
+0x00007fffc0a1b1d0  0x00007fffc0b3ef02  Yes (*)     /lib/x86_64-linux-gnu/libcfitsio.so.10
+0x00007fffc063b110  0x00007fffc08dc932  Yes (*)     /lib/x86_64-linux-gnu/libhdf5_serial.so.103
+0x00007fffc04b8660  0x00007fffc05c2436  Yes (*)     /lib/x86_64-linux-gnu/libsqlite3.so.0
+0x00007fffe4081c40  0x00007fffe40a7806  Yes (*)     /lib/x86_64-linux-gnu/libpq.so.5
+0x00007fffe405ff20  0x00007fffe406e2a3  Yes (*)     /lib/x86_64-linux-gnu/libkmlbase.so.1
+0x00007fffc1795880  0x00007fffc17d775d  Yes (*)     /lib/x86_64-linux-gnu/libkmldom.so.1
+0x00007fffe4035180  0x00007fffe404ec8f  Yes (*)     /lib/x86_64-linux-gnu/libkmlengine.so.1
+0x00007fffc13b1ce0  0x00007fffc13d6ed4  Yes (*)     /lib/x86_64-linux-gnu/libfyba.so.0
+0x00007fffb20212d0  0x00007fffb24de57c  Yes (*)     /lib/x86_64-linux-gnu/libspatialite.so.8
+0x00007fffb18282d0  0x00007fffb18aa33b  Yes (*)     /lib/x86_64-linux-gnu/libmysqlclient.so.21
+0x00007fffe4a04520  0x00007fffe4a0eec4  Yes (*)     /lib/x86_64-linux-gnu/libfreexl.so.1
+0x00007fffe4014970  0x00007fffe4023db3  Yes (*)     /lib/x86_64-linux-gnu/libogdi.so.4.1
+0x00007fffc1380210  0x00007fffc139e473  Yes (*)     /lib/x86_64-linux-gnu/libexpat.so.1
+0x00007fffc0ddddc0  0x00007fffc0e04706  Yes (*)     /lib/x86_64-linux-gnu/libgeos_c.so.1
+0x00007fffb146eef0  0x00007fffb170f450  Yes (*)     /lib/x86_64-linux-gnu/libproj.so.25
+0x00007fffc17595c0  0x00007fffc1762055  Yes (*)     /lib/x86_64-linux-gnu/libjson-c.so.5
+0x00007fffc0d35780  0x00007fffc0d8fcc2  Yes (*)     /lib/x86_64-linux-gnu/libdfalt.so.0
+0x00007fffc09de220  0x00007fffc09f7dee  Yes (*)     /lib/x86_64-linux-gnu/libmfhdfalt.so.0
+0x00007fffe40064e0  0x00007fffe400a8b3  Yes (*)     /lib/x86_64-linux-gnu/libltdl.so.7
+0x00007fffc0268940  0x00007fffc036cbea  Yes (*)     /lib/x86_64-linux-gnu/libicuuc.so.74
+0x00007fffc0d20220  0x00007fffc0d24bfd  Yes (*)     /lib/x86_64-linux-gnu/libsnappy.so.1
+0x00007fffc0160780  0x00007fffc01f86f2  Yes (*)     /lib/x86_64-linux-gnu/libblas.so.3
+0x00007fffb0c2c8c0  0x00007fffb12c81e2  Yes (*)     /lib/x86_64-linux-gnu/liblapack.so.3
+0x00007fffc0991e80  0x00007fffc09ceb0b  Yes (*)     /lib/x86_64-linux-gnu/libarpack.so.2
+0x00007fffc042e8e0  0x00007fffc048d346  Yes (*)     /lib/x86_64-linux-gnu/libsuperlu.so.6
+0x00007fffc00b0db0  0x00007fffc0135933  Yes (*)     /lib/x86_64-linux-gnu/libcurl-gnutls.so.4
+0x00007fffb1f417f0  0x00007fffb1fd16ca  Yes (*)     /lib/x86_64-linux-gnu/libfreetype.so.6
+0x00007fffc0055f90  0x00007fffc00832ee  Yes (*)     /lib/x86_64-linux-gnu/libfontconfig.so.1
+0x00007fffb0aeb1d0  0x00007fffb0bc9b65  Yes (*)     /lib/x86_64-linux-gnu/libnss3.so
+0x00007fffc002d8a0  0x00007fffc00434d0  Yes (*)     /lib/x86_64-linux-gnu/libsmime3.so
+0x00007fffc1377300  0x00007fffc1378a09  Yes (*)     /lib/x86_64-linux-gnu/libplc4.so
+0x00007fffb27cca70  0x00007fffb27eda45  Yes (*)     /lib/x86_64-linux-gnu/libnspr4.so
+0x00007fffb3fe3020  0x00007fffb3ff775f  Yes (*)     /lib/x86_64-linux-gnu/libhdf5_serial_hl.so.100
+0x00007fffefa88140  0x00007fffefa88b07  Yes (*)     /lib/x86_64-linux-gnu/libsz.so.2
+0x00007fffc09781e0  0x00007fffc0987fc5  Yes (*)     /lib/x86_64-linux-gnu/liburiparser.so.1
+0x00007fffc0d15700  0x00007fffc0d18f2a  Yes (*)     /lib/x86_64-linux-gnu/libfyut.so.0
+0x00007fffc0d0b160  0x00007fffc0d0ec6f  Yes (*)     /lib/x86_64-linux-gnu/libfygm.so.0
+0x00007fffb1ed1ec0  0x00007fffb1f1dd62  Yes (*)     /lib/x86_64-linux-gnu/librttopo.so.1
+0x00007fffb279c1f0  0x00007fffb27b655e  Yes (*)     /lib/x86_64-linux-gnu/libtirpc.so.3
+0x00007fffb0887230  0x00007fffb0a026ba  Yes (*)     /lib/x86_64-linux-gnu/libgeos.so.3.12.1
+0x00007fffaa201040  0x00007fffaa2010f9  Yes (*)     /lib/x86_64-linux-gnu/libicudata.so.74
+0x00007fffb0421300  0x00007fffb06f1518  Yes (*)     /lib/x86_64-linux-gnu/libgfortran.so.5
+0x00007fffb1e9ea50  0x00007fffb1eaf459  Yes (*)     /lib/x86_64-linux-gnu/libnssutil3.so
+0x00007fffc0424120  0x00007fffc0424dec  Yes (*)     /lib/x86_64-linux-gnu/libplds4.so
+0x00007fffb07a4d90  0x00007fffb07e3199  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-user-commands-system.so
+0x00007fffb02853f0  0x00007fffb02c61a5  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-scene-broadcaster-system.so
+0x00007fffb0a9bab0  0x00007fffb0ac0cd9  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-sensors-system.so
+0x00007fffb0160810  0x00007fffb01f962a  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/libgz-sim8-rendering.so.8
+0x00007fffb17ef3a0  0x00007fffb17fbaa8  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-boundingbox_camera.so.8
+0x00007fffb17d7240  0x00007fffb17e12cd  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-depth_camera.so.8
+0x00007fffb0744d40  0x00007fffb074acf6  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-gpu_lidar.so.8
+0x00007fffb0730000  0x00007fffb0738b5d  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-rgbd_camera.so.8
+0x00007fffb00cd180  0x00007fffb00d64fd  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-segmentation_camera.so.8
+0x00007fffb00b70a0  0x00007fffb00bf3ae  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-thermal_camera.so.8
+0x00007fffb00a10a0  0x00007fffb00a96c3  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-wide_angle_camera.so.8
+0x00007fffb0088660  0x00007fffb0093f2a  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-camera.so.8
+0x00007fffb0074860  0x00007fffb0079c85  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-rendering.so.8
+0x00007fffb0056a00  0x00007fffb0066a16  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8.so.8
+0x00007fffaa199320  0x00007fffaa1d4a63  Yes (*)     /opt/ros/jazzy/opt/gz_rendering_vendor/lib/libgz-rendering8.so.8
+0x00007fffb003ff20  0x00007fffb0044039  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-lidar.so.8
+0x00007fffabfdca40  0x00007fffabff3573  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-imu-system.so
+0x00007fffb0030b20  0x00007fffb003668d  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-imu.so.8
+0x00007fffabfa25a0  0x00007fffabfb2ad3  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-navsat-system.so
+0x00007fffb17c7920  0x00007fffb17c9b55  Yes (*)     /opt/ros/jazzy/opt/gz_sensors_vendor/lib/libgz-sensors8-navsat.so.8
+0x00007fffaa136aa0  0x00007fffaa14bb19  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-wheel-slip-system.so
+0x00007fffaa0ccae0  0x00007fffaa106c3e  Yes (*)     /opt/ros/jazzy/lib/libgz_ros2_control-system.so
+0x00007fffa80aed80  0x00007fffa81aab79  Yes (*)     /opt/ros/jazzy/lib/libcontroller_manager.so
+0x00007fffa9d47730  0x00007fffa9ddb1d2  Yes (*)     /opt/ros/jazzy/lib/libhardware_interface.so
+0x00007fffa9cfa1e0  0x00007fffa9d1484b  Yes (*)     /opt/ros/jazzy/lib/libcontroller_interface.so
+0x00007fffb0014e80  0x00007fffb00241a0  Yes (*)     /opt/ros/jazzy/lib/libdiagnostic_updater.so
+0x00007fffabf7e8c0  0x00007fffabf832b9  Yes (*)     /opt/ros/jazzy/lib/libcontroller_manager_msgs__rosidl_typesupport_cpp.so
+0x00007fffb276c300  0x00007fffb276d288  Yes (*)     /opt/ros/jazzy/lib/librsl.so
+0x00007fffa9ccb350  0x00007fffa9ce2220  Yes (*)     /opt/ros/jazzy/lib/librclcpp_lifecycle.so
+0x00007fffb0007400  0x00007fffb0007969  Yes (*)     /opt/ros/jazzy/lib/libstd_msgs__rosidl_typesupport_cpp.so
+0x00007fffa97c9a60  0x00007fffa97f0c4f  Yes (*)     /opt/ros/jazzy/lib/libpal_statistics.so
+0x00007fffa9799e20  0x00007fffa97afa86  Yes (*)     /opt/ros/jazzy/lib/libjoint_saturation_limiter.so
+0x00007fffa800f140  0x00007fffa8034262  Yes (*)     /opt/ros/jazzy/lib/liburdf.so
+0x00007fffabf64b70  0x00007fffabf6a0f7  Yes (*)     /opt/ros/jazzy/lib/librealtime_tools.so
+0x00007fffaa0ae3e0  0x00007fffaa0af509  Yes (*)     /opt/ros/jazzy/lib/libdiagnostic_msgs__rosidl_typesupport_cpp.so
+0x00007fffa27c6520  0x00007fffa27e0703  Yes (*)     /opt/ros/jazzy/lib/libcontroller_manager_msgs__rosidl_generator_c.so
+0x00007fffaa0a2580  0x00007fffaa0a5eae  Yes (*)     /opt/ros/jazzy/lib/librcl_lifecycle.so
+0x00007fffaa09a4e0  0x00007fffaa09be09  Yes (*)     /opt/ros/jazzy/lib/liblifecycle_msgs__rosidl_typesupport_cpp.so
+0x00007fffa9cb0040  0x00007fffa9cb02dc  Yes (*)     /opt/ros/jazzy/lib/liblifecycle_msgs__rosidl_typesupport_c.so
+0x00007fffb0a6a0c0  0x00007fffb0a6a229  Yes (*)     /opt/ros/jazzy/lib/libpal_statistics_msgs__rosidl_typesupport_cpp.so
+0x00007fffa97873e0  0x00007fffa978b25d  Yes (*)     /opt/ros/jazzy/lib/libjoint_limits_helpers.so
+0x00007fffa977b9c0  0x00007fffa9780607  Yes (*)     /lib/x86_64-linux-gnu/libcap.so.2
+0x00007fffa276ee20  0x00007fffa2774f43  Yes (*)     /opt/ros/jazzy/lib/libdiagnostic_msgs__rosidl_generator_c.so
+0x00007fffa274e5a0  0x00007fffa27590f3  Yes (*)     /opt/ros/jazzy/lib/liblifecycle_msgs__rosidl_generator_c.so
+0x00007fffa273c760  0x00007fffa273ee9e  Yes (*)     /opt/ros/jazzy/lib/libpal_statistics_msgs__rosidl_generator_c.so
+0x00007fffa2797640  0x00007fffa27a2d0c  Yes (*)     /opt/ros/jazzy/lib/librosgraph_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa2786620  0x00007fffa278b179  Yes (*)     /opt/ros/jazzy/lib/libdiagnostic_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa072b520  0x00007fffa072e5ac  Yes (*)     /opt/ros/jazzy/lib/libstd_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa0702420  0x00007fffa0711c39  Yes (*)     /opt/ros/jazzy/lib/libcontroller_manager_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa06d77c0  0x00007fffa06dcbe9  Yes (*)     /opt/ros/jazzy/lib/liblifecycle_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffb07222c0  0x00007fffb072334c  Yes (*)     /opt/ros/jazzy/lib/libpal_statistics_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa051cf00  0x00007fffa0570e53  Yes (*)     /opt/ros/jazzy/lib/libcontrol_msgs__rosidl_generator_c.so
+0x00007fffa049e9a0  0x00007fffa04b239f  Yes (*)     /opt/ros/jazzy/lib/libsensor_msgs__rosidl_generator_c.so
+0x00007fffa0481ac0  0x00007fffa0484c77  Yes (*)     /opt/ros/jazzy/lib/libtrajectory_msgs__rosidl_generator_c.so
+0x00007fffa0476b40  0x00007fffa0477d56  Yes (*)     /opt/ros/jazzy/lib/liblifecycle_msgs__rosidl_typesupport_introspection_c.so
+0x00007fffa0457e60  0x00007fffa045fb49  Yes (*)     /opt/ros/jazzy/lib/libsensor_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa0439440  0x00007fffa043bbac  Yes (*)     /opt/ros/jazzy/lib/libgeometry_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa03f3420  0x00007fffa0411a90  Yes (*)     /opt/ros/jazzy/lib/libcontrol_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffb1e80080  0x00007fffb1e8021c  Yes (*)     /opt/ros/jazzy/lib/libunique_identifier_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa03ad500  0x00007fffa03afa3c  Yes (*)     /opt/ros/jazzy/lib/libtrajectory_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007fffa037a0a0  0x00007fffa0398439  Yes         /home/stefi/DyNAMO/DyNAMO-Ridgeback/install/gz-sim8/lib/gz-sim-8/plugins/libgz-sim-pose-publisher-system.so
+0x00007fff78539a30  0x00007fff7864df49  Yes (*)     /opt/ros/jazzy/opt/gz_rendering_vendor/lib/gz-rendering-8/engine-plugins/libgz-rendering-ogre2.so
+0x00007fffa030b1c0  0x00007fffa030b638  Yes (*)     /lib/x86_64-linux-gnu/libOpenGL.so.0
+0x00007fffa02c6700  0x00007fffa02e0371  Yes (*)     /lib/x86_64-linux-gnu/libGLX.so.0
+0x00007ffef234a2f0  0x00007ffef269950e  Yes (*)     /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextMain.so.2.3.3
+0x00007fffa02b47c0  0x00007fffa02bd6fc  Yes (*)     /lib/x86_64-linux-gnu/libEGL.so.1
+0x00007fffa0239860  0x00007fffa029b2e0  Yes (*)     /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextHlmsPbs.so.2.3.3
+0x00007fffa01f3740  0x00007fffa0203fab  Yes (*)     /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextHlmsUnlit.so.2.3.3
+0x00007fffa01b48a0  0x00007fffa01d5033  Yes (*)     /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextOverlay.so.2.3.3
+0x00007fffa0190960  0x00007fffa019583f  Yes (*)     /opt/ros/jazzy/opt/gz_ogre_next_vendor/lib/libOgreNextPlanarReflections.so.2.3.3
+0x00007fffa01152c0  0x00007fffa011742f  Yes (*)     /lib/x86_64-linux-gnu/libGLdispatch.so.0
+0x00007fff782dc100  0x00007fff7836b10e  Yes (*)     /lib/x86_64-linux-gnu/libX11.so.6
+0x00007fffa007e570  0x00007fffa00bd569  Yes (*)     /lib/x86_64-linux-gnu/libXt.so.6
+0x00007fff787834c0  0x00007fff787c81e4  Yes (*)     /lib/x86_64-linux-gnu/libXaw.so.7
+0x00007fffa005e3a0  0x00007fffa0064ee9  Yes (*)     /lib/x86_64-linux-gnu/libXrandr.so.2
+0x00007fffa00563c0  0x00007fffa0058f58  Yes (*)     /lib/x86_64-linux-gnu/libzzip-0.so.13
+0x00007fffa0036660  0x00007fffa0048ebe  Yes (*)     /lib/x86_64-linux-gnu/libxcb.so.1
+0x00007fffa00234c0  0x00007fffa0027809  Yes (*)     /lib/x86_64-linux-gnu/libSM.so.6
+0x00007fffa0009ac0  0x00007fffa00179d8  Yes (*)     /lib/x86_64-linux-gnu/libICE.so.6
+0x00007fff7875b600  0x00007fff78765bce  Yes (*)     /lib/x86_64-linux-gnu/libXext.so.6
+0x00007fff78742100  0x00007fff7875046b  Yes (*)     /lib/x86_64-linux-gnu/libXmu.so.6
+0x00007fff782b08a0  0x00007fff782bdca7  Yes (*)     /lib/x86_64-linux-gnu/libXpm.so.4
+0x00007fff782a4440  0x00007fff782aa787  Yes (*)     /lib/x86_64-linux-gnu/libXrender.so.1
+0x00007fffaa08f360  0x00007fffaa090042  Yes (*)     /lib/x86_64-linux-gnu/libXau.so.6
+0x00007fff7829c1a0  0x00007fff7829da89  Yes (*)     /lib/x86_64-linux-gnu/libXdmcp.so.6
+0x00007fff781c0660  0x00007fff7821c5a1  Yes (*)     /lib/x86_64-linux-gnu/libGLX_nvidia.so.0
+0x00007fff780e3790  0x00007fff78142531  Yes (*)     /lib/x86_64-linux-gnu/libnvidia-glsi.so.595.99.02
+0x00007fff78736050  0x00007fff78737bd1  Yes (*)     /lib/x86_64-linux-gnu/libnvidia-tls.so.595.99.02
+0x00007ffee1271000  0x00007ffee20ab961  Yes (*)     /lib/x86_64-linux-gnu/libnvidia-glcore.so.595.99.02
+0x00007fffa0001040  0x00007fffa0001105  Yes         /lib/x86_64-linux-gnu/libdl.so.2
+0x00007fff780cf040  0x00007fff780cf105  Yes         /lib/x86_64-linux-gnu/libpthread.so.0
+0x00007fff780ca080  0x00007fff780ca2b1  Yes         /lib/x86_64-linux-gnu/librt.so.1
+0x00007ffed6714f70  0x00007ffeda641c21  Yes (*)     /lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.99.02
+0x00007fff780b80a0  0x00007fff780c02a9  Yes (*)     /lib/x86_64-linux-gnu/libxcb-glx.so.0
+0x00007fff780a30c0  0x00007fff780a7c57  Yes (*)     /lib/x86_64-linux-gnu/libxcb-randr.so.0
+0x00007fff780970e0  0x00007fff7809814c  Yes (*)     /lib/x86_64-linux-gnu/libxcb-dri3.so.0
+0x00007fff78091040  0x00007fff7809111f  Yes (*)     /lib/x86_64-linux-gnu/libX11-xcb.so.1
+0x00007fff7808c0a0  0x00007fff7808c8ba  Yes (*)     /lib/x86_64-linux-gnu/libxcb-present.so.0
+0x00007fff78085100  0x00007fff780872c6  Yes (*)     /lib/x86_64-linux-gnu/libxcb-sync.so.1
+0x00007fff7807b0a0  0x00007fff7807d789  Yes (*)     /lib/x86_64-linux-gnu/libxcb-xfixes.so.0
+0x00007ffef27baf10  0x00007ffef27e97bb  Yes (*)     /lib/x86_64-linux-gnu/libdbus-1.so.3
+0x00007ffef1135e20  0x00007ffef11c2770  Yes (*)     /lib/x86_64-linux-gnu/libsystemd.so.0
+0x00007ffef0fe4ac0  0x00007ffef10d891e  Yes (*)     /lib/x86_64-linux-gnu/libgcrypt.so.20
+0x00007fff7802ba20  0x00007fff78040d72  Yes (*)     /lib/x86_64-linux-gnu/libgpg-error.so.0
+0x00007fff78015760  0x00007fff780207c1  Yes (*)     /lib/x86_64-linux-gnu/libdrm.so.2
+0x00007ffef0fad510  0x00007ffef0fc5394  Yes (*)     /lib/x86_64-linux-gnu/libnvidia-allocator.so.1
+0x00007ffef09467c0  0x00007ffef09dbc34  Yes (*)     /lib/x86_64-linux-gnu/libEGL_nvidia.so.0
+0x00007fff78005580  0x00007fff7800ab84  Yes (*)     /lib/x86_64-linux-gnu/libwayland-client.so.0
+0x00007fffa03282e0  0x00007fffa03290c9  Yes (*)     /lib/x86_64-linux-gnu/libgbm.so.1
+0x00007ffef08c2340  0x00007ffef08e3aa9  Yes (*)     /opt/ros/jazzy/lib/libsimulation_interfaces__rosidl_typesupport_introspection_cpp.so
+0x00007ffee3fbc220  0x00007ffee3fe1102  Yes (*)     /lib/x86_64-linux-gnu/libEGL_mesa.so.0
+0x00007ffec54d5880  0x00007ffec6d013b2  Yes (*)     /lib/x86_64-linux-gnu/libgallium-25.2.8-0ubuntu0.24.04.5.so
+0x00007fffa03220e0  0x00007fffa0322b07  Yes (*)     /lib/x86_64-linux-gnu/libxcb-shm.so.0
+0x00007ffeb0461cc0  0x00007ffeb40828d2  Yes (*)     /lib/x86_64-linux-gnu/libLLVM.so.20.1
+0x00007ffef001c5a0  0x00007ffef0022f38  Yes (*)     /lib/x86_64-linux-gnu/libsensors.so.5
+0x00007ffef0872180  0x00007ffef0872450  Yes (*)     /lib/x86_64-linux-gnu/libxshmfence.so.1
+0x00007ffef0010840  0x00007ffef0015909  Yes (*)     /lib/x86_64-linux-gnu/libdrm_amdgpu.so.1
+0x00007ffee3f8f700  0x00007ffee3fa402f  Yes (*)     /lib/x86_64-linux-gnu/libelf.so.1
+0x00007ffee3f6b660  0x00007ffee3f80a38  Yes (*)     /lib/x86_64-linux-gnu/libdrm_intel.so.1
+0x00007ffee3f37050  0x00007ffee3f54cd0  Yes (*)     /lib/x86_64-linux-gnu/libedit.so.2
+0x00007ffef00045c0  0x00007ffef0008a80  Yes (*)     /lib/x86_64-linux-gnu/libpciaccess.so.0
+0x00007ffee3f08840  0x00007ffee3f1ab68  Yes (*)     /lib/x86_64-linux-gnu/libtinfo.so.6
+0x00007ffef0b01440  0x00007ffef0b02ac9  Yes (*)     /opt/ros/jazzy/lib/libaction_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007ffedbef9420  0x00007ffedbf0ca59  Yes (*)     /opt/ros/jazzy/lib/libnav_msgs__rosidl_generator_c.so
+0x00007ffedbece8c0  0x00007ffedbedaca3  Yes (*)     /opt/ros/jazzy/lib/libtf2_msgs__rosidl_generator_c.so
+0x00007ffedbeb3a40  0x00007ffedbebbf09  Yes (*)     /opt/ros/jazzy/lib/libnav_msgs__rosidl_typesupport_introspection_cpp.so
+0x00007ffee3630700  0x00007ffee3634dfc  Yes (*)     /opt/ros/jazzy/lib/libtf2_msgs__rosidl_typesupport_introspection_cpp.so
+(*): Shared library is missing debugging information.
+rax            0x34                52
+rbx            0x7fffe6ffb950      140737068906832
+rcx            0x0                 0
+rdx            0x0                 0
+rsi            0x7fffe6ffb980      140737068906880
+rdi            0x7fffe6ffd9c8      140737068915144
+rbp            0x7fffe6ffb910      0x7fffe6ffb910
+rsp            0x7fffe6ffb900      0x7fffe6ffb900
+r8             0x0                 0
+r9             0x1fe7e982          535292290
+r10            0x0                 0
+r11            0x293               659
+r12            0x7fffe6ffb950      140737068906832
+r13            0x5555556e3e80      93824993869440
+r14            0x55555565ec18      93824993324056
+r15            0x7fffe6ffba00      140737068907008
+rip            0x7ffff624daa5      0x7ffff624daa5 <ddsrt_recvmsg+21>
+eflags         0x10297             [ CF PF AF SF IF RF ]
+cs             0x33                51
+ss             0x2b                43
+ds             0x0                 0
+es             0x0                 0
+fs             0x0                 0
+gs             0x0                 0
+k0             0x100ffc0           16842688
+k1             0x0                 0
+k2             0x1003dff           16793087
+k3             0x0                 0
+k4             0x0                 0
+k5             0x0                 0
+k6             0x0                 0
+k7             0x0                 0
+fs_base        0x7fffe6ffd6c0      140737068914368
+gs_base        0x0                 0
+
+NATIVE_CRASH_STACK_END

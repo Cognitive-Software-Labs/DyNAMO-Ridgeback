@@ -75,7 +75,9 @@ RViz/bridge qualification live in the
 
 Real-job evidence includes a passing one-trial normal Isaac single run. Full
 live lifecycle qualification remains open: normal Gazebo teardown has a retained
-native server crash, and active Isaac cancellation with the lab background has
+native server crash with a debugger stack showing live DDS threads during ROS
+middleware library unload; the retaining owner is unproved. Active Isaac
+cancellation with the lab background has
 incomplete bounded rollback plus forced RViz teardown. Ordered ownership and a
 bounded process stop do not establish complete scene cleanup or a clean SDK stop.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
@@ -120,6 +122,8 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
   scene at its placement with the `lab` background, as each simulator renders it
 
 ## Archived evidence
+
+- [Gazebo normal-shutdown debugger capture and loaded-library verification](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)
 
 - [Live lifecycle checks after offline qualification](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
 - [Benchmark shutdown ordering and RViz node ownership](../../archive/engineering/2026-10-23-benchmark-shutdown-ownership.md)

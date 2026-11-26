@@ -51,8 +51,14 @@ harness failures. The remaining live matrices are held at these failures.
 
 ## Remaining execution
 
-- Diagnose the retained normal Gazebo SIGSEGV and active RViz non-exit before
-  resuming the held matrices. Reconcile complete-scene cleanup with the
+- Identify the retaining ROS node/context/participant behind the normal
+  Gazebo failure: a debugger capture shows live CycloneDDS threads during ROS
+  middleware library unload with the workspace Sensors patch loaded. Preserve
+  the debugger signal perturbation and uninstrumented reproduction; do not
+  infer an owner or correction from the stack alone. Validate any supported
+  correction on normal shutdown and active cancellation before broadening.
+- Diagnose active RViz non-exit before resuming the held matrices. Reconcile
+  complete-scene cleanup with the
   [bounded background rollback](../target_distance_benchmarking/semantics.md#background-props)
   on the expanded lab workload; preserve its failure records and distinguish
   an unconfirmed removal from a measured surviving entity.

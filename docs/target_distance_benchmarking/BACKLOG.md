@@ -211,7 +211,10 @@ outstanding blocking scene requests also remain open. Application shutdown and c
 separate outcomes.
 
 The lab-workload single-run checks also retain a native Gazebo server SIGSEGV
-during normal teardown, and incomplete four-second background rollback plus
+during normal teardown. A debugger retry shows live DDS threads during ROS
+middleware library unload despite the loaded Sensors patch; identifying the
+retaining ROS owner remains open. They also retain incomplete four-second
+background rollback plus
 forced RViz teardown during active Isaac cancellation. One valid normal Isaac
 single run passes. The [lifecycle reference](overview.md#shutdown-lifecycle)
 owns the scoped result; subsequent live cases were held at these failures.
@@ -223,6 +226,8 @@ failure on both backends. Record child exits, escalation, cleanup outcomes, and
 owned leftovers separately from saved measurements.
 
 ## Archived evidence
+
+- [Gazebo normal-shutdown stack, verified loaded patches, and shared-host observations](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)
 
 - [Live lifecycle checks: normal Gazebo teardown failure and partial Isaac coverage](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
 - [Baseline offline requalification: full sampled parity and exact cached repeats](../../archive/engineering/2026-11-22-isaac-offline-replay-requalification.md)
