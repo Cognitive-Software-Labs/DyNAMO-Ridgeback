@@ -28,7 +28,8 @@ from typing import Any, Callable
 
 from ridgeback_autonomy.benchmarking.background import BackgroundProp, SceneBackground
 from ridgeback_autonomy.benchmarking.scene_control import (
-    ROLLBACK_INTERRUPT_BUDGET_SEC,
+    InterruptedCleanup,
+    INTERRUPTED_EXCEPTIONS,
     SceneControlClient,
     SceneControlError,
     SceneControlFailure,
@@ -209,7 +210,7 @@ def background_scene(
     Mirrors :meth:`SceneControlClient.scene`: a failure while spawning or in
     the body -- an interrupt included -- removes every prop before the error
     propagates, with removal failures attached as notes; an interrupt bounds
-    that removal by ``ROLLBACK_INTERRUPT_BUDGET_SEC``. What the budget cannot
+    that removal by the client's shared interrupted-cleanup deadline. What it cannot
     reach keeps its benchmark name for the sweep's reaper and the next run's
     start-up check.
 
@@ -226,8 +227,8 @@ def background_scene(
         yield session
     except BaseException as exc:
         deadline = None
-        if isinstance(exc, KeyboardInterrupt):
-            deadline = clock() + ROLLBACK_INTERRUPT_BUDGET_SEC
+        if isinstance(exc, INTERRUPTED_EXCEPTIONS):
+            deadline = client.begin_interrupted_cleanup()
         with shielded() as received:
             failures = session.remove_all(deadline=deadline, signals=received)
             if after_removal is not None and (deadline is None or clock() < deadline):
@@ -237,11 +238,13 @@ def background_scene(
                     failures.append(failure)
         for failure in failures:
             exc.add_note(f'background removal: {failure}')
+        if failures and isinstance(exc, INTERRUPTED_EXCEPTIONS):
+            raise InterruptedCleanup(exc) from exc
         raise
     with shielded() as received:
         failures = session.remove_all(signals=received)
         if after_removal is not None:
-            deadline = clock() + ROLLBACK_INTERRUPT_BUDGET_SEC if received else None
+            deadline = client.begin_interrupted_cleanup() if received else None
             try:
                 after_removal(deadline)
             except Exception as failure:
@@ -250,6 +253,8 @@ def background_scene(
         interrupt = KeyboardInterrupt()
         for failure in failures:
             interrupt.add_note(f'background removal: {failure}')
+        if failures:
+            raise InterruptedCleanup(interrupt)
         raise interrupt
     if failures:
         raise SceneControlError(

@@ -638,6 +638,25 @@ def test_an_interrupted_rollback_gives_up_once_the_provider_stops_answering(
         [SceneControlFailure.CLEANUP_INCOMPLETE] + [SceneControlFailure.UNAVAILABLE] * 2)
 
 
+def test_isaac_unresponsive_cleanup_still_has_a_bounded_service_wait(simulator):
+    from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
+
+    policy = shutdown_policy('isaac')
+    names = ['bench_run_target_0', 'bench_run_target_1']
+    simulator.entities.update({name: (1, 0, 0, 0) for name in names})
+    simulator.overrides['delete_entity'] = lambda request: PENDING
+    client, _ = make_client(
+        simulator, rollback_interrupt_budget_sec=policy.cleanup_timeout_sec,
+        rollback_interrupt_call_sec=policy.call_timeout_sec)
+
+    failures = client.rollback(names, deadline=client.begin_interrupted_cleanup())
+
+    assert policy.call_timeout_sec <= simulator.clock.now <= policy.call_timeout_sec + 0.11
+    assert simulator.clock.now < policy.cleanup_timeout_sec
+    assert len(simulator.calls_to('delete_entity')) == 1
+    assert len(failures) == len(names)
+
+
 def test_an_interrupt_while_a_spawn_is_unanswered_still_rolls_it_back(simulator) -> None:
     held = []
 

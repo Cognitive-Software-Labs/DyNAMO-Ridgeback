@@ -357,8 +357,34 @@ def test_single_launch_runner_keeps_public_world_in_both_child_commands(
     assert 'estimators:=pointcloud' in configuration
     assert not any(token.startswith('estimators:=') for token in environment)
     assert 'shutdown_on_complete:=false' in configuration
-    assert supervisor.sigterm_timeout == str(
-        2 * wrapper.PROCESS_GROUP_STOP_BUDGET_SEC + wrapper.PROCESS_POLL_SEC)
+    assert supervisor.cmd[supervisor.cmd.index('--backend') + 1] == backend
+    if backend == 'isaac':
+        policy = wrapper.shutdown_policy(backend)
+        assert policy.cleanup_timeout_sec < policy.runner_grace_sec < policy.configuration_grace_sec
+        assert float(supervisor.sigterm_timeout) > (
+            policy.configuration_grace_sec + wrapper.PROCESS_GROUP_STOP_BUDGET_SEC)
+    else:
+        assert supervisor.sigterm_timeout == str(
+            2 * wrapper.PROCESS_GROUP_STOP_BUDGET_SEC + wrapper.PROCESS_POLL_SEC)
+
+
+@pytest.mark.parametrize('backend, grace', [('gz', 5.0), ('isaac', 70.0)])
+def test_runner_launch_does_not_cut_short_the_backend_cleanup(
+    adapter_lookups, monkeypatch, backend, grace,
+):
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module, backend=backend, estimators='pointcloud')
+    original = module.Node
+    captured = []
+
+    def node(*args, **kwargs):
+        captured.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, 'Node', node)
+    module.build_benchmark_nodes(context, environment=module.resolve_environment(context))
+    runner = next(item for item in captured if item.get('name') == 'target_distance_benchmark_runner')
+    assert float(runner['sigterm_timeout']) == grace
 
 
 def test_isaac_benchmark_bringup_never_resolves_the_gazebo_adapter(monkeypatch) -> None:

@@ -719,7 +719,7 @@ def _run_sweep_harness(
     monkeypatch.setattr(sweep_module, 'git_provenance', lambda _: {})
     monkeypatch.setattr(sweep_module, 'gl_renderer_provenance', lambda: {})
     monkeypatch.setattr(sweep_module, 'simulator_provenance', lambda _backend: {})
-    monkeypatch.setattr(sweep_module, 'stop_process_group', stop_group or (lambda *_: None))
+    monkeypatch.setattr(sweep_module, 'stop_process_group', stop_group or (lambda *_, **_options: None))
     monkeypatch.setattr(sweep_module, 'run_preflight_cleanup', lambda _root: None)
     monkeypatch.setattr(
         sweep_module, 'reap_orphan_benchmark_entities',
@@ -803,7 +803,7 @@ def test_environment_shutdown_failure_keeps_saved_output_and_fails_the_sweep(
 ) -> None:
     events = []
 
-    def stop_group(process, label):
+    def stop_group(process, label, **options):
         if label == 'persistent benchmark environment':
             raise RuntimeError('owned descendant remains')
         return None
@@ -824,7 +824,7 @@ def test_a_naturally_exited_configuration_still_has_its_group_checked(
     events = []
     stopped = []
 
-    def stop_group(process, label):
+    def stop_group(process, label, **options):
         if label.startswith('config '):
             stopped.append(label)
             return {'returncode': 0, 'signals': ['SIGTERM'],
@@ -849,7 +849,7 @@ def test_resume_reruns_and_archives_output_from_a_failed_shutdown(
 ) -> None:
     events = []
 
-    def stop_group(process, label):
+    def stop_group(process, label, **options):
         if label.startswith('config '):
             if failure == 'exception':
                 raise RuntimeError('cleanup inspection failed')
@@ -888,7 +888,7 @@ def test_sweep_finishes_ordered_cleanup_despite_repeated_signals(
     stops = []
     previous = {signum: signal.getsignal(signum) for signum in (signal.SIGINT, signal.SIGTERM)}
 
-    def stop_group(process, label):
+    def stop_group(process, label, **options):
         if process is None:
             return None
         stops.append(label)
@@ -916,6 +916,34 @@ def test_sweep_finishes_ordered_cleanup_despite_repeated_signals(
     assert 'config' in stops[0]
     assert stops[1] == 'persistent benchmark environment'
     assert {signum: signal.getsignal(signum) for signum in previous} == previous
+
+
+@pytest.mark.parametrize('returncode, clean', [(130, True), (1, False)])
+def test_cancelled_sweep_distinguishes_cleanup_failure_with_clean_environment(
+    tmp_path, monkeypatch, returncode, clean,
+):
+    events = []
+    stops = []
+
+    def wait(*_args):
+        raise KeyboardInterrupt
+
+    def stop_group(process, label, **options):
+        stops.append((label, options))
+        return {'returncode': process.returncode, 'signals': ['SIGINT'],
+                'escalated': False, 'group_empty': True}
+
+    manifest, success, _commands, _ = _run_sweep_harness(
+        tmp_path, monkeypatch, _SweepSceneControl(events), events,
+        config_returncode=returncode, stop_group=stop_group, wait_for_config=wait)
+
+    assert not success
+    assert manifest['lifecycle']['clean'] is clean
+    assert bool(manifest['lifecycle']['errors']) is not clean
+    assert stops == [
+        ('active benchmark config', {'interrupt_grace_sec': 80.0}),
+        ('persistent benchmark environment', {}),
+    ]
 
 
 def test_forced_recorder_shutdown_is_reported_as_escalation(monkeypatch) -> None:

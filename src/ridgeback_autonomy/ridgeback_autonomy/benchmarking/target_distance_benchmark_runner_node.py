@@ -128,6 +128,7 @@ from ridgeback_autonomy.benchmarking.backends import (
 )
 from ridgeback_autonomy.benchmarking.scene_control import (
     BENCHMARK_ENTITY_PREFIX,
+    InterruptedCleanup,
     POSE_TOLERANCE_M,
     YAW_TOLERANCE_RAD,
     SpawnSpec,
@@ -135,6 +136,7 @@ from ridgeback_autonomy.benchmarking.scene_control import (
     planar_pose,
     yaw_difference,
 )
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 from ridgeback_autonomy.benchmarking.scoring import (
     MISS_OUTCOMES,
     score_scene,
@@ -421,9 +423,12 @@ class TargetDistanceBenchmarkRunner(Node):
         )
         # Only a placed run may move the robot; every other run leaves it
         # where the simulator put it.
+        cleanup_policy = shutdown_policy(self.backend.name)
         self.scene_control = create_scene_control_client(
             self, self.scene_control_service_namespace,
-            robot_entity=self.robot_model_name if self.scene_background else None)
+            robot_entity=self.robot_model_name if self.scene_background else None,
+            rollback_interrupt_budget_sec=cleanup_policy.cleanup_timeout_sec,
+            rollback_interrupt_call_sec=cleanup_policy.call_timeout_sec)
         self.repeats = int(self.get_parameter('repeats').value)
         self.output_dir = os.path.abspath(os.path.expanduser(str(self.get_parameter('output_dir').value)))
         self.run_dir_name = str(self.get_parameter('run_dir_name').value).strip()
@@ -2429,6 +2434,11 @@ def main() -> int:
     try:
         node.run()
         return 0
+    except InterruptedCleanup as exc:
+        node.get_logger().error(str(exc))
+        for note in getattr(exc, '__notes__', ()):
+            node.get_logger().error(note)
+        return 1
     except (KeyboardInterrupt, ExternalShutdownException) as exc:
         logger = node.get_logger()
         logger.warning('Benchmark interrupted.')

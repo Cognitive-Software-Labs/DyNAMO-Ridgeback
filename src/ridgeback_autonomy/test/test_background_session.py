@@ -27,9 +27,11 @@ from ridgeback_autonomy.benchmarking.background_session import (
 )
 from ridgeback_autonomy.benchmarking.scenarios import ObjectSpec, RobotSpec, Scene
 from ridgeback_autonomy.benchmarking.scene_control import (
+    InterruptedCleanup,
     ROLLBACK_INTERRUPT_BUDGET_SEC,
     SpawnSpec,
 )
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 from ridgeback_autonomy.benchmarking.scene_state import SceneStateMismatch
 from ridgeback_autonomy.benchmarking.target_distance_benchmark_runner_node import (
     TargetDistanceBenchmarkRunner,
@@ -180,7 +182,107 @@ def test_an_interrupt_removes_the_background_inside_the_rollback_budget(simulato
     assert simulator.clock.now < ROLLBACK_INTERRUPT_BUDGET_SEC + 1.0
 
 
+@pytest.mark.parametrize('mode, expected', [
+    ('complete', 0), ('cancel_clean', 130), ('cancel_incomplete', 1),
+    ('external_clean', 130), ('external_incomplete', 1),
+])
+def test_runner_distinguishes_cancelled_cleanup_failure(simulator, monkeypatch, mode, expected):
+    from ridgeback_autonomy.benchmarking import target_distance_benchmark_runner_node as module
+
+    client, _ = make_client(simulator)
+    messages = []
+
+    def run():
+        with background_scene(client, _background({}), RESOURCES, 'run', clock=simulator.clock):
+            if mode.endswith('incomplete'):
+                simulator.available.discard('delete_entity')
+            if mode.startswith('external'):
+                raise module.ExternalShutdownException()
+            if mode != 'complete':
+                raise KeyboardInterrupt
+
+    node = SimpleNamespace(
+        run=run, destroy_node=lambda: None,
+        get_logger=lambda: SimpleNamespace(warning=messages.append, error=messages.append))
+    monkeypatch.setattr(module, 'init_owned', lambda: None)
+    monkeypatch.setattr(module, 'TargetDistanceBenchmarkRunner', lambda: node)
+    monkeypatch.setattr(module.rclpy, 'try_shutdown', lambda: None)
+    monkeypatch.setattr(module, 'shielded', lambda **_kwargs: contextlib.nullcontext())
+
+    assert module.main() == expected
+    if mode.endswith('incomplete'):
+        assert any('background removal' in message for message in messages)
+
+
 # --- the runner around the session ------------------------------------------
+
+
+def test_isaac_cancel_removes_full_lab_after_more_than_four_seconds(simulator):
+    policy = shutdown_policy('isaac')
+    client, _ = make_client(
+        simulator, rollback_interrupt_budget_sec=policy.cleanup_timeout_sec,
+        rollback_interrupt_call_sec=policy.call_timeout_sec)
+    background = resolve_scene_background(
+        'lab', str(CONFIG_DIR), str(CONFIG_DIR / 'benchmark_scenarios_full.yaml'),
+        ['single_facing_03'])
+    resources = {model: RESOURCES['thing'] for model in background.layout.models}
+    deadlines = []
+
+    def slow_delete(request):
+        simulator.clock.advance(0.5)
+        return FakeSimulator.delete_entity(simulator, request)
+
+    simulator.overrides['delete_entity'] = slow_delete
+    with pytest.raises(KeyboardInterrupt) as caught:
+        with background_scene(client, background, resources, 'run',
+                              after_removal=deadlines.append, clock=simulator.clock):
+            with client.scene([SpawnSpec('bench_run_target', '/m.sdf', 'sdf', 2, 0, 0, 0)]):
+                raise KeyboardInterrupt
+
+    assert not isinstance(caught.value, InterruptedCleanup)
+    assert ROLLBACK_INTERRUPT_BUDGET_SEC < simulator.clock.now < policy.cleanup_timeout_sec
+    assert set(simulator.entities) == set(WORLD_ENTITIES)
+    # The target used part of the same allowance before background removal.
+    assert deadlines == [policy.cleanup_timeout_sec]
+
+
+def test_nested_target_and_background_cleanup_cannot_restart_deadline(simulator):
+    client, _ = make_client(simulator)
+
+    def slow_delete(request):
+        simulator.clock.advance(1.0)
+        return FakeSimulator.delete_entity(simulator, request)
+
+    simulator.overrides['delete_entity'] = slow_delete
+    with pytest.raises(InterruptedCleanup) as caught:
+        with background_scene(client, _background({}), RESOURCES, 'run', clock=simulator.clock):
+            with client.scene([
+                    SpawnSpec(f'bench_run_target_{i}', '/m.sdf', 'sdf', 2, 0, 0, 0)
+                    for i in range(3)]):
+                raise KeyboardInterrupt
+
+    assert simulator.clock.now == pytest.approx(ROLLBACK_INTERRUPT_BUDGET_SEC)
+    assert len(_props(simulator)) == 3
+    assert any('background removal' in note for note in caught.value.__notes__)
+
+
+def test_failed_target_cleanup_is_not_hidden_by_successful_background_cleanup(simulator):
+    client, _ = make_client(simulator)
+
+    def refuse_target(request):
+        if request.entity == 'bench_run_target':
+            raise RuntimeError('injected target deletion failure')
+        return FakeSimulator.delete_entity(simulator, request)
+
+    simulator.overrides['delete_entity'] = refuse_target
+    with pytest.raises(InterruptedCleanup) as caught:
+        with background_scene(client, _background({}), RESOURCES, 'run', clock=simulator.clock):
+            with client.scene([SpawnSpec('bench_run_target', '/m.sdf', 'sdf', 2, 0, 0, 0)]):
+                raise KeyboardInterrupt
+
+    assert _props(simulator) == set()
+    assert 'bench_run_target' in simulator.entities
+    assert any('rollback:' in note for note in caught.value.__notes__)
 
 def test_a_trial_adjusts_the_background_before_spawning_its_scene() -> None:
     events = []

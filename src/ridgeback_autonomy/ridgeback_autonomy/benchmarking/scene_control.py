@@ -32,6 +32,7 @@ import time
 from typing import Any, Protocol
 
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.executors import ExternalShutdownException
 from rosgraph_msgs.msg import Clock
 from simulation_interfaces.msg import Result, SimulatorFeatures
 from simulation_interfaces.srv import (
@@ -67,13 +68,13 @@ RETRY_SLEEP_SEC = 0.5
 # Upper bound on one executor slice while waiting, so a deadline is overshot by
 # at most this much.
 SPIN_SLICE_SEC = 0.1
-# Rollback after an interrupt must finish before the launch system escalates
-# to SIGTERM, five seconds after the SIGINT it forwarded.
+# Default Gazebo limits; the Isaac runner supplies its coordinated policy.
 ROLLBACK_INTERRUPT_BUDGET_SEC = 4.0
 # Within that budget, one unanswered call means the provider is going down with
 # the rest of the launch; the remaining removals are skipped rather than each
 # waiting for it. A live provider answers in a simulation step or two.
 ROLLBACK_INTERRUPT_CALL_SEC = 2.0
+INTERRUPTED_EXCEPTIONS = (KeyboardInterrupt, ExternalShutdownException)
 
 # How far a measured pose may sit from the commanded one, in the plane and in
 # yaw, before the robot or an entity counts as somewhere else.
@@ -172,6 +173,15 @@ class SceneControlError(RuntimeError):
         target = f' "{entity}"' if entity else ''
         code = f' (result {result_code})' if result_code is not None else ''
         super().__init__(f'{operation}{target}: {failure.value}{code}: {detail}')
+
+
+class InterruptedCleanup(KeyboardInterrupt):
+    """Cancellation whose scene cleanup failed; unlike a clean interrupt, it fails the job."""
+
+    def __init__(self, interrupt: BaseException) -> None:
+        super().__init__('Benchmark interrupted with incomplete scene cleanup.')
+        for note in getattr(interrupt, '__notes__', ()):
+            self.add_note(note)
 
 
 class ServiceFuture(Protocol):
@@ -426,6 +436,8 @@ class SceneControlClient:
         ready_timeout_sec: float = READY_TIMEOUT_SEC,
         delete_timeout_sec: float = DELETE_TIMEOUT_SEC,
         retry_sleep_sec: float = RETRY_SLEEP_SEC,
+        rollback_interrupt_budget_sec: float = ROLLBACK_INTERRUPT_BUDGET_SEC,
+        rollback_interrupt_call_sec: float = ROLLBACK_INTERRUPT_CALL_SEC,
         world_frame: str = WORLD_FRAME_ID,
         clock: Callable[[], float] = time.monotonic,
         simulation_clock: SimulationClockObserver | None = None,
@@ -448,6 +460,12 @@ class SceneControlClient:
         self._ready_timeout_sec = ready_timeout_sec
         self._delete_timeout_sec = delete_timeout_sec
         self._retry_sleep_sec = retry_sleep_sec
+        if rollback_interrupt_budget_sec <= 0 or rollback_interrupt_call_sec <= 0:
+            raise ValueError('Interrupted cleanup timeouts must be positive.')
+        self._rollback_interrupt_budget_sec = rollback_interrupt_budget_sec
+        self._rollback_interrupt_call_sec = rollback_interrupt_call_sec
+        # A cancellation has one allowance shared by trial and background cleanup.
+        self._interrupted_cleanup_deadline: float | None = None
         self._world_frame = world_frame
         self._clock = clock
         self._capabilities: SimulatorCapabilities | None = None
@@ -725,12 +743,14 @@ class SceneControlClient:
             yield tuple(spawned)
         except BaseException as exc:
             deadline = None
-            if isinstance(exc, KeyboardInterrupt):
-                deadline = self._clock() + ROLLBACK_INTERRUPT_BUDGET_SEC
+            if isinstance(exc, INTERRUPTED_EXCEPTIONS):
+                deadline = self.begin_interrupted_cleanup()
             with shielded() as received:
                 failures = self.rollback(spawned, deadline=deadline, signals=received)
             for failure in failures:
                 exc.add_note(f'rollback: {failure}')
+            if failures and isinstance(exc, INTERRUPTED_EXCEPTIONS):
+                raise InterruptedCleanup(exc) from exc
             raise
         with shielded() as received:
             failures = self.rollback(spawned, signals=received)
@@ -738,6 +758,8 @@ class SceneControlClient:
             interrupt = KeyboardInterrupt()
             for failure in failures:
                 interrupt.add_note(f'rollback: {failure}')
+            if failures:
+                raise InterruptedCleanup(interrupt)
             raise interrupt
         if failures:
             raise SceneControlError(
@@ -1050,11 +1072,17 @@ class SceneControlClient:
         _check_result(response.result, operation)
         return [str(name) for name in response.entities]
 
+    def begin_interrupted_cleanup(self) -> float:
+        """Start once per client/run; nested cleanup must not restart the allowance."""
+        if self._interrupted_cleanup_deadline is None:
+            self._interrupted_cleanup_deadline = self._clock() + self._rollback_interrupt_budget_sec
+        return self._interrupted_cleanup_deadline
+
     def _interrupt_deadline(self) -> float | None:
         """The rollback's interrupt deadline, started by the first shielded signal."""
 
         if self._rollback_deadline is None and self._rollback_signals:
-            self._rollback_deadline = self._clock() + ROLLBACK_INTERRUPT_BUDGET_SEC
+            self._rollback_deadline = self.begin_interrupted_cleanup()
         return self._rollback_deadline
 
     def _bounded(self, deadline: float) -> float:
@@ -1083,7 +1111,7 @@ class SceneControlClient:
             return SceneControlError(
                 SceneControlFailure.TIMEOUT,
                 operation,
-                f'skipped: the {ROLLBACK_INTERRUPT_BUDGET_SEC:.1f} s interrupt budget is spent',
+                f'skipped: the {self._rollback_interrupt_budget_sec:.1f} s interrupt budget is spent',
                 entity=name,
             )
         unready = [
@@ -1135,7 +1163,7 @@ class SceneControlClient:
         deadline = started + self._call_timeout_sec if deadline is None else min(
             deadline, started + self._call_timeout_sec)
         if self._interrupt_deadline() is not None:
-            deadline = min(deadline, started + ROLLBACK_INTERRUPT_CALL_SEC)
+            deadline = min(deadline, started + self._rollback_interrupt_call_sec)
         while not future.done():
             remaining = self._bounded(deadline) - self._clock()
             if remaining <= 0.0:

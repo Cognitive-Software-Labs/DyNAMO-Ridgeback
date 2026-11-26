@@ -35,6 +35,7 @@ from ridgeback_autonomy.benchmarking.backends import (
     resolve_benchmark_environment,
 )
 from ridgeback_autonomy.benchmarking.paths import default_output_directory
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 from ridgeback_autonomy.benchmarking.replay import REPLAY_CAPTURE_BATCHES_DEFAULT
 from ridgeback_autonomy.benchmarking.sampled_capture import (
     SENSOR_CAPTURE_MODE_QUOTA,
@@ -214,6 +215,7 @@ def build_benchmark_nodes(context, *args, environment: BenchmarkEnvironment, **k
         package='ridgeback_autonomy',
         executable='target_distance_benchmark_runner',
         name='target_distance_benchmark_runner',
+        sigterm_timeout=str(shutdown_policy(environment.backend.name).runner_grace_sec),
         namespace=namespace,
         parameters=[{
             'use_sim_time': use_sim_time,

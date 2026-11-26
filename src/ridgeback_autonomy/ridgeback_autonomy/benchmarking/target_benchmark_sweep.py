@@ -43,6 +43,7 @@ from ridgeback_autonomy.benchmarking.scene_control import (
     SceneControlClient,
     create_scene_control_client,
 )
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 from ridgeback_autonomy.benchmarking.report import markdown_table
 from ridgeback_autonomy.benchmarking.paths import (
     default_output_directory,
@@ -564,7 +565,9 @@ def _live_process_group_pids(process_group: int) -> list[int]:
     return [pid for members in _owned_process_groups(process_group).values() for pid in members]
 
 
-def stop_process_group(process: subprocess.Popen | None, label: str) -> dict | None:
+def stop_process_group(
+    process: subprocess.Popen | None, label: str, *, interrupt_grace_sec: float | None = None,
+) -> dict | None:
     """Gracefully stop a launch group, finalizing ffmpeg before escalation."""
 
     if process is None:
@@ -613,7 +616,8 @@ def stop_process_group(process: subprocess.Popen | None, label: str) -> dict | N
         # of its own; each child receives exactly this one.
         interrupting = True
         interrupt_new_members(_live_process_group_pids(process_group))
-        _wait_until(stopped, PROCESS_INT_GRACE_SEC)
+        _wait_until(stopped, PROCESS_INT_GRACE_SEC if interrupt_grace_sec is None
+                    else interrupt_grace_sec)
         interrupting = False
 
     ffmpeg_pids = _process_group_ffmpeg_pids(process_group)
@@ -858,7 +862,9 @@ def run_sweep(
                     # Validate descendants even when the launch leader exited
                     # naturally. Ownership ends at an empty group, not at wait().
                     entry['shutdown'] = stop_process_group(
-                        current_config_process, f'config {config.name}')
+                        current_config_process, f'config {config.name}',
+                        **({'interrupt_grace_sec': shutdown_policy(spec.backend).configuration_grace_sec}
+                           if spec.backend == 'isaac' else {}))
                 except Exception as exc:
                     entry['shutdown'] = {'group_empty': False, 'error': str(exc)}
                     stop_error = str(exc)
@@ -915,7 +921,7 @@ def run_sweep(
             with shielded():
                 result = _finish_sweep(
                     sweep_dir, manifest, current_config_process, environment,
-                    scene_control_node, interrupted)
+                    scene_control_node, interrupted, backend=spec.backend)
         finally:
             for signum, handler in previous_handlers.items():
                 signal.signal(signum, handler)
@@ -923,13 +929,16 @@ def run_sweep(
 
 
 def _finish_sweep(sweep_dir, manifest, current_config_process, environment,
-                  scene_control_node, interrupted):
+                  scene_control_node, interrupted, *, backend='gz'):
     """Finish ordered cleanup and persist its outcome while signals are held."""
     lifecycle = manifest['lifecycle'] = {'groups': {}, 'errors': []}
 
-    def finish_group(process, label):
+    def finish_group(process, label, *, configuration=False):
         try:
-            report = stop_process_group(process, label)
+            report = stop_process_group(
+                process, label,
+                **({'interrupt_grace_sec': shutdown_policy(backend).configuration_grace_sec}
+                   if configuration and backend == 'isaac' else {}))
             lifecycle['groups'][label] = report
             if report is not None:
                 expected = report['returncode'] == 0 or (
@@ -940,7 +949,7 @@ def _finish_sweep(sweep_dir, manifest, current_config_process, environment,
         except Exception as exc:
             lifecycle['errors'].append(f'{label}: {exc}')
 
-    finish_group(current_config_process, 'active benchmark config')
+    finish_group(current_config_process, 'active benchmark config', configuration=True)
     try:
         if scene_control_node is not None:
             scene_control_node.destroy_node()

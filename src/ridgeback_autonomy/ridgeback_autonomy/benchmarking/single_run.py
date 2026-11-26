@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ridgeback_common.ros_signals import shielded
 from ridgeback_autonomy.benchmarking.target_benchmark_sweep import stop_process_group
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 
 
 POLL_INTERVAL_SEC = 0.05
@@ -29,6 +30,7 @@ def run_commands(
     *,
     environment: Mapping[str, str] | None = None,
     report_path: Path | None = None,
+    backend: str = 'gz',
 ) -> int:
     """Run both layers; stop the complete configuration group before the environment.
 
@@ -95,7 +97,10 @@ def run_commands(
                                        (persistent, 'benchmark environment')):
                     try:
                         stopping = time.monotonic()
-                        report = stop_process_group(process, label)
+                        report = stop_process_group(
+                            process, label,
+                            **({'interrupt_grace_sec': shutdown_policy(backend).configuration_grace_sec}
+                               if process is configuration and backend == 'isaac' else {}))
                         lifecycle['groups'][label] = {
                             'stop_started_monotonic': stopping,
                             'stop_finished_monotonic': time.monotonic(),
@@ -137,9 +142,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--environment-command', type=_command, required=True)
     parser.add_argument('--configuration-command', type=_command, required=True)
     parser.add_argument('--report', type=Path, help='Optional owned-process lifecycle evidence file')
+    parser.add_argument('--backend', choices=('gz', 'isaac'), default='gz')
     args = parser.parse_args(argv)
     status = run_commands(args.environment_command, args.configuration_command,
-                          environment=os.environ, report_path=args.report)
+                          environment=os.environ, report_path=args.report, backend=args.backend)
     with shielded(final=True):
         return status
 

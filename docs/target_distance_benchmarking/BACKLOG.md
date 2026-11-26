@@ -213,9 +213,11 @@ separate outcomes.
 The lab-workload single-run checks also retain a native Gazebo server SIGSEGV
 during normal teardown. A debugger retry shows live DDS threads during ROS
 middleware library unload despite the loaded Sensors patch; identifying the
-retaining ROS owner remains open. They also retain incomplete four-second
-background rollback plus
-forced RViz teardown during active Isaac cancellation. One valid normal Isaac
+retaining ROS owner remains open. Earlier active Isaac cancellation also retained
+incomplete background rollback plus forced RViz teardown. Coordinated
+[cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
+are implemented; live validation and the RViz non-exit remain separate gates.
+One valid normal Isaac
 single run passes. The [lifecycle reference](overview.md#shutdown-lifecycle)
 owns the scoped result; subsequent live cases were held at these failures.
 

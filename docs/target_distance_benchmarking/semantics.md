@@ -193,10 +193,12 @@ deleted and the robot returns home. An interrupted run leaves the rest under
 the `bench_` prefix, which the sweep reaps and which makes the next single run
 refuse to start. The next placed run moves the robot home.
 
-Background rollback under an interrupt has a four-second budget, also bounding
-the remaining return-home work. Failed or skipped removals are attached to the
-interruption as notes. The budget can expire with the expanded lab layout while
-the provider still answers; a bounded stop does not prove complete scene absence.
+Interrupted target and background rollback share one deadline with the remaining
+return-home work; nested cleanup does not restart it. The backend-specific
+[shutdown allowances](overview.md#shutdown-lifecycle) leave the simulator alive
+while cleanup runs. Failed or skipped removals retain their individual error
+notes and make cancellation fail rather than return the ordinary interrupted
+status. An expired deadline or unanswered query does not prove scene absence.
 
 **Control arm.** `background_props:=false` (only with a background) places
 every scene by the same `dx` and runs the same moves and state checks in the

@@ -60,6 +60,27 @@ environment. Existing layer readiness gates still control startup. Repeated
 interrupts during cleanup are coalesced; cleanup failure remains a failure, and
 the owner still attempts bounded environment cleanup.
 
+Cancellation uses one fixed wall-time allowance shared by target, background
+and remaining return-home cleanup. Each deletion still requires a successful
+absence query; cleanup ends as soon as the work finishes. The configuration
+launch and its owner allow additional time for finalization and escalation:
+
+| Backend | Cleanup allowance | Service-reply cap during cleanup | Runner launch SIGTERM grace | Configuration owner SIGINT grace |
+|---|---:|---:|---:|---:|
+| Gazebo | 4 s | 2 s | 5 s | 20 s |
+| Isaac | 60 s | 10 s | 70 s | 80 s |
+
+The public single-run wrapper also derives its supervisor allowance from both
+ordered groups and their recording/termination reserves. The persistent
+environment keeps its existing stop allowance. These are fixed deadlines,
+not a progress-monitoring watchdog. If a service stops answering, its reply
+cap bounds the wait even when the overall cleanup allowance is longer.
+
+Successful cancellation returns the runner's expected status 130. Failed or
+skipped scene/background cleanup during cancellation preserves the individual
+error notes but returns failure status 1, which the configuration launch and
+single-run/sweep owners propagate independently of RViz or SDK outcomes.
+
 Ownership covers all process groups within each newly created session, including
 SDK helpers that change process group. It does not use user-wide process-name
 matches. Recorder finalization precedes forced termination. Crashed children and
@@ -77,8 +98,10 @@ Real-job evidence includes a passing one-trial normal Isaac single run. Full
 live lifecycle qualification remains open: normal Gazebo teardown has a retained
 native server crash with a debugger stack showing live DDS threads during ROS
 middleware library unload; the retaining owner is unproved. Active Isaac
-cancellation with the lab background has
-incomplete bounded rollback plus forced RViz teardown. Ordered ownership and a
+cancellation evidence with the earlier lab cleanup allowance retained incomplete
+rollback plus forced RViz teardown. The extended allowance and explicit cleanup
+failure reporting do not by themselves qualify the remaining live cases.
+Ordered ownership and a
 bounded process stop do not establish complete scene cleanup or a clean SDK stop.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
 the dated attempts and exclusions are under [Archived evidence](#archived-evidence).

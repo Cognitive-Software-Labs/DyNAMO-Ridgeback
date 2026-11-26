@@ -49,7 +49,7 @@ else:
     if mode == 'failure':
         sys.exit(9)
     try:
-        if mode == 'inspect':
+        if mode in {'inspect', 'cleanup_failure'}:
             while True:
                 time.sleep(.01)
     except KeyboardInterrupt:
@@ -62,6 +62,8 @@ else:
         if (root / 'environment.stopped').exists():
             raise RuntimeError('environment stopped during cleanup')
         mark('cleanup.done')
+        if mode == 'cleanup_failure':
+            sys.exit(1)
 '''
 
 
@@ -149,6 +151,43 @@ def test_nonzero_configuration_exit_fails_and_stops_environment(tmp_path):
         assert (tmp_path / 'environment.stopped').exists()
     finally:
         _finish(process)
+
+
+def test_cancelled_configuration_cleanup_failure_is_not_accepted(tmp_path):
+    process = _start(tmp_path, 'cleanup_failure')
+    try:
+        _wait(tmp_path / 'runner.done', process)
+        process.send_signal(signal.SIGINT)
+        assert process.wait(timeout=10) == 1, (tmp_path / 'supervisor.log').read_text()
+        assert (tmp_path / 'cleanup.done').exists()
+        assert (tmp_path / 'environment.stopped').exists()
+    finally:
+        _finish(process)
+
+
+def test_isaac_owner_extends_only_configuration_grace(monkeypatch):
+    children = []
+    stopped = []
+
+    class Process:
+        def __init__(self, command, **kwargs):
+            self.command = command
+            children.append(self)
+            self.pid = 1000 + len(children)
+
+        def poll(self):
+            return None if self is children[0] else 0
+
+    def stop(process, label, **options):
+        stopped.append((process.command, options))
+        return {'returncode': 0, 'escalated': False, 'group_empty': True}
+
+    monkeypatch.setattr(single_run.subprocess, 'Popen', Process)
+    monkeypatch.setattr(single_run, 'stop_process_group', stop)
+    assert single_run.run_commands(['environment'], ['configuration'], backend='isaac') == 0
+    assert stopped == [
+        (['configuration'], {'interrupt_grace_sec': 80.0}), (['environment'], {}),
+    ]
 
 
 def test_library_restores_signal_handlers_and_stops_environment_after_cleanup_error(monkeypatch):

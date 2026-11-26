@@ -13,9 +13,11 @@ from launch.substitutions import LaunchConfiguration
 
 from ridgeback_autonomy.benchmarking.target_benchmark_sweep import (
     PROCESS_GROUP_STOP_BUDGET_SEC,
+    PROCESS_INT_GRACE_SEC,
     PROCESS_POLL_SEC,
     _launch_command,
 )
+from ridgeback_autonomy.benchmarking.shutdown_policy import shutdown_policy
 
 
 CONFIG_LAUNCH = 'target_benchmark_config.launch.py'
@@ -40,15 +42,19 @@ def build_supervisor(context, *, layers):
         })
         for filename, arguments in layers.items()
     }
+    backend = LaunchConfiguration('backend', default='gz').perform(context)
+    extra_config_grace = (
+        shutdown_policy(backend).configuration_grace_sec - PROCESS_INT_GRACE_SEC)
     supervisor = ExecuteProcess(
         cmd=[sys.executable, '-m', 'ridgeback_autonomy.benchmarking.single_run',
              '--environment-command', json.dumps(commands[ENVIRONMENT_LAUNCH]),
-             '--configuration-command', json.dumps(commands[CONFIG_LAUNCH])],
+             '--configuration-command', json.dumps(commands[CONFIG_LAUNCH]),
+             '--backend', backend],
         name='benchmark_supervisor', output='screen',
         # Both groups may consume the full shared shutdown budget. The outer
         # launch must keep the supervisor alive throughout their ordered stop.
-        sigterm_timeout=str(2 * PROCESS_GROUP_STOP_BUDGET_SEC + PROCESS_POLL_SEC),
-        sigkill_timeout=str(PROCESS_GROUP_STOP_BUDGET_SEC),
+        sigterm_timeout=str(2 * PROCESS_GROUP_STOP_BUDGET_SEC + extra_config_grace + PROCESS_POLL_SEC),
+        sigkill_timeout=str(PROCESS_GROUP_STOP_BUDGET_SEC + extra_config_grace),
     )
     return [
         RegisterEventHandler(OnProcessExit(
