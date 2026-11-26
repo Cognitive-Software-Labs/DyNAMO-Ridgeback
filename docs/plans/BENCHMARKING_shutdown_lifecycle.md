@@ -57,8 +57,8 @@ harness failures. The remaining live matrices are held at these failures.
   the debugger signal perturbation and uninstrumented reproduction; do not
   infer an owner or correction from the stack alone. Validate any supported
   correction on normal shutdown and active cancellation before broadening.
-- Diagnose active RViz non-exit before resuming the held matrices. Reconcile
-  live evidence with the implemented
+- Diagnose active RViz non-exit before resuming the held matrices. Extend the
+  remaining live cases to the validated
   [coordinated cleanup allowances and cancellation-failure reporting](../target_distance_benchmarking/overview.md#shutdown-lifecycle)
   on the expanded lab workload. Target and background share a deadline; preserve
   failure records and distinguish an unconfirmed removal from a measured

@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Isaac cleanup allowance and failure reporting](2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md) — coordinated fixed deadlines, one clean full-lab active stop, and independent propagation of an injected deletion failure with normal RViz/SDK exit.
 - [Gazebo shutdown debugger capture](2026-11-26-gazebo-shutdown-debugger.md) — uninstrumented SIGSEGV reproduction, loaded workspace Sensors verification, live DDS threads during middleware unload, debugger signal caveat and unproved retaining owner.
 
 - [Live lifecycle checks after offline qualification](2026-11-22-live-lifecycle-checks.md) — normal Gazebo teardown SIGSEGV, a passing ordinary Isaac run, failed active Isaac cleanup/forced RViz teardown, retained harness exclusions and held remaining cases.

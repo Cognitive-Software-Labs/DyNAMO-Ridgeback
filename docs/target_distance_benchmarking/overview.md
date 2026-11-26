@@ -100,7 +100,10 @@ native server crash with a debugger stack showing live DDS threads during ROS
 middleware library unload; the retaining owner is unproved. Active Isaac
 cancellation evidence with the earlier lab cleanup allowance retained incomplete
 rollback plus forced RViz teardown. The extended allowance and explicit cleanup
-failure reporting do not by themselves qualify the remaining live cases.
+failure reporting have one clean full-lab active-cancellation check and one
+controlled deletion-failure check that propagates failure with ordinary
+RViz/SDK exit. The earlier RViz hang remains unexplained; these checks do not
+qualify the remaining live cases.
 Ordered ownership and a
 bounded process stop do not establish complete scene cleanup or a clean SDK stop.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
@@ -146,6 +149,7 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
 
 ## Archived evidence
 
+- [Isaac cleanup allowance and independent cancellation-failure propagation](../../archive/engineering/2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md)
 - [Gazebo normal-shutdown debugger capture and loaded-library verification](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)
 
 - [Live lifecycle checks after offline qualification](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)

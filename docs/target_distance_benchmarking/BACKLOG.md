@@ -216,7 +216,9 @@ middleware library unload despite the loaded Sensors patch; identifying the
 retaining ROS owner remains open. Earlier active Isaac cancellation also retained
 incomplete background rollback plus forced RViz teardown. Coordinated
 [cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
-are implemented; live validation and the RViz non-exit remain separate gates.
+are implemented. One full-lab active stop now completes cleanup and process teardown normally;
+a controlled deletion failure independently propagates failure with clean
+environment exit. Broader live validation and the earlier RViz hang remain open.
 One valid normal Isaac
 single run passes. The [lifecycle reference](overview.md#shutdown-lifecycle)
 owns the scoped result; subsequent live cases were held at these failures.
@@ -229,6 +231,7 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
+- [Isaac cleanup allowance and cancellation-failure regression checks](../../archive/engineering/2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md)
 - [Gazebo normal-shutdown stack, verified loaded patches, and shared-host observations](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)
 
 - [Live lifecycle checks: normal Gazebo teardown failure and partial Isaac coverage](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
