@@ -1,0 +1,955 @@
+{
+  "tested_revision": "684962c399a3032aa6aa42adf54dc481ea227131",
+  "patch_sha256": "d25d2dc5318589a90c06010deffdacb68d69385c16612ae23d6a1b387e74951c",
+  "component_sha256": "81ed1d81ce382316633ca1257e66fa7bd2184698e3c6ed7309bc51d9627c6496",
+  "rows": [
+    {
+      "case": "artifacts/benchmarks/gz_shutdown_owner_20261126/gz/normal",
+      "public_exit": 1,
+      "duration_sec": 10.413272496080026,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gzserver",
+          "pid": 2669304,
+          "exit": -11
+        },
+        {
+          "role": "rviz2",
+          "pid": 2669308,
+          "exit": -6
+        },
+        {
+          "role": "gazebo_gui",
+          "pid": 2669305,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_shutdown_owner_20261126/gz/normal_retry",
+      "public_exit": 1,
+      "duration_sec": 92.80963038513437,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2673988,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2673991,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2673987,
+          "exit": -11
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_shutdown_owner_20261126/gz/normal_verified",
+      "public_exit": 0,
+      "duration_sec": 95.43000395712443,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2761223,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2761226,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2761222,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_validation_20261126/gz/normal_1",
+      "public_exit": 1,
+      "duration_sec": 103.74427272193134,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "rviz2",
+          "pid": 2771433,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2771409,
+          "exit": 0
+        },
+        {
+          "role": "gazebo_gui",
+          "pid": 2771410,
+          "exit": -9
+        }
+      ],
+      "escalation": true,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_gui_shutdown_20261126/gz/normal_1",
+      "public_exit": 0,
+      "duration_sec": 24.9686116410885,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2791868,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2791875,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2791867,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_gui_attach_traced_20261126/gz/normal_1",
+      "public_exit": 1,
+      "duration_sec": 103.66105051105842,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2800638,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2800659,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2800633,
+          "exit": -9
+        }
+      ],
+      "escalation": true,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_gui_attach_traced_20261126/gz/normal_2",
+      "public_exit": 0,
+      "duration_sec": 92.28115049400367,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2813504,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2813507,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2813503,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/active_cancel_1",
+      "public_exit": 0,
+      "duration_sec": 14.733050893992186,
+      "stop_duration_sec": 3.7309399098157883,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2833124,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2833131,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2833123,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/active_cancel_2",
+      "public_exit": 0,
+      "duration_sec": 14.754295468097553,
+      "stop_duration_sec": 3.7121300268918276,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2835397,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2835404,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2835396,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/active_cancel_3",
+      "public_exit": 0,
+      "duration_sec": 14.765485937939957,
+      "stop_duration_sec": 3.7122448850423098,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2837762,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2837769,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2837761,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/normal_1",
+      "public_exit": 0,
+      "duration_sec": 24.99101010290906,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2822532,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2822539,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2822531,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/normal_2",
+      "public_exit": 0,
+      "duration_sec": 24.9045116789639,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2826183,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2826190,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2826182,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    },
+    {
+      "case": "artifacts/benchmarks/gz_handler_lifetime_plain_20261126/gz/normal_3",
+      "public_exit": 0,
+      "duration_sec": 25.434522778959945,
+      "stop_duration_sec": null,
+      "children": [
+        {
+          "role": "gazebo_gui",
+          "pid": 2829144,
+          "exit": 0
+        },
+        {
+          "role": "rviz2",
+          "pid": 2829151,
+          "exit": 0
+        },
+        {
+          "role": "gzserver",
+          "pid": 2829143,
+          "exit": 0
+        }
+      ],
+      "escalation": false,
+      "owned_leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ],
+      "gui_attach": null
+    }
+  ],
+  "plain_matrix": [
+    {
+      "case": "normal",
+      "attempt": "1",
+      "public_exit": 0,
+      "duration_sec": 24.99101010290906,
+      "stop_duration_sec": null,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "case": "normal",
+      "attempt": "2",
+      "public_exit": 0,
+      "duration_sec": 24.9045116789639,
+      "stop_duration_sec": null,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "case": "normal",
+      "attempt": "3",
+      "public_exit": 0,
+      "duration_sec": 25.434522778959945,
+      "stop_duration_sec": null,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "case": "active_cancel",
+      "attempt": "1",
+      "public_exit": 0,
+      "duration_sec": 14.733050893992186,
+      "stop_duration_sec": 3.7309399098157883,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "case": "active_cancel",
+      "attempt": "2",
+      "public_exit": 0,
+      "duration_sec": 14.754295468097553,
+      "stop_duration_sec": 3.7121300268918276,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    },
+    {
+      "case": "active_cancel",
+      "attempt": "3",
+      "public_exit": 0,
+      "duration_sec": 14.765485937939957,
+      "stop_duration_sec": 3.7122448850423098,
+      "errors": [],
+      "rollback": [
+        {
+          "names": 1,
+          "failures": []
+        },
+        {
+          "names": 46,
+          "failures": []
+        }
+      ]
+    }
+  ],
+  "repeatability_pair": {
+    "scope": "One-scene box/stereo lab pair across fresh sessions; descriptive output comparison, no universal tolerance or full-matrix qualification",
+    "runs": [
+      {
+        "attempt": "1",
+        "estimators": [
+          {
+            "key": "projective_ranging",
+            "display_name": "box-gated stereoscopic projective ranging",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.05922927856445259,
+            "median_abs_error_m": 0.05922927856445259,
+            "p95_abs_error_m": 0.05922927856445259,
+            "mean_rel_error": 0.02235067115639721,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          },
+          {
+            "key": "euclidean_reconstruction",
+            "display_name": "box-gated stereoscopic euclidean reconstruction",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.057149791717528764,
+            "median_abs_error_m": 0.057149791717528764,
+            "p95_abs_error_m": 0.057149791717528764,
+            "mean_rel_error": 0.021565959138690104,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          },
+          {
+            "key": "polar_profiling",
+            "display_name": "box-gated polar profiling",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.05116286277770943,
+            "median_abs_error_m": 0.05116286277770943,
+            "p95_abs_error_m": 0.05116286277770943,
+            "mean_rel_error": 0.01930674067083375,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          }
+        ],
+        "trial": {
+          "box-gated stereoscopic projective ranging": {
+            "estimate_m": 2.590770721435547,
+            "outcome": "scored",
+            "capture_events": 100
+          },
+          "box-gated stereoscopic euclidean reconstruction": {
+            "estimate_m": 2.5928502082824707,
+            "outcome": "scored",
+            "capture_events": 100
+          },
+          "box-gated polar profiling": {
+            "estimate_m": 2.59883713722229,
+            "outcome": "scored",
+            "capture_events": 100
+          }
+        },
+        "image_sha256": "5471972289b21e02e8c71381c59e77d66740bcb7a041796b2567487cd78d1f86"
+      },
+      {
+        "attempt": "2",
+        "estimators": [
+          {
+            "key": "projective_ranging",
+            "display_name": "box-gated stereoscopic projective ranging",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.05922927856445259,
+            "median_abs_error_m": 0.05922927856445259,
+            "p95_abs_error_m": 0.05922927856445259,
+            "mean_rel_error": 0.02235067115639721,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          },
+          {
+            "key": "euclidean_reconstruction",
+            "display_name": "box-gated stereoscopic euclidean reconstruction",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.057149791717528764,
+            "median_abs_error_m": 0.057149791717528764,
+            "p95_abs_error_m": 0.057149791717528764,
+            "mean_rel_error": 0.021565959138690104,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          },
+          {
+            "key": "polar_profiling",
+            "display_name": "box-gated polar profiling",
+            "trial_count": 1,
+            "scored_count": 1,
+            "mean_abs_error_m": 0.05081095695495552,
+            "median_abs_error_m": 0.05081095695495552,
+            "p95_abs_error_m": 0.05081095695495552,
+            "mean_rel_error": 0.019173946020737936,
+            "missed": {
+              "total": 0,
+              "detector": 0,
+              "gate": 0,
+              "no_value": 0
+            },
+            "extra_detection_count": 0,
+            "observations": {
+              "total": 100,
+              "ok": 100,
+              "coverage": 1.0
+            },
+            "reason_histogram": {
+              "OK": 100
+            }
+          }
+        ],
+        "trial": {
+          "box-gated stereoscopic projective ranging": {
+            "estimate_m": 2.590770721435547,
+            "outcome": "scored",
+            "capture_events": 100
+          },
+          "box-gated stereoscopic euclidean reconstruction": {
+            "estimate_m": 2.5928502082824707,
+            "outcome": "scored",
+            "capture_events": 100
+          },
+          "box-gated polar profiling": {
+            "estimate_m": 2.599189043045044,
+            "outcome": "scored",
+            "capture_events": 100
+          }
+        },
+        "image_sha256": "5471972289b21e02e8c71381c59e77d66740bcb7a041796b2567487cd78d1f86"
+      }
+    ],
+    "deltas": {
+      "box-gated stereoscopic projective ranging": {
+        "estimate_delta_m": 0.0,
+        "estimates_m": [
+          2.590770721435547,
+          2.590770721435547
+        ],
+        "events": [
+          100,
+          100
+        ],
+        "outcomes": [
+          "scored",
+          "scored"
+        ]
+      },
+      "box-gated stereoscopic euclidean reconstruction": {
+        "estimate_delta_m": 0.0,
+        "estimates_m": [
+          2.5928502082824707,
+          2.5928502082824707
+        ],
+        "events": [
+          100,
+          100
+        ],
+        "outcomes": [
+          "scored",
+          "scored"
+        ]
+      },
+      "box-gated polar profiling": {
+        "estimate_delta_m": 0.00035190582275390625,
+        "estimates_m": [
+          2.59883713722229,
+          2.599189043045044
+        ],
+        "events": [
+          100,
+          100
+        ],
+        "outcomes": [
+          "scored",
+          "scored"
+        ]
+      }
+    }
+  },
+  "ownership": {
+    "baseline": {
+      "public_exit": 1,
+      "events": [
+        "EVENT 1795710160.629794416 pid=2673987 tid=2673987 CONTEXT_INIT context=0x565dad9e11e0 result=0",
+        "EVENT 1795710160.707034963 pid=2673987 tid=2673987 NODE_INIT node=0x565dadb03510 context=0x565dad9e11e0 name=gzserver namespace= result=0",
+        "EVENT 1795710166.605183661 pid=2673987 tid=2674039 NODE_INIT node=0x70e514044cb0 context=0x565dad9e11e0 name=gz_ros_control namespace=/r100_0001 result=0",
+        "EVENT 1795710166.688046248 pid=2673987 tid=2674039 NODE_INIT node=0x70e5140dd910 context=0x565dad9e11e0 name=controller_manager namespace=/r100_0001 result=0",
+        "EVENT 1795710167.108625996 pid=2673987 tid=2675096 NODE_INIT node=0x70e4c00341f0 context=0x565dad9e11e0 name=joint_state_broadcaster namespace=/r100_0001 result=0",
+        "EVENT 1795710170.240623814 pid=2673987 tid=2675103 NODE_INIT node=0x70e4a803d610 context=0x565dad9e11e0 name=platform_velocity_controller namespace=/r100_0001 result=0",
+        "EVENT 1795710249.371569328 pid=2673987 tid=2674039 NODE_FINI_ENTER node=0x70e4a803d610",
+        "EVENT 1795710249.373123912 pid=2673987 tid=2674039 NODE_FINI_RETURN node=0x70e4a803d610 result=0",
+        "EVENT 1795710249.391107002 pid=2673987 tid=2674039 NODE_FINI_ENTER node=0x70e4c00341f0",
+        "EVENT 1795710249.392009287 pid=2673987 tid=2674039 NODE_FINI_RETURN node=0x70e4c00341f0 result=0",
+        "EVENT 1795710249.411076492 pid=2673987 tid=2674039 NODE_FINI_ENTER node=0x70e5140dd910",
+        "EVENT 1795710249.411710426 pid=2673987 tid=2674039 NODE_FINI_RETURN node=0x70e5140dd910 result=0",
+        "EVENT 1795710249.421831721 pid=2673987 tid=2674039 NODE_FINI_ENTER node=0x70e514044cb0",
+        "EVENT 1795710249.422519255 pid=2673987 tid=2674039 NODE_FINI_RETURN node=0x70e514044cb0 result=0",
+        "EVENT 1795710249.423025191 pid=2673987 tid=2674039 CONTEXT_SHUTDOWN_ENTER context=0x565dad9e11e0",
+        "EVENT 1795710249.423347603 pid=2673987 tid=2674039 CONTEXT_SHUTDOWN_RETURN context=0x565dad9e11e0 result=0",
+        "EVENT 1795710249.500000029 pid=2673987 tid=2673987 DLCLOSE handle=0x565dad9db290 library=/opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so"
+      ]
+    },
+    "patched": {
+      "public_exit": 0,
+      "events": [
+        "EVENT 1795711421.306378557 pid=2761222 tid=2761222 CONTEXT_INIT context=0x5bf94e4881e0 result=0",
+        "EVENT 1795711421.396326357 pid=2761222 tid=2761222 NODE_INIT node=0x5bf94e5c17b0 context=0x5bf94e4881e0 name=gzserver namespace= result=0",
+        "EVENT 1795711427.590669605 pid=2761222 tid=2761292 NODE_INIT node=0x7ef7c8044db0 context=0x5bf94e4881e0 name=gz_ros_control namespace=/r100_0001 result=0",
+        "EVENT 1795711427.660409694 pid=2761222 tid=2761292 NODE_INIT node=0x7ef7c80dada0 context=0x5bf94e4881e0 name=controller_manager namespace=/r100_0001 result=0",
+        "EVENT 1795711427.986664552 pid=2761222 tid=2762293 NODE_INIT node=0x7ef7ac034070 context=0x5bf94e4881e0 name=joint_state_broadcaster namespace=/r100_0001 result=0",
+        "EVENT 1795711431.265278925 pid=2761222 tid=2762309 NODE_INIT node=0x7ef76803a4b0 context=0x5bf94e4881e0 name=platform_velocity_controller namespace=/r100_0001 result=0",
+        "EVENT 1795711512.890168073 pid=2761222 tid=2761292 NODE_FINI_ENTER node=0x7ef76803a4b0",
+        "EVENT 1795711512.890994659 pid=2761222 tid=2761292 NODE_FINI_RETURN node=0x7ef76803a4b0 result=0",
+        "EVENT 1795711512.905121973 pid=2761222 tid=2761292 NODE_FINI_ENTER node=0x7ef7ac034070",
+        "EVENT 1795711512.905814350 pid=2761222 tid=2761292 NODE_FINI_RETURN node=0x7ef7ac034070 result=0",
+        "EVENT 1795711512.928319427 pid=2761222 tid=2761292 NODE_FINI_ENTER node=0x7ef7c80dada0",
+        "EVENT 1795711512.929178515 pid=2761222 tid=2761292 NODE_FINI_RETURN node=0x7ef7c80dada0 result=0",
+        "EVENT 1795711512.937498121 pid=2761222 tid=2761292 NODE_FINI_ENTER node=0x7ef7c8044db0",
+        "EVENT 1795711512.938280736 pid=2761222 tid=2761292 NODE_FINI_RETURN node=0x7ef7c8044db0 result=0",
+        "EVENT 1795711512.938834606 pid=2761222 tid=2761292 CONTEXT_SHUTDOWN_ENTER context=0x5bf94e4881e0",
+        "EVENT 1795711512.939113494 pid=2761222 tid=2761292 CONTEXT_SHUTDOWN_RETURN context=0x5bf94e4881e0 result=0",
+        "EVENT 1795711512.988121071 pid=2761222 tid=2761222 NODE_FINI_ENTER node=0x5bf94e5c17b0",
+        "EVENT 1795711513.033527433 pid=2761222 tid=2761222 NODE_FINI_RETURN node=0x5bf94e5c17b0 result=0",
+        "EVENT 1795711513.046536257 pid=2761222 tid=2761222 CONTEXT_FINI_ENTER context=0x5bf94e4881e0",
+        "EVENT 1795711513.046971195 pid=2761222 tid=2761222 CONTEXT_FINI_RETURN context=0x5bf94e4881e0 result=0",
+        "EVENT 1795711513.050916009 pid=2761222 tid=2761222 DLCLOSE handle=0x5bf94e482290 library=/opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so"
+      ]
+    }
+  },
+  "clean_import": {
+    "missing": {
+      "exit": 1,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\n",
+      "stderr": "ERROR: src/ros_gz is missing 4 COLCON_IGNORE marker(s); rerun with --apply\n1 dependency check(s) failed.\n"
+    },
+    "apply": {
+      "exit": 0,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\nMARKED: 4 package(s) of src/ros_gz skipped by colcon\nAPPLIED: patches/ros_gz_bridge_shutdown.patch to src/ros_gz @ 5912bfe7\nAPPLIED: patches/ros_gz_scene_state.patch to src/ros_gz @ 5912bfe7\nAPPLIED: patches/ros_gz_sim_handler_lifetime.patch to src/ros_gz @ 5912bfe7\nAll gz dependencies match their manifests and contain only recorded patches.\n",
+      "stderr": ""
+    },
+    "verify": {
+      "exit": 0,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\nOK: src/ros_gz @ 5912bfe7 (patches/ros_gz_bridge_shutdown.patch, patches/ros_gz_scene_state.patch, patches/ros_gz_sim_handler_lifetime.patch applied)\nAll gz dependencies match their manifests and contain only recorded patches.\n",
+      "stderr": ""
+    },
+    "idempotence": {
+      "exit": 0,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\nOK: src/ros_gz @ 5912bfe7 (patches/ros_gz_bridge_shutdown.patch, patches/ros_gz_scene_state.patch, patches/ros_gz_sim_handler_lifetime.patch applied)\nAll gz dependencies match their manifests and contain only recorded patches.\n",
+      "stderr": ""
+    },
+    "latest_patch_missing": {
+      "exit": 1,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\n",
+      "stderr": "ERROR: patches/ros_gz_sim_handler_lifetime.patch is not applied; rerun with --apply\n1 dependency check(s) failed.\n"
+    },
+    "reapply": {
+      "exit": 0,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\nAPPLIED: patches/ros_gz_sim_handler_lifetime.patch to src/ros_gz @ 5912bfe7\nAll gz dependencies match their manifests and contain only recorded patches.\n",
+      "stderr": ""
+    },
+    "verify_reapplied": {
+      "exit": 0,
+      "stdout": "OK: src/clearpath_simulator @ 590a4511 (patches/clearpath_gz_customizations.patch applied)\nOK: src/gz-sim @ 446a4433 (patches/gz_sim_sensors_shutdown.patch applied)\nOK: src/ros_gz @ 5912bfe7 (patches/ros_gz_bridge_shutdown.patch, patches/ros_gz_scene_state.patch, patches/ros_gz_sim_handler_lifetime.patch applied)\nAll gz dependencies match their manifests and contain only recorded patches.\n",
+      "stderr": ""
+    }
+  },
+  "postflight": {
+    "owned_leftovers": [],
+    "gpu": {
+      "exit": 0,
+      "stdout": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 0 %, 863 MiB, 97887 MiB",
+      "stderr": ""
+    },
+    "compute_apps": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "exclusions": {
+    "owner/gz/normal": "DDS preload symbol lookup NULL startup failure, excluded from lifecycle evidence",
+    "regression_before_probe_error.xml": "Test fixture used root namespace and generated //simulate_steps; corrected before valid baseline test",
+    "regression_after_config_error.xml": "GTest style environment was appended with a colon; corrected before passing regression"
+  }
+}

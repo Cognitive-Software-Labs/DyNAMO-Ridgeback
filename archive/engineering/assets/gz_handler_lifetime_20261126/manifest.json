@@ -1,0 +1,22 @@
+{
+  "tested.patch": {
+    "sha256": "d25d2dc5318589a90c06010deffdacb68d69385c16612ae23d6a1b387e74951c",
+    "bytes": 5363
+  },
+  "evidence_full.json.gz": {
+    "sha256": "10e2c36c1b04b51b9843f83b67686f8cb5d1d2f09bbeeaa5d2abf5150916f00b",
+    "bytes": 5038432
+  },
+  "summary.json": {
+    "sha256": "c89609bdcde56b495ab6eac50320d7bf2631d6db3a6c1ef982114d5eb5eb3d0e",
+    "bytes": 29126
+  },
+  "ownership_comparison.json": {
+    "sha256": "c87d12278d8c36da8cc833722489475adcffda986fbd8c3b6c4acc68c6469d39",
+    "bytes": 4752
+  },
+  "repeatability_pair.json": {
+    "sha256": "a183d03623d7ff1773d0a556d1d8369297fdd1aa83086b888bb0dd03b245b73e",
+    "bytes": 6918
+  }
+}

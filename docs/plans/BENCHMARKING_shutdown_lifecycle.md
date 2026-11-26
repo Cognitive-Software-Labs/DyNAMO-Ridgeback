@@ -42,21 +42,24 @@ the interrupt misses the declared threshold. Preserve that distinction when
 extending the matrix; ordered cleanup evidence does not establish every workload
 gate.
 
-The lab-workload single-run checks have a passing ordinary Isaac completion,
-but retain a normal Gazebo provider SIGSEGV and active Isaac RViz non-exit that
-requires launch-internal SIGKILL. Interrupted lab-background removal also exceeds
-its bounded rollback allowance. The [technical reference](../target_distance_benchmarking/overview.md#shutdown-lifecycle)
+The lab-workload single-run checks have a passing ordinary Isaac completion.
+The earlier normal Gazebo SIGSEGV has a demonstrated action-handler ownership
+defect and maintained correction; its node/context release is verified in the
+full workload. Separate traced GUI/server non-exits remain open. Earlier active
+Isaac cancellation retained forced RViz teardown and incomplete rollback; the
+coordinated cleanup allowance and failure reporting are implemented and have
+scoped live validation. The [technical reference](../target_distance_benchmarking/overview.md#shutdown-lifecycle)
 owns the current coverage and links the retained attempts, including excluded
 harness failures. The remaining live matrices are held at these failures.
 
 ## Remaining execution
 
-- Identify the retaining ROS node/context/participant behind the normal
-  Gazebo failure: a debugger capture shows live CycloneDDS threads during ROS
-  middleware library unload with the workspace Sensors patch loaded. Preserve
-  the debugger signal perturbation and uninstrumented reproduction; do not
-  infer an owner or correction from the stack alone. Validate any supported
-  correction on normal shutdown and active cancellation before broadening.
+- Capture the blocked GUI/server stacks for the separate Gazebo non-exits
+  observed under intrusive native tracing. The action-handler ownership leak
+  is corrected; preserve that result separately from stop schedules needing
+  TERM/KILL. Compare the same workload with and without tracing, retain every
+  failed attempt, and validate supported corrections on normal completion and
+  active cancellation before broadening.
 - Diagnose active RViz non-exit before resuming the held matrices. Extend the
   remaining live cases to the validated
   [coordinated cleanup allowances and cancellation-failure reporting](../target_distance_benchmarking/overview.md#shutdown-lifecycle)

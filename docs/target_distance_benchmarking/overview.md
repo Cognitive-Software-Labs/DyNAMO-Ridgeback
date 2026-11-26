@@ -95,9 +95,17 @@ RViz/bridge qualification live in the
 [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md).
 
 Real-job evidence includes a passing one-trial normal Isaac single run. Full
-live lifecycle qualification remains open: normal Gazebo teardown has a retained
-native server crash with a debugger stack showing live DDS threads during ROS
-middleware library unload; the retaining owner is unproved. Active Isaac
+live lifecycle qualification remains open. Gazebo's demonstrated action-handler
+leak is corrected by the maintained
+[simulation-handler lifetime patch](../project/dependency_patches.md#ros_gz-simulation-handler-lifetime-patch):
+the real-handler regression requires native ROS node release, and a full-lab
+trace confirms node/context finalization before middleware unload. Separate
+GUI/server non-exits under intrusive process tracing remain unexplained and
+must retain their failed shutdown outcomes. Three ordinary normal completions
+and three active cancellations pass without ptrace, including complete scene
+cleanup and clean server/GUI/RViz exits. A fresh one-scene box/stereo pair
+repeats the projective/Euclidean estimates exactly, with a small polar delta;
+this does not establish full-matrix repeatability. Active Isaac
 cancellation evidence with the earlier lab cleanup allowance retained incomplete
 rollback plus forced RViz teardown. The extended allowance and explicit cleanup
 failure reporting have one clean full-lab active-cancellation check and one
@@ -148,6 +156,8 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
   scene at its placement with the `lab` background, as each simulator renders it
 
 ## Archived evidence
+
+- [Gazebo handler ownership correction, ordinary-route validation and traced non-exit limits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
 
 - [Isaac cleanup allowance and independent cancellation-failure propagation](../../archive/engineering/2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md)
 - [Gazebo normal-shutdown debugger capture and loaded-library verification](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)

@@ -1,0 +1,136 @@
+diff --git a/ros_gz_sim/CMakeLists.txt b/ros_gz_sim/CMakeLists.txt
+index 89cfc67..8e89bb7 100644
+--- a/ros_gz_sim/CMakeLists.txt
++++ b/ros_gz_sim/CMakeLists.txt
+@@ -262,7 +262,9 @@ if(BUILD_TESTING)
+
+   ament_add_gtest(test_gazebo_proxy test/test_gazebo_proxy.cpp)
+   ament_add_gtest(test_canonical_link_state test/test_canonical_link_state.cpp)
+-  foreach(test_target test_gazebo_proxy test_canonical_link_state)
++  ament_add_gtest(test_handler_lifetime test/test_handler_lifetime.cpp
++    TIMEOUT 45)
++  foreach(test_target test_gazebo_proxy test_canonical_link_state test_handler_lifetime)
+     target_include_directories(${test_target} PRIVATE src/gz_simulation_interfaces)
+     target_link_libraries(${test_target} gzserver_component)
+   endforeach()
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/actions/simulate_steps.hpp b/ros_gz_sim/src/gz_simulation_interfaces/actions/simulate_steps.hpp
+index 1431d96..09665df 100644
+--- a/ros_gz_sim/src/gz_simulation_interfaces/actions/simulate_steps.hpp
++++ b/ros_gz_sim/src/gz_simulation_interfaces/actions/simulate_steps.hpp
+@@ -39,7 +39,7 @@ class SimulateSteps : public HandlerBase
+ public:
+   // Documentation inherited
+   SimulateSteps(std::shared_ptr<rclcpp::Node> node, std::shared_ptr<GazeboProxy> gz_proxy);
+-  ~SimulateSteps();
++  ~SimulateSteps() override;
+
+ private:
+   // TODO(azeey) Refactor into base class
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/handler_base.hpp b/ros_gz_sim/src/gz_simulation_interfaces/handler_base.hpp
+index 433266a..4dee1f1 100644
+--- a/ros_gz_sim/src/gz_simulation_interfaces/handler_base.hpp
++++ b/ros_gz_sim/src/gz_simulation_interfaces/handler_base.hpp
+@@ -43,6 +43,9 @@ public:
+   {
+   }
+
++  /// \brief Destroy derived handlers when clearing the base-typed interface list.
++  virtual ~HandlerBase() = default;
++
+ protected:
+   /// \brief ROS Node
+   std::shared_ptr<rclcpp::Node> ros_node_;
+diff --git a/ros_gz_sim/test/test_handler_lifetime.cpp b/ros_gz_sim/test/test_handler_lifetime.cpp
+new file mode 100644
+index 0000000..afe24ea
+--- /dev/null
++++ b/ros_gz_sim/test/test_handler_lifetime.cpp
+@@ -0,0 +1,88 @@
++// Copyright 2026 Open Source Robotics Foundation, Inc.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#include <gtest/gtest.h>
++
++#include <cstdlib>
++#include <functional>
++#include <memory>
++#include <type_traits>
++
++#include <gz/msgs/boolean.pb.h>
++#include <gz/msgs/serialized_map.pb.h>
++#include <gz/msgs/stringmsg_v.pb.h>
++#include <gz/msgs/world_control.pb.h>
++#include <gz/msgs/world_control_state.pb.h>
++#include <gz/transport/Node.hh>
++#include <rclcpp/rclcpp.hpp>
++
++#include "actions/simulate_steps.hpp"
++#include "gazebo_proxy.hpp"
++#include "handler_base.hpp"
++
++namespace ros_gz_sim
++{
++namespace gz_simulation_interfaces
++{
++namespace
++{
++int ReleaseActionHandler()
++{
++  rclcpp::init(0, nullptr);
++  gz::transport::Node transport;
++  std::function<bool(gz::msgs::StringMsg_V &)> worlds = [](auto & reply) {
++      reply.add_data("handler_lifetime"); return true;
++    };
++  std::function<bool(gz::msgs::SerializedStepMap &)> state = [](auto &) {return true;};
++  std::function<bool(const gz::msgs::WorldControlState &, gz::msgs::Boolean &)> state_control =
++    [](const auto &, auto & reply) {reply.set_data(true); return true;};
++  std::function<bool(const gz::msgs::WorldControl &, gz::msgs::Boolean &)> control =
++    [](const auto &, auto & reply) {reply.set_data(true); return true;};
++  if (!transport.Advertise("/gazebo/worlds", worlds) ||
++    !transport.Advertise("/world/handler_lifetime/state", state) ||
++    !transport.Advertise("/world/handler_lifetime/control/state", state_control) ||
++    !transport.Advertise("/world/handler_lifetime/control", control))
++  {
++    return 2;
++  }
++
++  auto node = std::make_shared<rclcpp::Node>("handler_lifetime", "/handler_lifetime");
++  std::weak_ptr<rcl_node_t> native_node =
++    node->get_node_base_interface()->get_shared_rcl_node_handle();
++  auto proxy = std::make_shared<GazeboProxy>("handler_lifetime", node);
++  std::unique_ptr<HandlerBase> handler =
++    std::make_unique<actions::SimulateSteps>(node, proxy);
++
++  // Match GzServer: invalidate the context, then clear the base-typed handler list.
++  rclcpp::shutdown();
++  handler.reset();
++  proxy.reset();
++  node.reset();
++  return native_node.expired() ? 0 : 1;
++}
++}  // namespace
++
++TEST(HandlerLifetime, BaseDestructorIsVirtual)
++{
++  EXPECT_TRUE(std::has_virtual_destructor<HandlerBase>::value);
++}
++
++TEST(HandlerLifetime, BaseOwnedActionReleasesNativeRosNode)
++{
++  // Isolate the old leak from process-global middleware teardown on a failed assertion.
++  ::testing::FLAGS_gtest_death_test_style = "threadsafe";
++  ASSERT_EXIT(std::_Exit(ReleaseActionHandler()), ::testing::ExitedWithCode(0), "");
++}
++}  // namespace gz_simulation_interfaces
++}  // namespace ros_gz_sim

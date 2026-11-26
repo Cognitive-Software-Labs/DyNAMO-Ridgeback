@@ -210,10 +210,15 @@ The rare image-bridge teardown failure and safe provider destruction with
 outstanding blocking scene requests also remain open. Application shutdown and complete SDK qualification are
 separate outcomes.
 
-The lab-workload single-run checks also retain a native Gazebo server SIGSEGV
-during normal teardown. A debugger retry shows live DDS threads during ROS
-middleware library unload despite the loaded Sensors patch; identifying the
-retaining ROS owner remains open. Earlier active Isaac cancellation also retained
+The demonstrated Gazebo action-handler leak is corrected by the
+[maintained dependency patch](../project/dependency_patches.md#ros_gz-simulation-handler-lifetime-patch),
+with a failing-before/passing-after real-handler regression and a full-lab trace
+showing native node/context release before middleware unload. Separate
+GUI/server non-exits under intrusive process tracing remain open; capture the
+blocked stacks without duplicating shutdown signals or extending deadlines.
+The ordinary single-run route passes three normal and three active stops with
+complete cleanup; this does not close the traced schedules or other entrypoints.
+Earlier active Isaac cancellation also retained
 incomplete background rollback plus forced RViz teardown. Coordinated
 [cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
 are implemented. One full-lab active stop now completes cleanup and process teardown normally;
@@ -230,6 +235,8 @@ failure on both backends. Record child exits, escalation, cleanup outcomes, and
 owned leftovers separately from saved measurements.
 
 ## Archived evidence
+
+- [Gazebo action-handler patch, scoped six-run validation and remaining traced non-exits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
 
 - [Isaac cleanup allowance and cancellation-failure regression checks](../../archive/engineering/2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md)
 - [Gazebo normal-shutdown stack, verified loaded patches, and shared-host observations](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)

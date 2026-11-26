@@ -17,6 +17,7 @@ verification procedure that applies to all of them is owned by
 | `gz_sim_sensors_shutdown.patch` | `src/gz-sim` | [Below](#gazebo-sensors-shutdown-patch) | |
 | `ros_gz_bridge_shutdown.patch` | `src/ros_gz` | [Below](#ros_gz-shutdown-patch) | |
 | `ros_gz_scene_state.patch` | `src/ros_gz`, on top of the shutdown patch | [Below](#ros_gz-scene-state-patch) | |
+| `ros_gz_sim_handler_lifetime.patch` | `src/ros_gz`, after the scene-state patch | [Below](#ros_gz-simulation-handler-lifetime-patch) | Gazebo retains its ROS node and crashes during middleware unload |
 | `rviz_shutdown.patch` | `src/rviz` | [Below](#rviz-shutdown-ownership-patch) | |
 
 ## Gazebo Sensors shutdown patch
@@ -314,7 +315,7 @@ export ROS_LOG_DIR="$PWD/artifacts/gz-scene-state/ros"
 mkdir -p "$ROS_LOG_DIR"
 tools/check_dependencies --profile all
 CMAKE_BUILD_PARALLEL_LEVEL=4 tools/gpu-run colcon build --symlink-install \
-  --packages-select ros_gz_sim --allow-overriding ros_gz_sim \
+  --base-paths src --packages-select ros_gz_sim --allow-overriding ros_gz_sim \
   --cmake-args -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ```
 
@@ -335,7 +336,8 @@ hashes, and dirty-tree inputs under a new `artifacts/benchmarks/` directory.
 
 ### Roll back only the scene-state overlay
 
-Stop only owned launches. Preserve the complete nested diff and this patch,
+Stop only owned launches. If the simulation-handler lifetime patch below is
+present, reverse that later patch first. Preserve the complete nested diff and this patch,
 then reverse only `ros_gz_scene_state.patch` after `git apply -R --check`.
 Remove intent-to-add index entries only for the new files removed by that
 reverse operation; preserve the pre-existing bridge/image diff. Restore the
@@ -349,6 +351,67 @@ shell. Verify the server executable and loaded component resolve to packaged
 `/opt/ros/jazzy`, while bridge/image and Sensors shutdown fixes still resolve to
 their intended overlays. Prove reverse/reapply and exact-diff behavior in a
 clean full disposable checkout before changing the live installation.
+
+## ros_gz simulation-handler lifetime patch
+
+`patches/ros_gz_sim_handler_lifetime.patch` is the third patch on the same
+ros_gz 1.0.24 pin, after the bridge/image shutdown and scene-state patches.
+The manifests and partial-overlay package selection are unchanged.
+
+### Defect and correction
+
+`GzSimulationInterfaces` stores derived service and action handlers as
+`std::unique_ptr<HandlerBase>`. Upstream `HandlerBase` has no virtual destructor,
+so deleting a derived handler through that pointer has undefined behavior.
+In the reproduced shutdown, the base destructor ran but
+`SimulateSteps::~SimulateSteps` and its derived members were skipped. Its action
+server retained the native RCL node after the outer C++ node was released.
+ROS context shutdown alone did not release it: DDS communication threads
+remained alive when the process unloaded its middleware library.
+
+The patch gives `HandlerBase` a virtual destructor and marks the existing
+`SimulateSteps` destructor as an override. Clearing the interface list now
+destroys the action server and its worker future before releasing the base
+class's node/proxy references. This changes handler destruction; the simulation
+update, state reporting, sensor and estimator implementations are unchanged.
+It does not establish safe direct provider destruction with outstanding
+blocking requests; that separate gap remains in the
+[shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md).
+
+### Build and verification
+
+Apply with the normal dependency checker, then rebuild `ros_gz_sim` using the
+[scene-state build command](#build-and-verify-loading). Keep `--base-paths src`
+when the workspace contains retained build or dependency snapshots in artifacts.
+
+The patch's `test_handler_lifetime` checks the virtual-destructor contract and
+creates the real `SimulateSteps` action handler with isolated transport replies.
+It deletes the handler through the production base-pointer type and requires
+its native RCL node handle to expire. The leak regression runs in a subprocess
+so a failure cannot race the test runner's process-global middleware teardown.
+
+```bash
+ROS_DOMAIN_ID=96 GZ_PARTITION=handler_lifetime_regression \
+  tools/gpu-run ctest --test-dir build/ros_gz_sim --output-on-failure \
+  -R '^test_handler_lifetime$'
+```
+
+Also run the real scene/interface regressions and public benchmark completion
+and active cancellation with the lab workload. Verify loaded component paths
+and hashes as above, successful target/background absence checks, native server
+and RViz exits, escalation and owned-process absence. Preserve a failing
+baseline and the patch/build identity; a successful unit test alone does not
+qualify the live workflow.
+
+### Roll back only the handler patch
+
+Stop owned runs and preserve the complete nested diff. Reverse only
+`ros_gz_sim_handler_lifetime.patch` after `git apply -R --check`, and remove the
+intent-to-add entry for its deleted test file. Restore the checker's preceding
+two-patch ros_gz list, keeping the bridge/image and scene-state patches and the
+same `BUILD_ONLY` selection. Verify the exact remaining diff, rebuild
+`ros_gz_sim`, and use a fresh sourced shell. Prove reverse/reapply in a
+disposable checkout before changing the live installation.
 
 ## RViz shutdown ownership patch
 

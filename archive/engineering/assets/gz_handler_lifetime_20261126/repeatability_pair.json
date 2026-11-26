@@ -1,0 +1,248 @@
+{
+  "scope": "One-scene box/stereo lab pair across fresh sessions; descriptive output comparison, no universal tolerance or full-matrix qualification",
+  "runs": [
+    {
+      "attempt": "1",
+      "estimators": [
+        {
+          "key": "projective_ranging",
+          "display_name": "box-gated stereoscopic projective ranging",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.05922927856445259,
+          "median_abs_error_m": 0.05922927856445259,
+          "p95_abs_error_m": 0.05922927856445259,
+          "mean_rel_error": 0.02235067115639721,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        },
+        {
+          "key": "euclidean_reconstruction",
+          "display_name": "box-gated stereoscopic euclidean reconstruction",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.057149791717528764,
+          "median_abs_error_m": 0.057149791717528764,
+          "p95_abs_error_m": 0.057149791717528764,
+          "mean_rel_error": 0.021565959138690104,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        },
+        {
+          "key": "polar_profiling",
+          "display_name": "box-gated polar profiling",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.05116286277770943,
+          "median_abs_error_m": 0.05116286277770943,
+          "p95_abs_error_m": 0.05116286277770943,
+          "mean_rel_error": 0.01930674067083375,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        }
+      ],
+      "trial": {
+        "box-gated stereoscopic projective ranging": {
+          "estimate_m": 2.590770721435547,
+          "outcome": "scored",
+          "capture_events": 100
+        },
+        "box-gated stereoscopic euclidean reconstruction": {
+          "estimate_m": 2.5928502082824707,
+          "outcome": "scored",
+          "capture_events": 100
+        },
+        "box-gated polar profiling": {
+          "estimate_m": 2.59883713722229,
+          "outcome": "scored",
+          "capture_events": 100
+        }
+      },
+      "image_sha256": "5471972289b21e02e8c71381c59e77d66740bcb7a041796b2567487cd78d1f86"
+    },
+    {
+      "attempt": "2",
+      "estimators": [
+        {
+          "key": "projective_ranging",
+          "display_name": "box-gated stereoscopic projective ranging",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.05922927856445259,
+          "median_abs_error_m": 0.05922927856445259,
+          "p95_abs_error_m": 0.05922927856445259,
+          "mean_rel_error": 0.02235067115639721,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        },
+        {
+          "key": "euclidean_reconstruction",
+          "display_name": "box-gated stereoscopic euclidean reconstruction",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.057149791717528764,
+          "median_abs_error_m": 0.057149791717528764,
+          "p95_abs_error_m": 0.057149791717528764,
+          "mean_rel_error": 0.021565959138690104,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        },
+        {
+          "key": "polar_profiling",
+          "display_name": "box-gated polar profiling",
+          "trial_count": 1,
+          "scored_count": 1,
+          "mean_abs_error_m": 0.05081095695495552,
+          "median_abs_error_m": 0.05081095695495552,
+          "p95_abs_error_m": 0.05081095695495552,
+          "mean_rel_error": 0.019173946020737936,
+          "missed": {
+            "total": 0,
+            "detector": 0,
+            "gate": 0,
+            "no_value": 0
+          },
+          "extra_detection_count": 0,
+          "observations": {
+            "total": 100,
+            "ok": 100,
+            "coverage": 1.0
+          },
+          "reason_histogram": {
+            "OK": 100
+          }
+        }
+      ],
+      "trial": {
+        "box-gated stereoscopic projective ranging": {
+          "estimate_m": 2.590770721435547,
+          "outcome": "scored",
+          "capture_events": 100
+        },
+        "box-gated stereoscopic euclidean reconstruction": {
+          "estimate_m": 2.5928502082824707,
+          "outcome": "scored",
+          "capture_events": 100
+        },
+        "box-gated polar profiling": {
+          "estimate_m": 2.599189043045044,
+          "outcome": "scored",
+          "capture_events": 100
+        }
+      },
+      "image_sha256": "5471972289b21e02e8c71381c59e77d66740bcb7a041796b2567487cd78d1f86"
+    }
+  ],
+  "deltas": {
+    "box-gated stereoscopic projective ranging": {
+      "estimate_delta_m": 0.0,
+      "estimates_m": [
+        2.590770721435547,
+        2.590770721435547
+      ],
+      "events": [
+        100,
+        100
+      ],
+      "outcomes": [
+        "scored",
+        "scored"
+      ]
+    },
+    "box-gated stereoscopic euclidean reconstruction": {
+      "estimate_delta_m": 0.0,
+      "estimates_m": [
+        2.5928502082824707,
+        2.5928502082824707
+      ],
+      "events": [
+        100,
+        100
+      ],
+      "outcomes": [
+        "scored",
+        "scored"
+      ]
+    },
+    "box-gated polar profiling": {
+      "estimate_delta_m": 0.00035190582275390625,
+      "estimates_m": [
+        2.59883713722229,
+        2.599189043045044
+      ],
+      "events": [
+        100,
+        100
+      ],
+      "outcomes": [
+        "scored",
+        "scored"
+      ]
+    }
+  }
+}

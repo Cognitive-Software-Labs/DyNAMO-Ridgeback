@@ -179,7 +179,7 @@ The maintained mappings are:
 | `src/slam_toolbox` | `patches/slam_toolbox_tf_namespace.patch` |
 | `src/urg_node` | `patches/urg_node_reconnect_recovery.patch` |
 | `src/gz-sim` | `patches/gz_sim_sensors_shutdown.patch` |
-| `src/ros_gz` | `patches/ros_gz_bridge_shutdown.patch`, `patches/ros_gz_scene_state.patch` |
+| `src/ros_gz` | `patches/ros_gz_bridge_shutdown.patch`, `patches/ros_gz_scene_state.patch`, `patches/ros_gz_sim_handler_lifetime.patch` |
 | `src/rviz` | `patches/rviz_shutdown.patch` |
 
 Update all affected manifest pins and patch files in the same root commit.
