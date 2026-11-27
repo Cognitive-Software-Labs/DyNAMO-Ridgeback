@@ -52,13 +52,64 @@ scoped live validation. The [technical reference](../target_distance_benchmarkin
 owns the current coverage and links the retained attempts, including excluded
 harness failures. The remaining live matrices are held at these failures.
 
+## Parallel work and integration
+
+Two agents can address the startup failures concurrently with separate source
+ownership. Their component verdicts are independent; a clean public startup
+cancellation requires both corrections.
+
+| Owner | Assignment | Source boundary |
+|---|---|---|
+| Agent A | [Readiness-gate cancellation](BENCHMARKING_readiness_gate_cancellation.md) | Shared `launch_wait` executable, benchmark gate exit callback and focused autonomy tests |
+| Agent B | [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md) | Gazebo server/GUI startup and the owning adapter or pinned dependency sources |
+| Integration owner | Combine reviewed changes and qualify the complete route | Shared dependency registration, build/install outputs, current references, backlog and archived evidence |
+
+Use separate worktrees or disposable dependency clones for implementation and
+private build/install directories. Imported Git-ignored dependency checkouts
+do not appear automatically in a worktree: reproduce their exact pinned patch
+stack in B's own clone. Treat another agent's source and install as read-only.
+Never revert their edits or modify a checkout/install frozen for a measured run.
+
+Source reading, patch preparation and lightweight isolated CPU-only unit tests
+can proceed in parallel. Builds and heavy CPU tests on the measured workstation
+also consume its resources even with private output paths; run them elsewhere
+or in the same exclusive queue as live ROS integration and simulator/GPU tests.
+All such workstation jobs use
+`artifacts/benchmarks/.qualification-workstation.lock`. Recheck host load,
+GPU/render access and domain availability for each live slot. Use dedicated
+ROS domains, Gazebo partitions and evidence directories. Preserve other users'
+jobs; sweep validation uses `--skip-preflight-cleanup` rather than broad cleanup.
+
+A proves gate exit/cleanup and no downstream startup on cancellation without
+requiring B's simulator correction. B proves each native process responds to
+early stop within the existing bounds without requiring A's gate correction.
+An A-only full job can still fail on Gazebo escalation; a B-only full job can
+still fail on gate status 254. Neither outcome alone invalidates the other
+agent's demonstrated component result.
+
+The integration owner then applies both reviewed changes between runs, verifies
+the exact dependency stack, builds affected packages and freezes source,
+installed executable/library and probe hashes. Repeat the original untraced
+startup trigger at least twice, plus a later startup-phase stop, a normal job,
+an active cancellation and a fresh recovery. Require the gate's explicit
+cancellation outcome, no new measurement workers after shutdown begins, no
+unexpected child failure or SIGTERM/SIGKILL escalation, public clean-cancellation
+status, and no owned leftovers. Confirm actual entity absence when entities
+were created; record no spawn requests when cancellation precedes scene setup.
+
+Preserve every attempt and stop the integration matrix at the first unexpected
+result. Resume the held lifecycle cases only after this startup boundary passes.
+These shutdown corrections do not themselves require a full repeatability
+rerun; review affected qualification if investigation changes normal acquisition,
+rendering, physics or measurement behavior.
+
 ## Remaining execution
 
-- Correct the reproduced untraced Gazebo startup-cancellation schedule: handle
-  readiness-gate interruption explicitly and retain early stop intent through
-  simulator/GUI initialization. Gate status 254 and launch-internal SIGTERM are
-  separate failed outcomes. A fresh normal recovery passes; the remaining
-  edge-case matrix stays held until a supported correction is verified.
+- Complete the [readiness-gate correction](BENCHMARKING_readiness_gate_cancellation.md)
+  and [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md) under
+  the parallel-work protocol above. Gate status 254 and launch-internal SIGTERM
+  are separate failed outcomes. A fresh normal recovery passes; the remaining
+  edge-case matrix stays held until the combined startup correction is verified.
 - Capture the blocked GUI/server stacks for the separate Gazebo non-exits
   observed under intrusive native tracing. The action-handler ownership leak
   is corrected; preserve that result separately from stop schedules needing

@@ -222,7 +222,11 @@ Startup cancellation also fails without ptrace before scene operations: the
 readiness gate returns 254 and the server/GUI require SIGTERM. An independent
 control reproduces it and a fresh normal recovery passes. Correct this startup
 schedule before advancing the held pending-request, repeated-signal, child-death,
-Isaac and sweep edge cases.
+Isaac and sweep edge cases. The
+[readiness-gate plan](../plans/BENCHMARKING_readiness_gate_cancellation.md) and
+[early-stop plan](../plans/BENCHMARKING_gazebo_early_stop.md) have separate agent
+ownership; their shared build/live-test queue and combined acceptance live in
+the [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md#parallel-work-and-integration).
 Earlier active Isaac cancellation also retained
 incomplete background rollback plus forced RViz teardown. Coordinated
 [cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
