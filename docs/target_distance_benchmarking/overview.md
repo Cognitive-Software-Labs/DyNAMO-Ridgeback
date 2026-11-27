@@ -60,6 +60,12 @@ environment. Existing layer readiness gates still control startup. Repeated
 interrupts during cleanup are coalesced; cleanup failure remains a failure, and
 the owner still attempts bounded environment cleanup.
 
+The benchmark readiness gate releases its node/context and returns 130 on
+interruption or external ROS shutdown. Readiness and the existing warn-and-proceed
+timeout return 0; genuine errors remain failures. Downstream benchmark workers
+start only after status 0 while the launch is running, with shutdown checked
+again when the deferred startup action executes. Status 254 remains an error.
+
 Cancellation uses one fixed wall-time allowance shared by target, background
 and remaining return-home cleanup. Each deletion still requires a successful
 absence query; cleanup ends as soon as the work finishes. The configuration
@@ -115,11 +121,13 @@ qualify the remaining live cases.
 Ordered ownership and a
 bounded process stop do not establish complete scene cleanup or a clean SDK stop.
 
-Startup cancellation remains failed in the Gazebo single-run route without
-ptrace: the interrupted readiness gate returns 254, and server/GUI shutdown
-requires launch-internal SIGTERM. Configuration-before-environment ordering
-holds and a fresh normal recovery passes. The remaining live edge cases stay
-held pending correction of this startup schedule.
+The readiness correction has independent CPU-only ROS and launch-callback proof,
+including status 130 through `ros2 run` and no downstream startup on cancellation.
+Gazebo's startup server/GUI SIGTERM escalation remains a separate open failure;
+the complete corrected single-run startup route still needs combined validation.
+Configuration-before-environment ordering and fresh normal recovery passed on
+the preceding implementation. The remaining live edge cases stay held until
+this startup schedule passes without escalation.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
 the dated attempts and exclusions are under [Archived evidence](#archived-evidence).
 
@@ -163,6 +171,7 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
 
 ## Archived evidence
 
+- [Readiness cancellation, wrapper status and guarded startup](../../archive/engineering/2026-11-27-readiness-cancellation.md)
 - [Untraced startup-cancellation failure, independent control and fresh recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 
 - [Gazebo handler ownership correction, ordinary-route validation and traced non-exit limits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)

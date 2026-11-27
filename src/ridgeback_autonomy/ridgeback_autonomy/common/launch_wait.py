@@ -26,9 +26,12 @@ import time
 
 import rclpy
 from rclpy.duration import Duration
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformListener
+
+from ridgeback_common.ros_signals import init_owned, shielded, signals_held, spin_step
 
 
 def main():
@@ -40,68 +43,82 @@ def main():
     # argparse chokes on ROS args appended by `ros2 run`; ignore them.
     args, _ = ap.parse_known_args()
 
-    rclpy.init()
-    node = Node('launch_wait')
-    log = node.get_logger()
+    node = None
+    result = 130
+    try:
+        # Hold owned signals until resource assignment has completed.
+        with signals_held():
+            init_owned()
+            node = Node('launch_wait')
+        log = node.get_logger()
 
-    tf_buffer = None
-    if args.tf:
-        tf_buffer = Buffer()
-        TransformListener(tf_buffer, node)
+        tf_buffer = None
+        if args.tf:
+            tf_buffer = Buffer()
+            TransformListener(tf_buffer, node)
 
-    pending_topics = set(args.topic)
-    pending_tf = {tuple(p) for p in args.tf}
-    pending_srv = set(args.service)
+        pending_topics = set(args.topic)
+        pending_tf = {tuple(p) for p in args.tf}
+        pending_srv = set(args.service)
 
-    summary = []
-    if pending_topics:
-        summary.append(f'topics={sorted(pending_topics)}')
-    if pending_tf:
-        summary.append(f'tf={sorted(pending_tf)}')
-    if pending_srv:
-        summary.append(f'services={sorted(pending_srv)}')
-    log.info(f"waiting for {', '.join(summary) or '(nothing)'} (timeout {args.timeout:.0f}s)")
-
-    start = time.monotonic()
-    while rclpy.ok():
-        rclpy.spin_once(node, timeout_sec=0.1)
-        elapsed = time.monotonic() - start
-
-        for t in list(pending_topics):
-            if node.count_publishers(t) > 0:
-                pending_topics.discard(t)
-                log.info(f'[{elapsed:5.1f}s] topic ready: {t}')
-
+        summary = []
+        if pending_topics:
+            summary.append(f'topics={sorted(pending_topics)}')
         if pending_tf:
-            services_names = None
-            for (parent, child) in list(pending_tf):
-                if tf_buffer.can_transform(parent, child, Time(), Duration(seconds=0.0)):
-                    pending_tf.discard((parent, child))
-                    log.info(f'[{elapsed:5.1f}s] tf ready: {parent}->{child}')
-
+            summary.append(f'tf={sorted(pending_tf)}')
         if pending_srv:
-            available = {name for name, _ in node.get_service_names_and_types()}
-            for s in list(pending_srv):
-                if s in available:
-                    pending_srv.discard(s)
-                    log.info(f'[{elapsed:5.1f}s] service ready: {s}')
+            summary.append(f'services={sorted(pending_srv)}')
+        log.info(f"waiting for {', '.join(summary) or '(nothing)'} (timeout {args.timeout:.0f}s)")
 
-        if not (pending_topics or pending_tf or pending_srv):
-            log.info(f'all conditions met in {elapsed:.1f}s')
-            break
-        if elapsed >= args.timeout:
-            log.warn(
-                f'timeout after {elapsed:.1f}s; proceeding anyway. unmet: '
-                f'topics={sorted(pending_topics)} tf={sorted(pending_tf)} '
-                f'services={sorted(pending_srv)}'
-            )
-            break
+        start = time.monotonic()
+        while rclpy.ok():
+            spin_step(node, timeout_sec=0.1)
+            elapsed = time.monotonic() - start
 
-    node.destroy_node()
-    if rclpy.ok():
-        rclpy.shutdown()
-    sys.exit(0)
+            for t in list(pending_topics):
+                if node.count_publishers(t) > 0:
+                    pending_topics.discard(t)
+                    log.info(f'[{elapsed:5.1f}s] topic ready: {t}')
+
+            if pending_tf:
+                services_names = None
+                for (parent, child) in list(pending_tf):
+                    if tf_buffer.can_transform(parent, child, Time(), Duration(seconds=0.0)):
+                        pending_tf.discard((parent, child))
+                        log.info(f'[{elapsed:5.1f}s] tf ready: {parent}->{child}')
+
+            if pending_srv:
+                available = {name for name, _ in node.get_service_names_and_types()}
+                for s in list(pending_srv):
+                    if s in available:
+                        pending_srv.discard(s)
+                        log.info(f'[{elapsed:5.1f}s] service ready: {s}')
+
+            if not (pending_topics or pending_tf or pending_srv):
+                log.info(f'all conditions met in {elapsed:.1f}s')
+                break
+            if elapsed >= args.timeout:
+                log.warn(
+                    f'timeout after {elapsed:.1f}s; proceeding anyway. unmet: '
+                    f'topics={sorted(pending_topics)} tf={sorted(pending_tf)} '
+                    f'services={sorted(pending_srv)}'
+                )
+                break
+
+        # A context stopped externally is cancellation, even without an exception.
+        result = 0 if rclpy.ok() else 130
+    except (KeyboardInterrupt, ExternalShutdownException):
+        result = 130
+    finally:
+        with shielded(final=True) as cleanup_signals:
+            try:
+                if node is not None:
+                    node.destroy_node()
+            finally:
+                if rclpy.ok():
+                    rclpy.shutdown()
+    return 130 if cleanup_signals else result
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

@@ -334,12 +334,23 @@ def build_readiness_gate(context, *args, **kwargs):
         name='gate_benchmark_environment_ready',
         output='screen',
     )
+
+    def start_if_running(launch_context):
+        # Shutdown may be processed after the exit event but before this action.
+        if launch_context.is_shutdown:
+            return []
+        return build_benchmark_nodes(launch_context, environment=environment)
+
+    def start_after_gate(event, launch_context):
+        if launch_context.is_shutdown or event.returncode != 0:
+            return []
+        return [OpaqueFunction(function=start_if_running)]
+
     return [
         gate,
         RegisterEventHandler(OnProcessExit(
             target_action=gate,
-            on_exit=[OpaqueFunction(
-                function=build_benchmark_nodes, kwargs={'environment': environment})],
+            on_exit=start_after_gate,
         )),
     ]
 

@@ -105,11 +105,12 @@ rendering, physics or measurement behavior.
 
 ## Remaining execution
 
-- Complete the [readiness-gate correction](BENCHMARKING_readiness_gate_cancellation.md)
-  and [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md) under
-  the parallel-work protocol above. Gate status 254 and launch-internal SIGTERM
-  are separate failed outcomes. A fresh normal recovery passes; the remaining
-  edge-case matrix stays held until the combined startup correction is verified.
+- Integrate the independently verified [readiness-gate correction](BENCHMARKING_readiness_gate_cancellation.md)
+  with the [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md)
+  under the parallel-work protocol above. Gate cancellation now returns 130
+  without downstream startup; Gazebo's startup SIGTERM escalation remains open.
+  The remaining edge-case matrix stays held until combined startup validation
+  passes; the preceding implementation has a passing fresh normal recovery.
 - Capture the blocked GUI/server stacks for the separate Gazebo non-exits
   observed under intrusive native tracing. The action-handler ownership leak
   is corrected; preserve that result separately from stop schedules needing

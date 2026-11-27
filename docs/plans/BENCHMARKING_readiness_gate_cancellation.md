@@ -1,6 +1,8 @@
 # BENCHMARKING — Readiness-gate cancellation correction
 
-Status: **planned**. Agent A owns this correction. The
+Status: **component correction complete; combined validation pending**. The
+[lifecycle reference](../target_distance_benchmarking/overview.md#shutdown-lifecycle)
+owns the implemented status/cleanup and guarded-startup contract. The
 [shutdown plan](BENCHMARKING_shutdown_lifecycle.md) coordinates integration with
 Agent B's [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md).
 The [benchmark backlog](../target_distance_benchmarking/BACKLOG.md#benchmark-shutdown-qualification)
@@ -19,11 +21,13 @@ and a passing fresh recovery. It separates the gate's status 254 from Gazebo's
 independent SIGTERM escalation. The excluded recursive observer attempt is not
 a product baseline.
 
-The gate currently lets `KeyboardInterrupt` escape `rclpy.spin_once()`, bypassing
-its explicit final cleanup. `ros2 run` exposes the interrupted child's negative
-signal status as shell status 254. The benchmark launch already accepts status
-130 or direct SIGINT termination during shutdown, but its gate exit handler
-unconditionally schedules the next startup stage.
+The preceding gate let `KeyboardInterrupt` escape `rclpy.spin_once()`, bypassing
+its explicit final cleanup. `ros2 run` exposed the interrupted child's negative
+signal status as shell status 254. The corrected gate returns explicit 130,
+performs shielded cleanup, and guards the benchmark exit callback and deferred
+startup action against shutdown. The existing warn-and-proceed timeout remains.
+Focused regressions and standalone real ROS direct/wrapper/callback checks pass;
+Gazebo's separate early-stop failure still holds the combined route open.
 
 ## Ownership and constraints
 
@@ -139,4 +143,5 @@ qualification complete from the gate correction alone.
 
 ## Archived evidence
 
+- [Readiness cancellation and guarded startup proof](../../archive/engineering/2026-11-27-readiness-cancellation.md)
 - [Startup cancellation, independent control and fresh recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)

@@ -800,7 +800,7 @@ def test_dependency_profiles_keep_gazebo_out_of_the_common_closure() -> None:
     # by its patched packages alone.
     assert gazebo['src/ros_gz']['version'] == '5912bfe7976a79d2cc9f373b2d40a8a3a3e33da2'
     assert ('[src/ros_gz]="patches/ros_gz_bridge_shutdown.patch '
-            'patches/ros_gz_scene_state.patch"') in checker
+            'patches/ros_gz_scene_state.patch patches/ros_gz_sim_handler_lifetime.patch"') in checker
     assert '[src/ros_gz]="ros_gz_bridge ros_gz_image ros_gz_sim"' in checker
     assert 'core|gz|viz|all' in checker
 
@@ -946,3 +946,40 @@ def test_async_slam_does_not_publish_scan_lag_into_nav2_tf() -> None:
     # Keep map->odom current and do not retain stale scans in async mapping.
     assert params['restamp_tf'] is True
     assert params['scan_queue_size'] == 1
+
+
+@pytest.mark.parametrize('returncode', [0, 130, -2, 1, 254])
+@pytest.mark.parametrize('stopping', [False, True])
+def test_benchmark_gate_only_starts_after_normal_exit_while_running(
+    adapter_lookups, returncode, stopping,
+):
+    from launch.events.process import ProcessExited
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module)
+    gate, registration = module.build_readiness_gate(context)
+    if stopping:
+        context._set_is_shutdown(True)
+    event = ProcessExited(action=gate, name='gate', cmd=[], cwd=None,
+                          env=None, pid=123, returncode=returncode)
+    actions = list(registration.event_handler.handle(event, context))
+    assert len(actions) == int(returncode == 0 and not stopping)
+
+
+@pytest.mark.parametrize('stopping', [False, True])
+def test_benchmark_gate_rechecks_shutdown_when_start_action_executes(
+    adapter_lookups, monkeypatch, stopping,
+):
+    from launch.events.process import ProcessExited
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module)
+    gate, registration = module.build_readiness_gate(context)
+    event = ProcessExited(action=gate, name='gate', cmd=[], cwd=None,
+                          env=None, pid=123, returncode=0)
+    actions = list(registration.event_handler.handle(event, context))
+    started = []
+    monkeypatch.setattr(module, 'build_benchmark_nodes',
+                        lambda *args, **kwargs: started.append(True) or [])
+    if stopping:
+        context._set_is_shutdown(True)
+    assert actions[0].execute(context) == []
+    assert started == ([] if stopping else [True])

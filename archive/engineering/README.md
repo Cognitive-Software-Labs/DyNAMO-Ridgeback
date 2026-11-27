@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Readiness cancellation and guarded startup](2026-11-27-readiness-cancellation.md) — explicit cancellation survives the ROS wrapper, cleanup remains protected, and the benchmark does not start workers after shutdown; Gazebo early-stop qualification remains separate.
 - [Isaac cleanup allowance and failure reporting](2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md) — coordinated fixed deadlines, one clean full-lab active stop, and independent propagation of an injected deletion failure with normal RViz/SDK exit.
 - [Gazebo shutdown debugger capture](2026-11-26-gazebo-shutdown-debugger.md) — uninstrumented SIGSEGV reproduction, loaded workspace Sensors verification, live DDS threads during middleware unload, debugger signal caveat and unproved retaining owner.
 - [Gazebo startup cancellation](2026-11-27-live-startup-cancellation.md) — two valid untraced failures before scene operations, readiness-gate status 254, server/GUI SIGTERM escalation, a clean recovery and held later cases.
