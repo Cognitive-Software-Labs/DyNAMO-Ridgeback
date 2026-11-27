@@ -1,0 +1,35 @@
+{
+  "initial_preflight": "preflight.json",
+  "start_gate": {
+    "cpu_max_percent": 50,
+    "available_ram_min_gib": 24,
+    "idle_gpu_max_percent": 20,
+    "no_competing_compute_or_simulator": true,
+    "workstation_flock": true
+  },
+  "workload": "Unchanged one-scene furnished lab, OWL box/stereo, three estimators, GUI/RViz/video; same 4s Gazebo and60s Isaac cleanup policies",
+  "entrypoint_order": [
+    "Gazebo public single run",
+    "Isaac public single run",
+    "public persistent sweep owners"
+  ],
+  "new_cases": [
+    "startup_cancel",
+    "pending_spawn",
+    "pending_delete",
+    "repeated_cancel",
+    "config_child_failure",
+    "environment_child_failure",
+    "fresh recovery"
+  ],
+  "initial_policy": "Stop at first unexpected result. Timing-sensitive cases require2 confirmed repetitions; natural pending trigger first; optional bounded declared response-delivery delay only for missed windows.",
+  "signaling": "Same-PID exec wrapper with terminal stdin; SIGINT only to public owner foreground group. Intentional SIGKILL only to identified owned child PID+creation identity.",
+  "instrumentation": "Light method/service/future markers, Python signal-handler entry markers, optional built-in owner report, launch native child statuses, process/session identity ledger, GPU/load samples. No ptrace.",
+  "limits_sec": {
+    "overall": 900,
+    "after_trigger": 360,
+    "term_reserve": 10,
+    "kill_reserve": 5
+  },
+  "unchanged_source_policy": "Freeze product and installed identities within each attempt. Preserve each probe version in its receipt folder. No broad cleanup, dependency changes or rebuilds during tests."
+}

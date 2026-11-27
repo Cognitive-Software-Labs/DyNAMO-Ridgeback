@@ -54,6 +54,11 @@ harness failures. The remaining live matrices are held at these failures.
 
 ## Remaining execution
 
+- Correct the reproduced untraced Gazebo startup-cancellation schedule: handle
+  readiness-gate interruption explicitly and retain early stop intent through
+  simulator/GUI initialization. Gate status 254 and launch-internal SIGTERM are
+  separate failed outcomes. A fresh normal recovery passes; the remaining
+  edge-case matrix stays held until a supported correction is verified.
 - Capture the blocked GUI/server stacks for the separate Gazebo non-exits
   observed under intrusive native tracing. The action-handler ownership leak
   is corrected; preserve that result separately from stop schedules needing

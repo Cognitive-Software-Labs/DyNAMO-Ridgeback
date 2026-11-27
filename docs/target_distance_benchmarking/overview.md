@@ -114,6 +114,12 @@ RViz/SDK exit. The earlier RViz hang remains unexplained; these checks do not
 qualify the remaining live cases.
 Ordered ownership and a
 bounded process stop do not establish complete scene cleanup or a clean SDK stop.
+
+Startup cancellation remains failed in the Gazebo single-run route without
+ptrace: the interrupted readiness gate returns 254, and server/GUI shutdown
+requires launch-internal SIGTERM. Configuration-before-environment ordering
+holds and a fresh normal recovery passes. The remaining live edge cases stay
+held pending correction of this startup schedule.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
 the dated attempts and exclusions are under [Archived evidence](#archived-evidence).
 
@@ -156,6 +162,8 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
   scene at its placement with the `lab` background, as each simulator renders it
 
 ## Archived evidence
+
+- [Untraced startup-cancellation failure, independent control and fresh recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 
 - [Gazebo handler ownership correction, ordinary-route validation and traced non-exit limits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
 

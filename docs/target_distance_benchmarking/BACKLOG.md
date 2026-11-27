@@ -218,6 +218,11 @@ GUI/server non-exits under intrusive process tracing remain open; capture the
 blocked stacks without duplicating shutdown signals or extending deadlines.
 The ordinary single-run route passes three normal and three active stops with
 complete cleanup; this does not close the traced schedules or other entrypoints.
+Startup cancellation also fails without ptrace before scene operations: the
+readiness gate returns 254 and the server/GUI require SIGTERM. An independent
+control reproduces it and a fresh normal recovery passes. Correct this startup
+schedule before advancing the held pending-request, repeated-signal, child-death,
+Isaac and sweep edge cases.
 Earlier active Isaac cancellation also retained
 incomplete background rollback plus forced RViz teardown. Coordinated
 [cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
@@ -235,6 +240,8 @@ failure on both backends. Record child exits, escalation, cleanup outcomes, and
 owned leftovers separately from saved measurements.
 
 ## Archived evidence
+
+- [Startup-cancellation failures without tracing, clean recovery and held matrix](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 
 - [Gazebo action-handler patch, scoped six-run validation and remaining traced non-exits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
 

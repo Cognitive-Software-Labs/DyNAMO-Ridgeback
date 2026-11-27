@@ -1,0 +1,20 @@
+{
+  "owned_leftovers": [],
+  "load_average": [
+    1.0263671875,
+    0.90673828125,
+    0.51318359375
+  ],
+  "available_memory_gib": 78.14,
+  "cpu_percent": 1.7,
+  "gpu": {
+    "exit": 0,
+    "stdout": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 0 %, 351 MiB, 97887 MiB",
+    "stderr": ""
+  },
+  "compute_apps": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+}
