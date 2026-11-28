@@ -19,6 +19,7 @@ verification procedure that applies to all of them is owned by
 | `ros_gz_bridge_shutdown.patch` | `src/ros_gz` | [Below](#ros_gz-shutdown-patch) | |
 | `ros_gz_scene_state.patch` | `src/ros_gz`, on top of the shutdown patch | [Below](#ros_gz-scene-state-patch) | |
 | `ros_gz_sim_handler_lifetime.patch` | `src/ros_gz`, after the scene-state patch | [Below](#ros_gz-simulation-handler-lifetime-patch) | Gazebo retains its ROS node and crashes during middleware unload |
+| `ros_gz_sim_initialization_shutdown.patch` | `src/ros_gz`, after the handler-lifetime patch | [Initializer ownership](gazebo_startup_shutdown.md#ros-initializer-ownership) | Detached initialization can outlive its interfaces or ROS context |
 | `rviz_shutdown.patch` | `src/rviz` | [Below](#rviz-shutdown-ownership-patch) | |
 
 ## Gazebo Sensors shutdown patch

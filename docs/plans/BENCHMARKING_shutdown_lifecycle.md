@@ -60,7 +60,7 @@ cancellation requires both corrections as well as the implemented core/gate fixe
 
 | Owner | Assignment | Source boundary |
 |---|---|---|
-| Agent A | Completed [readiness correction](BENCHMARKING_readiness_gate_cancellation.md); [ROS initializer lifetime](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) | Separate pinned ros_gz clone: owned initializer, stop/join/owner order and focused tests |
+| Agent A | Completed [readiness correction](BENCHMARKING_readiness_gate_cancellation.md); implemented [ROS initializer lifetime](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction), combined validation pending | Separate pinned ros_gz clone: owned initializer, stop/join/owner order and focused tests |
 | Agent B | [Gazebo state-callback teardown](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) | Separate pinned gz-sim clone: SceneBroadcaster cancellation/drain and focused tests |
 | Integration owner | Combine reviewed changes and qualify the complete route | Shared dependency registration, build/install outputs, current references, backlog and archived evidence |
 

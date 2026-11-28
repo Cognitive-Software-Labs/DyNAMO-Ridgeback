@@ -1,10 +1,15 @@
-# Gazebo process-signal startup patch
+# Gazebo startup and shutdown ownership
 
 [`gz_sim_process_signal_startup.patch`](../../patches/gz_sim_process_signal_startup.patch)
 is stacked after the Sensors shutdown patch on the unchanged Gazebo source pin
 listed in the [patch inventory](dependency_patches.md#gazebo-sensors-shutdown-patch).
 The [dependency runbook](dependencies.md) owns application, exact-stack checking,
 import and rollback procedures. No additional dependency pin is introduced.
+
+The companion
+[`ros_gz_sim_initialization_shutdown.patch`](../../patches/ros_gz_sim_initialization_shutdown.patch)
+owns ROS initializer teardown after the existing bridge, scene-state and
+handler-lifetime patches. Its pin also remains unchanged.
 
 ## Termination and restart contract
 
@@ -80,6 +85,54 @@ Preserve build/installed hashes, SONAME, exported legacy entry point and live
 only between measured jobs under the shared workstation lock. The [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md#parallel-work-and-integration)
 owns workstation and live-test isolation.
 
+## ROS initializer ownership
+
+Simulation-interface initialization uses an owned thread. Its stop token is
+published before waiting for an in-progress handler constructor; discovery
+checks that token. Each handler creation is guarded, so none starts after the
+stop request returns. Initialization itself does not hold that guard across
+the synchronous initial-state request.
+
+The owner requests stop, releases the provider, joins initialization, shuts down
+the ROS context, then destroys interfaces and handlers. Joining before releasing
+a blocked provider request would introduce a wait cycle. Joining after context
+or interface destruction would leave initialization using released state.
+Action handlers retain their existing context-before-handler-destruction order.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner
+    participant I as Initializer
+    participant P as Provider
+    O->>I: Request stop without joining
+    O->>P: Release provider
+    P-->>I: Pending state request returns
+    O->>I: Join
+    I-->>O: Initialization finished
+    O->>O: Shut down ROS context
+    O->>O: Destroy interfaces and handlers
+```
+
+The destructor also stops and joins while its members remain alive. Ordinary
+initialization exceptions retain their existing immediate error logging; `Join`
+returns an error receipt to the owner. This patch does not introduce a nonzero
+process-status policy for historically logged-only initialization errors.
+An unsuccessful initial `RunOnce` skips interface construction and further run.
+
+The new proxy member changes its private layout. Use genuine CMake dependency
+rebuilding for all affected translation units, including existing action and
+service code and tests; do not substitute just the edited objects. Rebuild the
+component, generated `gzserver` and four focused test targets, then install the
+package through its normal generated installation procedure. Prepend the build
+library directory when testing before installation, so an old installed library
+cannot override the rebuilt component. Verify installed hashes/build IDs and
+the actual loaded component.
+
+The six production-primitive and owner-order tests pass. The complete focused
+ROS check passes 11 cases, including existing proxy, canonical-link and native
+handler-release regressions. This is component proof: cancellation of the
+in-flight local state request still depends on safe provider callback teardown.
+
 ## Qualification boundary
 
 Focused regressions cover process signals before first/between runs, blocking
@@ -90,7 +143,7 @@ only within owned test processes. Retain the failing baseline and passing
 corrected results separately.
 
 The four baseline cancellation regressions fail while API restart passes; all
-nine corrected focused cases pass. The first corrected native startup probe
+nine corrected focused cases pass. With only the core correction applied, the first native startup probe
 returns from the simulation run immediately, but server destruction takes about
 five seconds while initial state synchronization times out. The process still
 requires SIGTERM: native application acceptance therefore remains failed.
@@ -101,8 +154,8 @@ recorded return precedes the escalation.
 A subsequent phase probe locates this wait in condition-variable destruction
 while the live initial-state callback waits. Node deletion and ROS shutdown are
 short; the initializer is detached and completion before interface destruction
-is not established. Correct callback wake/drain before protected-field teardown,
-and own/join initialization before context or interface destruction. Existing
+is not established in that baseline. The ROS ownership correction now joins it;
+provider callback wake/drain before protected-field teardown remains pending. Existing
 action handlers still require context shutdown before handler destruction.
 
 Resolve this separate adapter/teardown boundary before repeating both native
@@ -113,5 +166,6 @@ owns those remaining gates.
 
 ## Archived evidence
 
+- [ROS initializer ownership and focused regression proof](../../archive/engineering/2026-11-28-ros-gz-initializer-ownership.md)
 - [Initial-state wait and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop proof and remaining native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)

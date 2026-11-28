@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [ROS initializer ownership and focused regressions](2026-11-28-ros-gz-initializer-ownership.md) — owned stop/join and preserved action-handler order; 11 focused cases pass, while provider and combined native acceptance remain open.
 - [Gazebo initial-state wait and initializer lifetime](2026-11-28-gazebo-state-sync-lifetime.md) — one private phase probe locates the five-second wait in CV destruction and retains the detached-worker completion gap; native cancellation still requires SIGTERM.
 - [Gazebo startup stop intent and remaining teardown failure](2026-11-28-gazebo-startup-stop.md) — core stop-overwrite correction and nine passing focused regressions; the first corrected native application still needs SIGTERM after a separate state-sync/destruction wait.
 - [Readiness cancellation and guarded startup](2026-11-27-readiness-cancellation.md) — explicit cancellation survives the ROS wrapper, cleanup remains protected, and the benchmark does not start workers after shutdown; Gazebo early-stop qualification remains separate.

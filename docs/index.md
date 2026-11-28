@@ -16,7 +16,7 @@ troubleshooting, planning, and historical documentation.
   refresh, verification, live migration, and rollback procedure
   - [Maintained dependency patches](project/dependency_patches.md) — defect,
     change, build and loading proof, and rollback for each local patch
-  - [Gazebo startup termination](project/gazebo_startup_shutdown.md) — process-signal intent, restartable API stops, build and qualification boundary
+  - [Gazebo startup ownership](project/gazebo_startup_shutdown.md) — process-signal intent, initializer lifetime, API restart, build and qualification boundary
 - [Project engineering gaps](BACKLOG.md)
 - [Troubleshooting](troubleshooting.md)
 

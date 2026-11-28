@@ -1,0 +1,580 @@
+diff --git a/ros_gz_sim/CMakeLists.txt b/ros_gz_sim/CMakeLists.txt
+index 8e89bb7..ab48a4f 100644
+--- a/ros_gz_sim/CMakeLists.txt
++++ b/ros_gz_sim/CMakeLists.txt
+@@ -257,9 +257,13 @@ if(BUILD_TESTING)
+ 
+   # GTest
+   find_package(ament_cmake_gtest REQUIRED)
++  find_package(Threads REQUIRED)
+   find_package(launch_testing_ament_cmake REQUIRED)
+   ament_find_gtest()
+ 
++  ament_add_gtest(test_initialization_thread test/test_initialization_thread.cpp TIMEOUT 15)
++  target_include_directories(test_initialization_thread PRIVATE src/gz_simulation_interfaces)
++  target_link_libraries(test_initialization_thread Threads::Threads)
+   ament_add_gtest(test_gazebo_proxy test/test_gazebo_proxy.cpp)
+   ament_add_gtest(test_canonical_link_state test/test_canonical_link_state.cpp)
+   ament_add_gtest(test_handler_lifetime test/test_handler_lifetime.cpp
+diff --git a/ros_gz_sim/include/ros_gz_sim/gz_simulation_interfaces.hpp b/ros_gz_sim/include/ros_gz_sim/gz_simulation_interfaces.hpp
+index fbd03d5..e634a38 100644
+--- a/ros_gz_sim/include/ros_gz_sim/gz_simulation_interfaces.hpp
++++ b/ros_gz_sim/include/ros_gz_sim/gz_simulation_interfaces.hpp
+@@ -16,6 +16,7 @@
+ #define ROS_GZ_SIM__GZ_SIMULATION_INTERFACES_HPP_
+ 
+ #include <memory>
++#include <exception>
+ 
+ #include <gz/utils/ImplPtr.hh>
+ #include <rclcpp/node.hpp>
+@@ -29,6 +30,12 @@ class GzSimulationInterfaces
+ public:
+   // Class constructor.
+   explicit GzSimulationInterfaces(std::shared_ptr<rclcpp::Node> node);
++  ~GzSimulationInterfaces();
++
++  // Stop creation before releasing the provider; join only after it is released.
++  void RequestStop();
++  // Returns any initialization error, which is also logged when it occurs.
++  std::exception_ptr Join();
+ 
+ private:
+   /// \internal
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp
+index 4b6d1b4..736f1f8 100644
+--- a/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp
++++ b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp
+@@ -38,13 +38,27 @@ namespace gz_simulation_interfaces
+ namespace components = gz::sim::components;
+ 
+ GazeboProxy::GazeboProxy(const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node)
+-: world_name_(world_name), ros_node_(ros_node), gz_node_(std::make_shared<gz::transport::Node>())
++: GazeboProxy(world_name, ros_node, nullptr)
+ {
++}
++
++GazeboProxy::GazeboProxy(
++  const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node,
++  std::shared_ptr<const std::atomic<bool>> stopping)
++: stopping_(std::move(stopping)), world_name_(world_name), ros_node_(ros_node),
++  gz_node_(std::make_shared<gz::transport::Node>())
++{
++  if (this->Stopping()) {
++    return;
++  }
+   if (!this->InitializeGazeboConnection()) {
++    if (this->Stopping()) {return;}
+     throw std::runtime_error("Could not initialize Gazebo connection");
+   }
+ 
++  if (this->Stopping()) {return;}
+   if (!this->WaitForCriticalServices()) {
++    if (this->Stopping()) {return;}
+     RCLCPP_ERROR(
+       ros_node->get_logger(),
+       "Critical services from Gazebo are not available. ROS Simulation Interfaces will not "
+@@ -54,14 +68,17 @@ GazeboProxy::GazeboProxy(const std::string world_name, std::shared_ptr<rclcpp::N
+   // TODO(azeey) Wait for critical services to be available (e.g. /world/*/create,
+   // /world/*/control) Request the initial state of the world. This will block until Gazebo is
+   // initialized
++  if (this->Stopping()) {return;}
+   gz::msgs::SerializedStepMap reply;
+   bool result;
+   if (!this->gz_node_->Request(this->PrefixTopic("state"), kGzServiceTimeoutMs, reply, result)) {
++    if (this->Stopping()) {return;}
+     RCLCPP_ERROR(
+       ros_node->get_logger(),
+       "Simulation interface timed out while waiting for Gazebo to initialize");
+     return;
+   } else {
++    if (this->Stopping()) {return;}
+     if (!result) {
+       RCLCPP_ERROR(
+         ros_node->get_logger(),
+@@ -100,7 +117,7 @@ bool GazeboProxy::WaitForGzService(
+   std::vector<gz::transport::ServicePublisher> publishers;
+   const auto start_time = std::chrono::system_clock::now();
+   bool found_service = false;
+-  while (true) {
++  while (!this->Stopping()) {
+     this->GzNode()->ServiceInfo(service, publishers);
+     if (!publishers.empty()) {
+       found_service = true;
+@@ -216,11 +233,13 @@ bool GazeboProxy::InitializeGazeboConnection()
+ 
+ bool GazeboProxy::WaitForCriticalServices()
+ {
++  if (this->Stopping()) {return false;}
+   bool have_all_services = true;
+   // Check that services from SceneBroadacaster are available
+   {
+     const auto state_service = this->PrefixTopic("state");
+     if (!this->WaitForGzService(state_service)) {
++      if (this->Stopping()) {return false;}
+       RCLCPP_ERROR_STREAM(
+         this->ros_node_->get_logger(),
+         "Required Gazebo service ["
+@@ -230,9 +249,11 @@ bool GazeboProxy::WaitForCriticalServices()
+     }
+   }
+ 
++  if (this->Stopping()) {return false;}
+   {
+     const auto control_service = this->PrefixTopic("control/state");
+     if (!this->WaitForGzService(control_service)) {
++      if (this->Stopping()) {return false;}
+       RCLCPP_ERROR_STREAM(
+         this->ros_node_->get_logger(),
+         "Gazebo service [" << control_service << "] is not available.");
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.hpp b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.hpp
+index af5256d..82a465e 100644
+--- a/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.hpp
++++ b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.hpp
+@@ -19,6 +19,7 @@
+ #include <gz/msgs/serialized_map.pb.h>
+ #include <gz/msgs/stringmsg_v.pb.h>
+ 
++#include <atomic>
+ #include <chrono>
+ #include <condition_variable>
+ #include <map>
+@@ -55,6 +56,9 @@ public:
+   /// \param[in] world_name The name of the Gazebo world that is being simulated.
+   /// \param[in] ros_node ROS node.
+   GazeboProxy(const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node);
++  GazeboProxy(
++    const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node,
++    std::shared_ptr<const std::atomic<bool>> stopping);
+ 
+   /// \brief Prefixes a given topic with the world name.
+   /// \param[in] topic The topic to be prefixed.
+@@ -138,6 +142,9 @@ public:
+   static constexpr unsigned int kGzStateUpdatedTimeoutMs{1000};
+ 
+ private:
++  bool Stopping() const {return this->stopping_ && this->stopping_->load();}
++  std::shared_ptr<const std::atomic<bool>> stopping_;
++
+   /// \brief Establish initial connection to the Gazebo server.
+   ///
+   /// This makes the initial service request to Gazebo to receive the name of the world being
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/gz_simulation_interfaces.cpp b/ros_gz_sim/src/gz_simulation_interfaces/gz_simulation_interfaces.cpp
+index dd35ba1..0168bca 100644
+--- a/ros_gz_sim/src/gz_simulation_interfaces/gz_simulation_interfaces.cpp
++++ b/ros_gz_sim/src/gz_simulation_interfaces/gz_simulation_interfaces.cpp
+@@ -38,6 +38,7 @@
+ #include "actions/simulate_steps.hpp"
+ #include "gazebo_proxy.hpp"
+ #include "handler_base.hpp"
++#include "initialization_thread.hpp"
+ #include "services/delete_entity.hpp"
+ #include "services/get_entities.hpp"
+ #include "services/get_entities_states.hpp"
+@@ -63,7 +64,10 @@ class GzSimulationInterfaces::Implementation
+ public:
+   explicit Implementation(std::shared_ptr<rclcpp::Node> node);
+ 
++  ~Implementation() noexcept;
+   void Run();
++  void RequestStop();
++  std::exception_ptr Join();
+   void UpdateStateFromMsg(const gz::msgs::SerializedStepMap & msg);
+   void CreateInterfaces();
+ 
+@@ -77,6 +81,7 @@ private:
+   std::string world_name_;
+   std::shared_ptr<GazeboProxy> gz_proxy_;
+   std::vector<std::unique_ptr<HandlerBase>> sim_interface_handles_;
++  InitializationThread initializer_;
+ };
+ 
+ GzSimulationInterfaces::Implementation::Implementation(std::shared_ptr<rclcpp::Node> node)
+@@ -84,22 +89,41 @@ GzSimulationInterfaces::Implementation::Implementation(std::shared_ptr<rclcpp::N
+ {
+ }
+ 
+-void GzSimulationInterfaces::Implementation::Run()
++GzSimulationInterfaces::Implementation::~Implementation() noexcept
+ {
+-  auto thread = std::thread([&] {
+-        try {
+-          this->gz_proxy_ = std::make_shared<GazeboProxy>(this->world_name_, this->ros_node_);
+-          this->CreateInterfaces();
+-        } catch (const std::exception & e) {
+-          RCLCPP_ERROR_STREAM(this->ros_node_->get_logger(), e.what());
+-        }
+-  });
++  this->RequestStop();
++  this->Join();
++}
++
++void GzSimulationInterfaces::Implementation::RequestStop()
++{
++  this->initializer_.RequestStop();
++}
++
++std::exception_ptr GzSimulationInterfaces::Implementation::Join()
++{
++  return this->initializer_.Join();
++}
+ 
+-  thread.detach();
++void GzSimulationInterfaces::Implementation::Run()
++{
++  this->initializer_.Start([this] {
++      if (this->initializer_.StopToken()->load()) {
++        return;
++      }
++      this->gz_proxy_ = std::make_shared<GazeboProxy>(
++        this->world_name_, this->ros_node_, this->initializer_.StopToken());
++      this->CreateInterfaces();
++    }, [this](const std::exception & e) {
++      RCLCPP_ERROR_STREAM(this->ros_node_->get_logger(), e.what());
++    });
+ }
+ 
+ void GzSimulationInterfaces::Implementation::CreateInterfaces()
+ {
++  if (this->initializer_.StopToken()->load()) {
++    return;
++  }
+   RCLCPP_INFO_STREAM(
+     this->ros_node_->get_logger(), "Creating services on " << this->ros_node_->get_name());
+ 
+@@ -121,8 +145,10 @@ void GzSimulationInterfaces::Implementation::CreateInterfaces()
+ template<typename Interface>
+ void GzSimulationInterfaces::Implementation::AddInterface()
+ {
+-  this->sim_interface_handles_.push_back(
+-    std::make_unique<Interface>(this->ros_node_, this->gz_proxy_));
++  this->initializer_.IfRunning([this] {
++    this->sim_interface_handles_.push_back(
++      std::make_unique<Interface>(this->ros_node_, this->gz_proxy_));
++  });
+ }
+ 
+ GzSimulationInterfaces::GzSimulationInterfaces(std::shared_ptr<rclcpp::Node> node)
+@@ -130,5 +156,16 @@ GzSimulationInterfaces::GzSimulationInterfaces(std::shared_ptr<rclcpp::Node> nod
+ {
+   this->dataPtr->Run();
+ }
++GzSimulationInterfaces::~GzSimulationInterfaces() = default;
++
++void GzSimulationInterfaces::RequestStop()
++{
++  this->dataPtr->RequestStop();
++}
++
++std::exception_ptr GzSimulationInterfaces::Join()
++{
++  return this->dataPtr->Join();
++}
+ }  // namespace gz_simulation_interfaces
+ }  // namespace ros_gz_sim
+diff --git a/ros_gz_sim/src/gz_simulation_interfaces/initialization_thread.hpp b/ros_gz_sim/src/gz_simulation_interfaces/initialization_thread.hpp
+new file mode 100644
+index 0000000..9b50f65
+--- /dev/null
++++ b/ros_gz_sim/src/gz_simulation_interfaces/initialization_thread.hpp
+@@ -0,0 +1,107 @@
++// Copyright 2025 Open Source Robotics Foundation, Inc.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#ifndef GZ_SIMULATION_INTERFACES__INITIALIZATION_THREAD_HPP_
++#define GZ_SIMULATION_INTERFACES__INITIALIZATION_THREAD_HPP_
++
++#include <atomic>
++#include <exception>
++#include <memory>
++#include <mutex>
++#include <thread>
++#include <utility>
++
++namespace ros_gz_sim
++{
++namespace gz_simulation_interfaces
++{
++// Owns initialization until it returns. Stop requests do not join: the caller
++// must first release any provider on which initialization is waiting.
++class InitializationThread
++{
++public:
++  ~InitializationThread() noexcept
++  {
++    this->RequestStop();
++    this->Join();
++  }
++
++  template<typename Work, typename Error>
++  void Start(Work work, Error error)
++  {
++    this->thread_ = std::thread([this, work, error] {
++        try {
++          work();
++        } catch (const std::exception & e) {
++          this->error_ = std::current_exception();
++          error(e);
++        }
++      });
++  }
++
++  void RequestStop()
++  {
++    // Publish cancellation before waiting for a constructor already in progress.
++    // Such a constructor may itself be waiting in cancellation-aware discovery.
++    this->stopped_->store(true);
++    std::lock_guard<std::mutex> lock(this->creation_mutex_);
++  }
++
++  std::exception_ptr Join()
++  {
++    if (this->thread_.joinable()) {
++      this->thread_.join();
++    }
++    return this->error_;
++  }
++
++  template<typename Work>
++  void IfRunning(Work work)
++  {
++    std::lock_guard<std::mutex> lock(this->creation_mutex_);
++    if (!this->stopped_->load()) {
++      work();
++    }
++  }
++
++  std::shared_ptr<const std::atomic<bool>> StopToken() const {return this->stopped_;}
++
++private:
++  std::shared_ptr<std::atomic<bool>> stopped_{std::make_shared<std::atomic<bool>>(false)};
++  std::mutex creation_mutex_;
++  std::thread thread_;
++  std::exception_ptr error_;
++};
++// Provider teardown must release a synchronous state request before joining.
++// Keep both ROS context and all interface-owned state alive until that join.
++template<typename Interfaces, typename Provider, typename ShutdownContext>
++std::exception_ptr ShutdownSimulationInterfaces(
++  Interfaces & interfaces, Provider & provider, ShutdownContext shutdown_context)
++{
++  if (interfaces) {
++    interfaces->RequestStop();
++  }
++  provider.reset();
++  std::exception_ptr error;
++  if (interfaces) {
++    error = interfaces->Join();
++  }
++  // Existing action handlers use context shutdown to finish their own workers.
++  shutdown_context();
++  interfaces.reset();
++  return error;
++}
++}  // namespace gz_simulation_interfaces
++}  // namespace ros_gz_sim
++#endif  // GZ_SIMULATION_INTERFACES__INITIALIZATION_THREAD_HPP_
+diff --git a/ros_gz_sim/src/gzserver.cpp b/ros_gz_sim/src/gzserver.cpp
+index 8254c36..47a8378 100644
+--- a/ros_gz_sim/src/gzserver.cpp
++++ b/ros_gz_sim/src/gzserver.cpp
+@@ -29,6 +29,7 @@
+ 
+ #include "ros_gz_sim/gz_simulation_interfaces.hpp"
+ #include "gz_simulation_interfaces/canonical_link_state.hpp"
++#include "gz_simulation_interfaces/initialization_thread.hpp"
+ 
+ namespace ros_gz_sim
+ {
+@@ -82,18 +83,23 @@ void GzServer::OnStart()
+   // TODO(azeey) Think about whether it makes sense to RunOnce paused here or wait for some
+   // critical services from Gazebo to become available before starting the ROS services
+   server->AddSystem(std::make_shared<gz_simulation_interfaces::CanonicalLinkState>());
+-  server->RunOnce(true);
++  if (!server->RunOnce(true)) {
++    RCLCPP_ERROR(this->get_logger(), "Initial Gazebo iteration failed or was cancelled");
++    server.reset();
++    rclcpp::shutdown();
++    return;
++  }
+   // TODO(azeey) Allow disabling simulation interfaces
+ 
+   this->dataPtr->sim_interfaces =
+     std::make_unique<gz_simulation_interfaces::GzSimulationInterfaces>(
+       this->create_sub_node(this->get_name()));
+   server->Run(true /*blocking*/, 0, false /*paused*/);
+-  server.reset();
+-  // Call shutdown before resetting sim_interfaces so that threads in sim_interfaces can gracefully
+-  // exit before being destructed.
+-  rclcpp::shutdown();
+-  this->dataPtr->sim_interfaces.reset();
++  const auto initialization_error = gz_simulation_interfaces::ShutdownSimulationInterfaces(
++    this->dataPtr->sim_interfaces, server, [] {rclcpp::shutdown();});
++  if (initialization_error) {
++    RCLCPP_ERROR(this->get_logger(), "Simulation interface initialization failed (see earlier error)");
++  }
+ }
+ 
+ }  // namespace ros_gz_sim
+diff --git a/ros_gz_sim/test/test_initialization_thread.cpp b/ros_gz_sim/test/test_initialization_thread.cpp
+new file mode 100644
+index 0000000..d947807
+--- /dev/null
++++ b/ros_gz_sim/test/test_initialization_thread.cpp
+@@ -0,0 +1,145 @@
++// Copyright 2025 Open Source Robotics Foundation, Inc.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//     http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#include <gtest/gtest.h>
++#include <condition_variable>
++#include <mutex>
++#include <stdexcept>
++#include <string>
++#include <vector>
++#include "initialization_thread.hpp"
++
++using ros_gz_sim::gz_simulation_interfaces::InitializationThread;
++
++TEST(InitializationThread, StopsBlockedInitializationBeforeLateCreation)
++{
++  InitializationThread worker;
++  std::mutex mutex;
++  std::condition_variable condition;
++  bool entered = false;
++  bool provider_released = false;
++  bool returned = false;
++  int created = 0;
++  worker.Start([&] {
++    {
++      std::unique_lock<std::mutex> lock(mutex);
++      entered = true;
++      condition.notify_all();
++      condition.wait(lock, [&] {return provider_released;});
++    }
++    worker.IfRunning([&] {++created;});
++    returned = true;
++  }, [](const std::exception &) {FAIL() << "unexpected initialization error";});
++  {
++    std::unique_lock<std::mutex> lock(mutex);
++    condition.wait(lock, [&] {return entered;});
++  }
++  worker.RequestStop();
++  EXPECT_TRUE(worker.StopToken()->load());
++  {
++    std::lock_guard<std::mutex> lock(mutex);
++    provider_released = true;
++  }
++  condition.notify_all();
++  worker.Join();
++  EXPECT_TRUE(returned);
++  EXPECT_EQ(0, created);
++}
++
++TEST(InitializationThread, NormalCompletionCreatesOnceAndJoins)
++{
++  InitializationThread worker;
++  int created = 0;
++  worker.Start([&] {worker.IfRunning([&] {++created;});},
++    [](const std::exception &) {FAIL() << "unexpected initialization error";});
++  worker.Join();
++  EXPECT_EQ(1, created);
++  EXPECT_FALSE(worker.StopToken()->load());
++}
++
++TEST(InitializationThread, DestructorJoinsBeforeOwnedStateIsDestroyed)
++{
++  bool returned = false;
++  {
++    InitializationThread worker;
++    const auto stop = worker.StopToken();
++    worker.Start([&returned, stop] {
++      while (!stop->load()) {std::this_thread::yield();}
++      returned = true;
++    }, [](const std::exception &) {FAIL() << "unexpected initialization error";});
++  }
++  EXPECT_TRUE(returned);
++}
++
++TEST(InitializationThread, RealErrorsReachExistingErrorHandler)
++{
++  InitializationThread worker;
++  std::string error;
++  worker.Start([] {throw std::runtime_error("connection failed");},
++    [&](const std::exception & e) {error = e.what();});
++  EXPECT_NE(nullptr, worker.Join());
++  EXPECT_EQ("connection failed", error);
++}
++
++TEST(InitializationThread, OwnerReleasesProviderBeforeJoinAndContextShutdown)
++{
++  std::vector<std::string> events;
++  struct FakeInterfaces
++  {
++    std::vector<std::string> & events;
++    void RequestStop() {events.push_back("stop");}
++    std::exception_ptr Join() {events.push_back("join"); return nullptr;}
++    ~FakeInterfaces() {events.push_back("interfaces destroyed");}
++  };
++  struct FakeProvider
++  {
++    std::vector<std::string> & events;
++    ~FakeProvider() {events.push_back("provider released");}
++  };
++  auto interfaces = std::make_unique<FakeInterfaces>(FakeInterfaces{events});
++  auto provider = std::make_unique<FakeProvider>(FakeProvider{events});
++  events.clear();
++  EXPECT_EQ(nullptr, ros_gz_sim::gz_simulation_interfaces::ShutdownSimulationInterfaces(
++    interfaces, provider, [&] {events.push_back("context shutdown");}));
++  EXPECT_EQ((std::vector<std::string>{"stop", "provider released", "join",
++    "context shutdown", "interfaces destroyed"}), events);
++}
++
++TEST(InitializationThread, StopReachesAnAlreadyStartedCreationBeforeWaitingForIt)
++{
++  InitializationThread worker;
++  std::mutex mutex;
++  std::condition_variable condition;
++  bool entered = false;
++  const auto stop = worker.StopToken();
++  worker.Start([&] {
++    worker.IfRunning([&] {
++      {
++        std::lock_guard<std::mutex> lock(mutex);
++        entered = true;
++      }
++      condition.notify_all();
++      while (!stop->load()) {std::this_thread::yield();}
++    });
++  }, [](const std::exception &) {FAIL() << "unexpected initialization error";});
++  {
++    std::unique_lock<std::mutex> lock(mutex);
++    condition.wait(lock, [&] {return entered;});
++  }
++  worker.RequestStop();
++  worker.Join();
++  bool late_creation = false;
++  worker.IfRunning([&] {late_creation = true;});
++  EXPECT_FALSE(late_creation);
++}

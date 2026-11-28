@@ -1,7 +1,7 @@
 # Graph Report - /home/stefi/DyNAMO/DyNAMO-Ridgeback  (2026-11-28)
 
 ## Corpus Check
-- Large corpus: 853 files · ~1,230,697 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
+- Large corpus: 854 files · ~1,231,427 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
 
 ## Summary
 - 8009 nodes · 16938 edges · 439 communities (373 shown, 66 thin omitted)

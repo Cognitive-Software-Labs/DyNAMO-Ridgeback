@@ -1,6 +1,6 @@
 # BENCHMARKING — Gazebo early-stop intent and initialization
 
-Status: **in progress; core correction implemented, native acceptance failed**. The
+Status: **in progress; core and ROS ownership corrections implemented; latest native attempt failed**. The
 [maintained startup patch](../project/gazebo_startup_shutdown.md) owns the
 implemented contract and focused CPU proof. GUI early stop and combined live
 qualification remain open. The first corrected native probe still requires
@@ -110,11 +110,12 @@ untraced control. A failed attach or a non-reproducing retry is not a diagnosis.
 
 ## Phase 3: smallest supported correction
 
-The state-sync diagnostic identifies two next corrections. B prepares
+The state-sync diagnostic identifies two ownership corrections. B prepares
 `gz_sim_scene_state_shutdown.patch` after the Sensors and process-signal patches:
 wake/drain the state callback before CV/message/mutex destruction, preserving
-normal state requests and ordinary timeouts. A prepares
-`ros_gz_sim_initialization_shutdown.patch` after the existing three ros_gz patches:
+normal state requests and ordinary timeouts. The companion
+`ros_gz_sim_initialization_shutdown.patch`, after the existing three ros_gz patches,
+is implemented with [11 passing focused cases](../project/gazebo_startup_shutdown.md#ros-initializer-ownership):
 request initialization stop, destroy the provider so pending requests can return,
 join the initializer, shut down ROS context, then destroy interfaces/handlers.
 Do not join before a blocked provider request can return. Preserve the existing
