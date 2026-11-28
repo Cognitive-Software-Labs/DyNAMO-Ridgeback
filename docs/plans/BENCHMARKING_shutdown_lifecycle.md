@@ -54,14 +54,14 @@ harness failures. The remaining live matrices are held at these failures.
 
 ## Parallel work and integration
 
-Two agents can address the startup failures concurrently with separate source
-ownership. Their component verdicts are independent; a clean public startup
-cancellation requires both corrections.
+Two agents address the remaining ownership failures with separate source
+boundaries. Their component verdicts are independent; clean native startup
+cancellation requires both corrections as well as the implemented core/gate fixes.
 
 | Owner | Assignment | Source boundary |
 |---|---|---|
-| Agent A | [Readiness-gate cancellation](BENCHMARKING_readiness_gate_cancellation.md) | Shared `launch_wait` executable, benchmark gate exit callback and focused autonomy tests |
-| Agent B | [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md) | Gazebo server/GUI startup and the owning adapter or pinned dependency sources |
+| Agent A | Completed [readiness correction](BENCHMARKING_readiness_gate_cancellation.md); [ROS initializer lifetime](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) | Separate pinned ros_gz clone: owned initializer, stop/join/owner order and focused tests |
+| Agent B | [Gazebo state-callback teardown](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) | Separate pinned gz-sim clone: SceneBroadcaster cancellation/drain and focused tests |
 | Integration owner | Combine reviewed changes and qualify the complete route | Shared dependency registration, build/install outputs, current references, backlog and archived evidence |
 
 Use separate worktrees or disposable dependency clones for implementation and
@@ -80,12 +80,12 @@ GPU/render access and domain availability for each live slot. Use dedicated
 ROS domains, Gazebo partitions and evidence directories. Preserve other users'
 jobs; sweep validation uses `--skip-preflight-cleanup` rather than broad cleanup.
 
-A proves gate exit/cleanup and no downstream startup on cancellation without
-requiring B's simulator correction. B proves each native process responds to
-early stop within the existing bounds without requiring A's gate correction.
-An A-only full job can still fail on Gazebo escalation; a B-only full job can
-still fail on gate status 254. Neither outcome alone invalidates the other
-agent's demonstrated component result.
+The readiness gate already has independent exit/cleanup and guarded-startup
+proof. A now proves initializer ownership, stop/join and owner teardown order;
+B proves cancellation and lifetime-safe drain of provider state callbacks.
+Neither new component proof alone qualifies the complete native application.
+Retain the failed state-sync schedule and require a combined frozen rerun before
+advancing the remaining matrices.
 
 The integration owner then applies both reviewed changes between runs, verifies
 the exact dependency stack, builds affected packages and freezes source,

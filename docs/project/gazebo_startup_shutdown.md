@@ -98,6 +98,13 @@ The matrix stopped there; the remaining repetitions and uninstrumented controls
 were not run. Do not infer that SIGTERM caused destruction to progress: its
 recorded return precedes the escalation.
 
+A subsequent phase probe locates this wait in condition-variable destruction
+while the live initial-state callback waits. Node deletion and ROS shutdown are
+short; the initializer is detached and completion before interface destruction
+is not established. Correct callback wake/drain before protected-field teardown,
+and own/join initialization before context or interface destruction. Existing
+action handlers still require context shutdown before handler destruction.
+
 Resolve this separate adapter/teardown boundary before repeating both native
 stop schedules within the existing five-second SIGINT allowance. GUI and the
 complete public startup/completion/cancellation route also require separate
@@ -106,4 +113,5 @@ owns those remaining gates.
 
 ## Archived evidence
 
+- [Initial-state wait and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop proof and remaining native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)

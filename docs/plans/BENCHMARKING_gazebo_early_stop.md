@@ -39,12 +39,13 @@ steady-state non-exits. Dated details remain in archived evidence below.
 
 | Owner | Responsibility |
 |---|---|
-| B | Isolated Gazebo/ros_gz dependency investigation, private probes and evidence, mechanism-backed patch candidate |
-| A | Readiness executable and `target_benchmark_config.launch.py`; B does not edit them |
+| B | Gazebo SceneBroadcaster state-callback cancellation/drain patch and its focused proof in a private gz-sim clone |
+| A | Completed readiness correction; ROS initializer ownership/stop/join patch and focused proof in a separate private ros_gz clone |
 | Parent/integration owner | Shared checker mappings, dependency documentation, current references, archive/index, integrated build and combined validation |
 
-B may edit isolated clones of pinned `src/gz-sim` and/or `src/ros_gz` only after
-identifying the owning layer. A backend Gazebo launch change is in scope only
+B owns the pinned `src/gz-sim` correction; A owns the pinned `src/ros_gz`
+initializer correction. Neither edits the other's product source. A backend
+Gazebo launch change is in scope only
 if evidence places the defect there. Preserve other workers' edits, nested
 patches, retained captures and jobs. Coordinate any additional shared-file need
 with the parent before editing; do not expand into estimator or model changes.
@@ -109,6 +110,23 @@ untraced control. A failed attach or a non-reproducing retry is not a diagnosis.
 
 ## Phase 3: smallest supported correction
 
+The state-sync diagnostic identifies two next corrections. B prepares
+`gz_sim_scene_state_shutdown.patch` after the Sensors and process-signal patches:
+wake/drain the state callback before CV/message/mutex destruction, preserving
+normal state requests and ordinary timeouts. A prepares
+`ros_gz_sim_initialization_shutdown.patch` after the existing three ros_gz patches:
+request initialization stop, destroy the provider so pending requests can return,
+join the initializer, shut down ROS context, then destroy interfaces/handlers.
+Do not join before a blocked provider request can return. Preserve the existing
+context-before-action-handler-destruction contract and logged-only initializer
+error policy; no new process-status API belongs to these ownership fixes.
+
+Prepare source and lightweight tests in parallel. Serialize all compilations,
+builds and live checks. Component proof is independent; combined native
+acceptance requires both corrections. A new helper's absence on the baseline
+is not a behavioral red test; retain the demonstrated native failure and prove
+the production primitive and owner wiring rather than a copied protocol.
+
 Require a reproducible failing phase schedule and a credible ownership/state
 mechanism before proposing a change. Prefer a deterministic CPU regression for
 the lost-state transition when feasible; preserve an integration reproducer for
@@ -170,6 +188,7 @@ never report an untested correction or held case as an all-clear.
 
 ## Archived evidence
 
+- [State callback and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop correction and separate native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Untraced startup-cancellation failure and normal recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 - [Handler-lifetime correction and remaining traced non-exits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
