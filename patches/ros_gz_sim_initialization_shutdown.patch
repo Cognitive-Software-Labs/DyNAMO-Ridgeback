@@ -3,13 +3,13 @@ index 8e89bb7..ab48a4f 100644
 --- a/ros_gz_sim/CMakeLists.txt
 +++ b/ros_gz_sim/CMakeLists.txt
 @@ -257,9 +257,13 @@ if(BUILD_TESTING)
- 
+
    # GTest
    find_package(ament_cmake_gtest REQUIRED)
 +  find_package(Threads REQUIRED)
    find_package(launch_testing_ament_cmake REQUIRED)
    ament_find_gtest()
- 
+
 +  ament_add_gtest(test_initialization_thread test/test_initialization_thread.cpp TIMEOUT 15)
 +  target_include_directories(test_initialization_thread PRIVATE src/gz_simulation_interfaces)
 +  target_link_libraries(test_initialization_thread Threads::Threads)
@@ -22,10 +22,10 @@ index fbd03d5..e634a38 100644
 +++ b/ros_gz_sim/include/ros_gz_sim/gz_simulation_interfaces.hpp
 @@ -16,6 +16,7 @@
  #define ROS_GZ_SIM__GZ_SIMULATION_INTERFACES_HPP_
- 
+
  #include <memory>
 +#include <exception>
- 
+
  #include <gz/utils/ImplPtr.hh>
  #include <rclcpp/node.hpp>
 @@ -29,6 +30,12 @@ class GzSimulationInterfaces
@@ -38,7 +38,7 @@ index fbd03d5..e634a38 100644
 +  void RequestStop();
 +  // Returns any initialization error, which is also logged when it occurs.
 +  std::exception_ptr Join();
- 
+
  private:
    /// \internal
 diff --git a/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp
@@ -47,7 +47,7 @@ index 4b6d1b4..736f1f8 100644
 +++ b/ros_gz_sim/src/gz_simulation_interfaces/gazebo_proxy.cpp
 @@ -38,13 +38,27 @@ namespace gz_simulation_interfaces
  namespace components = gz::sim::components;
- 
+
  GazeboProxy::GazeboProxy(const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node)
 -: world_name_(world_name), ros_node_(ros_node), gz_node_(std::make_shared<gz::transport::Node>())
 +: GazeboProxy(world_name, ros_node, nullptr)
@@ -67,7 +67,7 @@ index 4b6d1b4..736f1f8 100644
 +    if (this->Stopping()) {return;}
      throw std::runtime_error("Could not initialize Gazebo connection");
    }
- 
+
 +  if (this->Stopping()) {return;}
    if (!this->WaitForCriticalServices()) {
 +    if (this->Stopping()) {return;}
@@ -102,7 +102,7 @@ index 4b6d1b4..736f1f8 100644
      if (!publishers.empty()) {
        found_service = true;
 @@ -216,11 +233,13 @@ bool GazeboProxy::InitializeGazeboConnection()
- 
+
  bool GazeboProxy::WaitForCriticalServices()
  {
 +  if (this->Stopping()) {return false;}
@@ -118,7 +118,7 @@ index 4b6d1b4..736f1f8 100644
 @@ -230,9 +249,11 @@ bool GazeboProxy::WaitForCriticalServices()
      }
    }
- 
+
 +  if (this->Stopping()) {return false;}
    {
      const auto control_service = this->PrefixTopic("control/state");
@@ -134,7 +134,7 @@ index af5256d..82a465e 100644
 @@ -19,6 +19,7 @@
  #include <gz/msgs/serialized_map.pb.h>
  #include <gz/msgs/stringmsg_v.pb.h>
- 
+
 +#include <atomic>
  #include <chrono>
  #include <condition_variable>
@@ -146,12 +146,12 @@ index af5256d..82a465e 100644
 +  GazeboProxy(
 +    const std::string world_name, std::shared_ptr<rclcpp::Node> ros_node,
 +    std::shared_ptr<const std::atomic<bool>> stopping);
- 
+
    /// \brief Prefixes a given topic with the world name.
    /// \param[in] topic The topic to be prefixed.
 @@ -138,6 +142,9 @@ public:
    static constexpr unsigned int kGzStateUpdatedTimeoutMs{1000};
- 
+
  private:
 +  bool Stopping() const {return this->stopping_ && this->stopping_->load();}
 +  std::shared_ptr<const std::atomic<bool>> stopping_;
@@ -174,26 +174,26 @@ index dd35ba1..0168bca 100644
 @@ -63,7 +64,10 @@ class GzSimulationInterfaces::Implementation
  public:
    explicit Implementation(std::shared_ptr<rclcpp::Node> node);
- 
+
 +  ~Implementation() noexcept;
    void Run();
 +  void RequestStop();
 +  std::exception_ptr Join();
    void UpdateStateFromMsg(const gz::msgs::SerializedStepMap & msg);
    void CreateInterfaces();
- 
+
 @@ -77,6 +81,7 @@ private:
    std::string world_name_;
    std::shared_ptr<GazeboProxy> gz_proxy_;
    std::vector<std::unique_ptr<HandlerBase>> sim_interface_handles_;
 +  InitializationThread initializer_;
  };
- 
+
  GzSimulationInterfaces::Implementation::Implementation(std::shared_ptr<rclcpp::Node> node)
 @@ -84,22 +89,41 @@ GzSimulationInterfaces::Implementation::Implementation(std::shared_ptr<rclcpp::N
  {
  }
- 
+
 -void GzSimulationInterfaces::Implementation::Run()
 +GzSimulationInterfaces::Implementation::~Implementation() noexcept
  {
@@ -218,7 +218,7 @@ index dd35ba1..0168bca 100644
 +{
 +  return this->initializer_.Join();
 +}
- 
+
 -  thread.detach();
 +void GzSimulationInterfaces::Implementation::Run()
 +{
@@ -233,7 +233,7 @@ index dd35ba1..0168bca 100644
 +      RCLCPP_ERROR_STREAM(this->ros_node_->get_logger(), e.what());
 +    });
  }
- 
+
  void GzSimulationInterfaces::Implementation::CreateInterfaces()
  {
 +  if (this->initializer_.StopToken()->load()) {
@@ -241,7 +241,7 @@ index dd35ba1..0168bca 100644
 +  }
    RCLCPP_INFO_STREAM(
      this->ros_node_->get_logger(), "Creating services on " << this->ros_node_->get_name());
- 
+
 @@ -121,8 +145,10 @@ void GzSimulationInterfaces::Implementation::CreateInterfaces()
  template<typename Interface>
  void GzSimulationInterfaces::Implementation::AddInterface()
@@ -253,7 +253,7 @@ index dd35ba1..0168bca 100644
 +      std::make_unique<Interface>(this->ros_node_, this->gz_proxy_));
 +  });
  }
- 
+
  GzSimulationInterfaces::GzSimulationInterfaces(std::shared_ptr<rclcpp::Node> node)
 @@ -130,5 +156,16 @@ GzSimulationInterfaces::GzSimulationInterfaces(std::shared_ptr<rclcpp::Node> nod
  {
@@ -390,11 +390,11 @@ index 8254c36..47a8378 100644
 --- a/ros_gz_sim/src/gzserver.cpp
 +++ b/ros_gz_sim/src/gzserver.cpp
 @@ -29,6 +29,7 @@
- 
+
  #include "ros_gz_sim/gz_simulation_interfaces.hpp"
  #include "gz_simulation_interfaces/canonical_link_state.hpp"
 +#include "gz_simulation_interfaces/initialization_thread.hpp"
- 
+
  namespace ros_gz_sim
  {
 @@ -82,18 +83,23 @@ void GzServer::OnStart()
@@ -409,7 +409,7 @@ index 8254c36..47a8378 100644
 +    return;
 +  }
    // TODO(azeey) Allow disabling simulation interfaces
- 
+
    this->dataPtr->sim_interfaces =
      std::make_unique<gz_simulation_interfaces::GzSimulationInterfaces>(
        this->create_sub_node(this->get_name()));
@@ -425,7 +425,7 @@ index 8254c36..47a8378 100644
 +    RCLCPP_ERROR(this->get_logger(), "Simulation interface initialization failed (see earlier error)");
 +  }
  }
- 
+
  }  // namespace ros_gz_sim
 diff --git a/ros_gz_sim/test/test_initialization_thread.cpp b/ros_gz_sim/test/test_initialization_thread.cpp
 new file mode 100644
