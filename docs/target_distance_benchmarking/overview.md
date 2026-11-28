@@ -123,8 +123,14 @@ bounded process stop do not establish complete scene cleanup or a clean SDK stop
 
 The readiness correction has independent CPU-only ROS and launch-callback proof,
 including status 130 through `ros2 run` and no downstream startup on cancellation.
-Gazebo's startup server/GUI SIGTERM escalation remains a separate open failure;
-the complete corrected single-run startup route still needs combined validation.
+Gazebo's server stop-overwrite defect has a maintained
+[process-signal startup patch](../project/gazebo_startup_shutdown.md), with
+four failing-before cancellation cases and nine passing corrected CPU regressions.
+The first corrected native probe stops its simulation run immediately but still
+needs SIGTERM after an approximately five-second state-sync/destruction wait;
+native application acceptance remains failed and the matrix stopped there.
+GUI early-stop handling and the complete corrected single-run startup route
+still need separate validation.
 Configuration-before-environment ordering and fresh normal recovery passed on
 the preceding implementation. The remaining live edge cases stay held until
 this startup schedule passes without escalation.
@@ -171,6 +177,7 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
 
 ## Archived evidence
 
+- [Gazebo core startup-stop correction and remaining native failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Readiness cancellation, wrapper status and guarded startup](../../archive/engineering/2026-11-27-readiness-cancellation.md)
 - [Untraced startup-cancellation failure, independent control and fresh recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 

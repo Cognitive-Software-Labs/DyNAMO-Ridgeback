@@ -1,6 +1,10 @@
 # BENCHMARKING — Gazebo early-stop intent and initialization
 
-Status: **planned; implementation and live probes not started**.
+Status: **in progress; core correction implemented, native acceptance failed**. The
+[maintained startup patch](../project/gazebo_startup_shutdown.md) owns the
+implemented contract and focused CPU proof. GUI early stop and combined live
+qualification remain open. The first corrected native probe still requires
+SIGTERM after a state-sync/destruction wait; remaining repetitions are held.
 This is agent B's bounded investigation plan under the
 [shutdown lifecycle plan](BENCHMARKING_shutdown_lifecycle.md).
 Agent A separately owns [readiness-gate cancellation](BENCHMARKING_readiness_gate_cancellation.md).
@@ -16,14 +20,20 @@ possible. Preserve normal completion and active-cancellation behavior.
 The retained startup schedule fails before scene operations or capture:
 configuration-before-environment ordering holds, but server and GUI require
 launch-internal SIGTERM after their five-second SIGINT grace. The readiness
-gate's independent status 254 belongs to A. The existing handler-lifetime
+gate's independent status 254 is corrected by A. The existing handler-lifetime
 correction remains applied; these are different failure boundaries.
 
-Server `Stop()` clearing `running` before a later `Run()` sets it again is a
-candidate mechanism. GUI initialization before its event loop is another
-candidate boundary. Neither proves overwritten stop intent or a safe fix.
-Separate server and GUI results, and preserve the distinction from the older
-traced steady-state non-exits. Dated details remain in archived evidence below.
+Native phase probes demonstrate completed server stop intent being overwritten
+both before blocking `Run()` and inside the runner startup boundary. The
+maintained patch preserves process termination across both transitions while
+keeping ordinary API stop/restart available; focused CPU regressions pass.
+The first corrected native probe returns from `Run` immediately, but destruction
+takes about five seconds while state synchronization times out; the process
+still requires SIGTERM. Stop the matrix and investigate that separate boundary
+before resuming repetitions or normal/active/recovery controls.
+GUI initialization before its event loop remains a candidate boundary without
+a demonstrated cause. Preserve the distinction from the older traced
+steady-state non-exits. Dated details remain in archived evidence below.
 
 ## Ownership and parallel work
 
@@ -160,5 +170,6 @@ never report an untested correction or held case as an all-clear.
 
 ## Archived evidence
 
+- [Core startup-stop correction and separate native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Untraced startup-cancellation failure and normal recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 - [Handler-lifetime correction and remaining traced non-exits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)

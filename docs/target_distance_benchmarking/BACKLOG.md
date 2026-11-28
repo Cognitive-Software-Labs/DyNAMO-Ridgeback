@@ -220,8 +220,12 @@ The ordinary single-run route passes three normal and three active stops with
 complete cleanup; this does not close the traced schedules or other entrypoints.
 The interrupted readiness gate now returns 130 through `ros2 run`, cleans its
 resources, and prevents downstream benchmark startup during shutdown; independent
-CPU-only ROS and callback checks pass. The server/GUI startup SIGTERM escalation
-remains open. Validate the combined corrected startup route before advancing the
+CPU-only ROS and callback checks pass. The server's demonstrated stop-overwrite
+defect has a [maintained correction and CPU regressions](../project/gazebo_startup_shutdown.md);
+the first corrected native probe still needs SIGTERM after an initial-state
+sync/destruction wait, despite immediate run return. GUI early stop and combined
+public-route qualification remain open. Validate
+the corrected startup route before advancing the
 held pending-request, repeated-signal, child-death, Isaac and sweep edge cases. The
 [readiness-gate plan](../plans/BENCHMARKING_readiness_gate_cancellation.md) and
 [early-stop plan](../plans/BENCHMARKING_gazebo_early_stop.md) have separate agent
@@ -245,6 +249,7 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
+- [Gazebo startup-stop correction and retained native escalation](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Readiness cancellation and guarded startup proof](../../archive/engineering/2026-11-27-readiness-cancellation.md)
 - [Startup-cancellation failures without tracing, clean recovery and held matrix](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
 
