@@ -356,9 +356,12 @@ velocity_smoother:
     - 1.0
     - 1.0
     - 2.0
+    # Leader following brakes harder than it accelerates: the leader's speed
+    # is known about half a second late, and at 1 m/s^2 the robot ran on into
+    # a leader who had slowed or turned back.
     max_decel:
-    - -1.0
-    - -1.0
+    - -2.5
+    - -2.5
     - -2.0
     odom_topic: platform/odom/filtered
     odom_duration: 0.1

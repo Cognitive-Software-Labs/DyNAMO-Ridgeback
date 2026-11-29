@@ -8,7 +8,11 @@ clock (simulation time in simulation):
 * ``status``: follow_controller's ``mode:reason``;
 * ``monitor``: collision-monitor action changes (STOP counts as a safety stop);
 * ``odom``: the robot's odometry pose, so metrics can map odometry-frame
-  targets through simulator truth even when odometry drifts.
+  targets through simulator truth even when odometry drifts;
+* ``cmd``: the velocity command at each stage (``mppi`` from the controller,
+  ``nav`` after follow_controller, ``out`` after the smoother and collision
+  monitor), and ``limit``: people_predictor's speed limit, so a slow robot
+  can be traced to the stage that slowed it.
 
 Stops on SIGINT or SIGTERM and flushes on exit.
 """
@@ -20,7 +24,8 @@ import signal
 
 def main(argv=None):
     import rclpy
-    from nav2_msgs.msg import CollisionMonitorState
+    from geometry_msgs.msg import TwistStamped
+    from nav2_msgs.msg import CollisionMonitorState, SpeedLimit
     from nav_msgs.msg import Odometry
     from rclpy.node import Node
     from rclpy.parameter import Parameter
@@ -70,6 +75,13 @@ def main(argv=None):
     node.create_subscription(String, 'leader_follow/follow_status', lambda m: write('status', status=m.data), 50)
     node.create_subscription(CollisionMonitorState, 'collision_monitor_state', on_monitor, 50)
     node.create_subscription(Odometry, args.odom_topic, on_odom, 50)
+    for stage, topic in (('mppi', 'cmd_vel_mppi'), ('nav', 'cmd_vel_nav'), ('out', 'cmd_vel')):
+        node.create_subscription(
+            TwistStamped, topic,
+            lambda m, stage=stage: write('cmd', stage=stage, vx=round(m.twist.linear.x, 3),
+                                         vy=round(m.twist.linear.y, 3), wz=round(m.twist.angular.z, 3)), 50)
+    node.create_subscription(SpeedLimit, 'speed_limit',
+                             lambda m: write('limit', speed=round(m.speed_limit, 3)), 50)
 
     def stop(*_):
         raise KeyboardInterrupt

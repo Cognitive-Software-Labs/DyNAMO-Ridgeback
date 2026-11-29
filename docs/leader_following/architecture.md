@@ -55,6 +55,9 @@ ros2 launch ridgeback_leader_follow leader_identity.launch.py namespace:=r100_00
 | `recovery_margin` | `0.05` | Minimum similarity separation from competing recovery candidates |
 | `tf_wait_timeout` | `0.25` | Seconds to queue an observation for exact-stamp TF before failing closed |
 | `acquire_distance_tolerance`, `acquire_lateral_tolerance` | `0.0`, `0.0` | Optional geometric tie tolerances; selected F3 profile supplies its configured values |
+| `reidentify_frames`, `reidentify_threshold`, `reidentify_margin` | `0`, `0.75`, `0.05` | Recovering a leader lost for over 3 s by appearance: messages one person must be the only match, the similarity to the leader they need, and how far that must exceed their similarity to any remembered bystander. 0 messages keeps a long loss permanent; `follow_leader.launch.py` uses 10 |
+| `view_gallery_size`, `view_isolation` | `0`, `1.0` | Views of the leader unlike the stored ones, kept while the track has passed the continuity check for 5 messages and nobody else is within this many metres; they then count as the leader. `follow_leader.launch.py` uses 24 |
+| `low_confidence_hold` | `0.0` | Seconds a `LOCKED` track may stay below `continuity_min_confidence` after its last confident observation, while its position still fits its motion and nobody competes for it. `follow_leader.launch.py` uses 0.5 |
 
 Behaviour:
 
@@ -111,22 +114,46 @@ the tree replans at 5 Hz. The goal leads the leader's smoothed velocity by
 leader's speed and trailed by a constant gap. Within
 `follow_distance + hold_tolerance` the robot only turns to face the leader.
 
-It cancels navigation, which stops the robot, whenever the state is not
-`LOCKED`, is older than `stale_timeout`, is not in `global_frame`, or the robot
-pose is unavailable. Nav2 supplies planning, obstacle clearance, speed limits
+Only a `LOCKED` state starts or sustains following. When the lock drops while
+the robot is following, it keeps following the last `LOCKED` position, carried
+forward at the leader's estimated velocity, for `coast_time`; perception gaps
+of 0.3–0.4 s are common and previously cancelled and restarted navigation each
+time. After that, or when the `LOCKED` state is older than `stale_timeout`, is
+not in `global_frame`, or the robot pose is unavailable, it cancels
+navigation, which stops the robot. A stopped robot that has lost its leader
+does not translate but looks for them: for a few seconds it faces where the
+leader was heading (the last position carried forward `search_lead` seconds),
+then turns at `search_rate` in the direction they were moving until
+`search_time` after the last lock. Nav2 supplies planning, obstacle clearance
 and the collision monitor.
 
 The controller server publishes `cmd_vel_mppi`. While following or holding,
 `follow_controller` replaces its turn rate with `heading_gain` times the
 leader's bearing error, limited to `max_heading_rate`, and republishes it on
 `cmd_vel_nav`. The holonomic base then keeps the camera on the leader while
-MPPI steers translation around people. While following, it also caps the
-translation speed at the leader's pace: the leader's velocity away from the
-robot plus `pace_gain` per metre beyond `follow_distance`, at most
-`max_pace`, keeping MPPI's direction. The robot slows and stops with the
-leader, and a leader who turns back toward the robot stops it rather than
-raising the cap. The cap only lowers MPPI's speed. Otherwise the command
-passes through unchanged. `leader_follow/follow_status` publishes
+MPPI steers translation around people. While following, it also sets the
+translation speed, keeping MPPI's direction: MPPI chose about 0.2–0.5 m/s on
+the short, moving follow goal whatever the gap, and restarted from zero after
+every cancelled goal. The pace is the leader's velocity away from the robot
+plus `pace_gain` per metre beyond `follow_distance`, at most `max_pace` and
+people_predictor's `speed_limit`. The leader's velocity is the lower of a
+smooth and a quick estimate, and counts less inside the follow distance (not
+at all 0.3 m inside it), because it lags when the leader turns or slows. The
+pace limits how fast the gap closes, not how fast the robot moves: only the
+part of MPPI's direction that points at the leader counts, so a robot cutting
+a corner toward where the leader is heading does not run into them. Sideways
+speed stays within `max_lateral_speed`; a reversing or near-zero MPPI command
+is only capped, never sped up. The robot slows and stops with the leader, and
+a leader who turns back toward the robot stops it. The pace is also held to
+the speed from which the robot can still stop `stop_distance` from the
+leader after `reaction_time` at `braking`, because the leader's motion
+arrives about half a second late and a tracked person who turns back is
+first reported as still walking away; the gap therefore grows with speed
+(about 1.7 m behind a 0.8 m/s leader). While following or holding, a leader
+closer than `follow_distance - retreat_margin` makes the robot back straight
+away from them at `retreat_gain` per metre, up to `max_retreat`; the
+collision monitor still guards that motion. Outside following the
+command passes through unchanged. `leader_follow/follow_status` publishes
 `following`, `holding` or `stopped` with its reason.
 
 | Parameter | Default | Meaning |
@@ -136,7 +163,12 @@ passes through unchanged. `leader_follow/follow_status` publishes
 | `lead_time` | `1.5` | Seconds of predicted leader motion added to the goal |
 | `stale_timeout` | `0.5` | Seconds before a missing `LOCKED` state stops the robot |
 | `heading_gain`, `max_heading_rate` | `2.0`, `1.0` | Turn toward the leader: rad/s per rad of bearing error, and its limit |
-| `pace_matching`, `pace_gain`, `max_pace` | `true`, `0.8`, `1.3` | Cap translation at the leader's receding speed plus this gain per metre of gap error, and its limit |
+| `coast_time` | `1.0` | Seconds a dropped lock is bridged on the last `LOCKED` position and velocity; 0 stops at once |
+| `search_time`, `search_lead`, `search_rate` | `20.0`, `2.0`, `0.6` | After a loss: seconds of turning in place, seconds the last position is carried forward, and the sweep rate (rad/s) |
+| `pace_matching`, `pace_gain`, `max_pace` | `true`, `0.8`, `1.3` | Drive at the leader's receding speed plus this gain per metre of gap error, and its limit |
+| `stop_distance`, `reaction_time`, `braking` | `0.95`, `0.5`, `1.0` | Approach-speed limit: metres to stop short of the leader, seconds of delay, and the base's braking (m/s²) |
+| `retreat_margin`, `retreat_gain`, `max_retreat` | `0.1`, `1.5`, `0.4` | Backing away from a leader inside the follow distance |
+| `max_lateral_speed` | `0.5` | Sideways speed limit when the pace speeds MPPI's command up |
 | `global_frame`, `base_frame` | `odom`, `base_link` | Goal frame and robot frame |
 
 Whenever the controller server is silent for 0.15 s (navigation cancelled,
@@ -225,8 +257,8 @@ the open hall for 40 s (`--seed`, default 0), clear of furniture and of the
 other walkers. In `wander` the other walkers stand once their 24 s routes end.
 `roam` keeps all of them moving for 60 s, each walking its route forward and
 back, which preserves their spacing. Its leader takes 2–4.5 m legs with turns
-up to 120°, a new pace of 0.6–1.35 m/s per stretch, and 1–3 s stops at about a
-third of the corners. Routes that would walk the leader within 0.9 m of a
+up to 120° and never stops: a new pace of 0.6–1.35 m/s is drawn every 3–7 m
+and the pace eases from one to the next. Routes that would walk the leader within 0.9 m of a
 simulated follower are rejected (`--seed` as for `wander`).
 
 `tools/run_leader_follow_sim` runs one simulation with the follow stack in a
@@ -251,7 +283,10 @@ follow-stack log, `follow_recorder` events (`.events.jsonl`) and the
 ## Following metrics
 
 `follow_recorder` logs the leader state, follow status, collision-monitor
-actions and odometry during a run. `follow_metrics RUN...` scores runs against
+actions and odometry during a run, and the velocity command at each stage
+(`mppi` from the controller, `nav` after `follow_controller`, `out` after the
+smoother and collision monitor) with people_predictor's speed limit, so a slow
+robot can be traced to the stage that slowed it. `follow_metrics RUN...` scores runs against
 simulator truth with the plan's metrics: correct-lock fraction, wrong-follow
 time (locked on a bystander while not stopped), ID switches (changes of the
 simulated person the lock points at), recovery time after each loss of the
@@ -271,12 +306,31 @@ Gazebo controller spawner timed out, keeps finished runs so an interrupted
 campaign resumes, and writes `metrics.json` and `metrics.md`.
 
 Scripted walkers do not avoid the robot, so a stopped robot can still be
-walked into; the robot does not back away from a leader who walks back toward
-it. After the lock is `LOST`, the robot stands still and does not turn to look
-for a leader behind it. In the first Isaac `roam` runs (2026-11-13) the robot
-reached 1.3 m/s but typically moved at about 0.45 m/s whatever the leader's
-pace, trailing 2.5–2.8 m. The limiting stage, the bystander speed limit or
-MPPI's approach to each short goal, is not yet identified. Under heavy host load, Clearpath's Gazebo controller spawner can time out
+walked into. A lock lost for more than 3 s recovers only through appearance
+re-identification, which needs the leader to have been seen from a similar
+side before. In the last six Isaac `roam` runs of 2026-11-13
+(seeds 0–5) every run succeeded with no wrong-lock time: 88–99% of the time on
+the leader, median distance error 0.66–0.98 m (1.36 m before the pace-driven
+speed), closest leader approach 0.37–0.94 m (0.37 m in seed 3, otherwise at
+least 0.62 m) and 5–9 safety stops. Five runs had no loss longer than 0.7 s;
+in seed 0 the tracker lost the leader's track and re-identification took
+6.7 s. Most approaches inside 0.95 m are the robot's: the leader changes
+direction toward its side while the robot drives at 0.8–1 m/s, the turn
+reaches the controller about 0.4 s late (0.15 s before the stamp, about
+0.27 s after it), and the base brakes at the platform's 1 m/s². A headway
+that let the robot close in briskly behind a leader walking straight away,
+assuming they need time to turn round, was tried on 2026-11-17 and
+rejected: scripted walkers reverse within that delay, so in six seeds it
+made the robot's own approaches deeper (to 0.59 m) and safety stops more
+frequent. Before `low_confidence_hold`, each run also
+lost the leader once to `track_discontinuity` on an unbroken track: the
+detector's confidence in a leader about 1 m away dipped to 0.23, under the
+0.25 continuity floor, for a frame. Earlier the same day a looser
+re-identification (lock threshold 0.65, 6 messages) locked onto a bystander
+for 38 s, which is why it now asks for 0.75 over 10 messages; that setting
+rests on these few runs. The tracker's output stalls under host load (28–122
+gaps above 0.2 s per run on a busy shared host, 1–5 on a quiet one), which
+drops the lock each time. Gazebo has not been run with these changes. Under heavy host load, Clearpath's Gazebo controller spawner can time out
 (5 s), leaving the robot unable to move.
 
 ## Crowd simulation

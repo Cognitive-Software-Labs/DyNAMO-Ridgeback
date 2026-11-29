@@ -55,8 +55,45 @@ class LeaderIdentity:
 
     def __init__(self, lock: LeaderLock, max_range: float, half_angle: float,
                  acquire_distance_tolerance: float = 0., acquire_lateral_tolerance: float = 0.,
-                 continuity_min_confidence: float = .5, duplicate_radius: float = 0.) -> None:
+                 continuity_min_confidence: float = .5, duplicate_radius: float = 0.,
+                 reidentify_frames: int = 0, reidentify_margin: float = .05,
+                 reidentify_threshold: float = .75,
+                 view_isolation: float = 1., low_confidence_hold: float = 0.) -> None:
         self.lock = lock
+        # Once the leader has been gone longer than the motion-recovery window
+        # (3 s), their predicted position says nothing. With a positive value,
+        # one person may then recover the lock by appearance: they must match
+        # the leader's gallery, clearly more than they match any bystander
+        # seen while the lock held, and be the only such person for this many
+        # consecutive messages. Zero keeps a long loss permanent.
+        self.reidentify_frames = int(reidentify_frames)
+        # How much more a re-identified person must resemble the leader than
+        # the closest remembered bystander. The bystander memory holds many
+        # people from many sides, so its best match is high for anyone; the
+        # visible candidates are still separated by the lock's recovery_margin.
+        self.reidentify_margin = float(reidentify_margin)
+        # Re-identification has no motion cue, so it asks for a closer match
+        # than the lock's match_threshold: in the Isaac office a bystander
+        # reached 0.70 against the leader's gallery and took the lock at 0.65.
+        self.reidentify_threshold = float(reidentify_threshold)
+        # A new view of the leader is stored (LeaderLock.view_gallery_size)
+        # only while no other person is within this distance of them.
+        self.view_isolation = float(view_isolation)
+        self.reidentify_track = None
+        self.reidentify_count = 0
+        # The detector's confidence in the leader dips for a few frames when
+        # they are close or partly out of the image (0.23 against a 0.25 floor
+        # at 1 m), which used to end the lock on an unbroken track. While
+        # LOCKED, the same track may stay below the floor for this many seconds
+        # after its last confident observation, provided its position still
+        # fits its motion and nobody competes for it. Zero drops at once.
+        self.low_confidence_hold = float(low_confidence_hold)
+        self.last_confident_stamp = None
+        # Why the continuity check last failed, for diagnosis.
+        self.continuity_failure = ""
+        # Last re-identification attempt, for diagnosis: per candidate
+        # (track id, similarity to the leader, similarity to the closest bystander).
+        self.reidentify_scores = []
         # Tracks whose observations lie within this distance of the selected
         # person are duplicates of that person (bodies cannot overlap), not
         # competing identities. Zero keeps every nearby track a competitor.
@@ -97,9 +134,36 @@ class LeaderIdentity:
             self.lock.reset()
             self.previous = {}
             self.last_verified = None
+            self.last_confident_stamp = None
             self.nonleader_ids.clear()
             self.nonleader_features.clear()
         observations = {int(p.id): p for p in msg.people}
+        reidentified = []
+        def reidentify(candidates):
+            """The one person who looks like the leader and unlike every known bystander."""
+            if reidentified:
+                return reidentified[0]   # once per message: recovery asks twice
+            bystanders = [feature for history in self.nonleader_features.values() for feature in history]
+            passing = []
+            self.reidentify_scores = []
+            for candidate in candidates:
+                positive = self.lock.similarity(candidate.feature)
+                if positive is not None and np.asarray(candidate.feature).size:
+                    self.reidentify_scores.append((candidate.track_id, positive, max(
+                        (cosine_similarity(candidate.feature, feature) for feature in bystanders), default=-1.)))
+                if (positive is None or positive < max(self.lock.match_threshold, self.reidentify_threshold)
+                        or not math.isfinite(candidate.score) or candidate.score < self.continuity_min_confidence):
+                    continue
+                negative = max((cosine_similarity(candidate.feature, feature) for feature in bystanders), default=-1.)
+                if positive-negative > max(1e-7, self.reidentify_margin):
+                    passing.append(candidate)
+            if len(passing) == 1 and passing[0].track_id == self.reidentify_track:
+                self.reidentify_count += 1
+            else:
+                self.reidentify_track = passing[0].track_id if len(passing) == 1 else None
+                self.reidentify_count = 1 if len(passing) == 1 else 0
+            reidentified.append(passing if self.reidentify_count >= self.reidentify_frames and passing else [])
+            return reidentified[0]
         def continuity(track):
             previous = self.previous.get(track.track_id)
             reference_stamp = self.previous_stamp
@@ -110,14 +174,21 @@ class LeaderIdentity:
                 reference_frame = self.last_verified_frame
             current = observations[track.track_id]
             elapsed = current_stamp-reference_stamp if reference_stamp is not None else None
+            held = (self.lock.state == "LOCKED" and self.last_confident_stamp is not None
+                    and 0 <= current_stamp-self.last_confident_stamp <= self.low_confidence_hold)
             if (previous is None or int(previous.id) != track.track_id or elapsed is None
                     or not 0 < elapsed <= .75 or reference_frame != msg.header.frame_id
-                    or not math.isfinite(track.score) or track.score < self.continuity_min_confidence):
+                    or not math.isfinite(track.score)
+                    or (track.score < self.continuity_min_confidence and not held)):
+                self.continuity_failure = (f"reference={None if previous is None else int(previous.id)} "
+                                           f"elapsed={elapsed} confidence={track.score:.2f}")
                 return False
             predicted = (previous.position.x + previous.velocity.x*elapsed,
                          previous.position.y + previous.velocity.y*elapsed)
             error = math.hypot(current.position.x-predicted[0], current.position.y-predicted[1])
             if not math.isfinite(error) or error > .75:
+                self.continuity_failure = (f"error={error:.2f} elapsed={elapsed:.2f} "
+                                           f"speed={math.hypot(previous.velocity.x, previous.velocity.y):.2f}")
                 return False
             for other_id, other in observations.items():
                 if other_id == track.track_id or other.confidence < self.continuity_min_confidence:
@@ -126,6 +197,9 @@ class LeaderIdentity:
                     continue
                 competing = math.hypot(other.position.x-predicted[0],other.position.y-predicted[1])
                 if math.isfinite(competing) and competing <= error+.1:
+                    self.continuity_failure = (
+                        f"competitor={other_id} at {competing:.2f} error={error:.2f} confidence={other.confidence:.2f} "
+                        f"apart={math.hypot(other.position.x-current.position.x, other.position.y-current.position.y):.2f}")
                     return False
             return True
         def motion_candidates(candidates):
@@ -133,6 +207,8 @@ class LeaderIdentity:
                     or self.last_verified_frame != msg.header.frame_id):
                 return []
             elapsed = current_stamp-self.last_verified_stamp
+            if elapsed > 3. and self.reidentify_frames > 0 and self.lock.state != "LOCKED":
+                return reidentify(candidates)
             if not 0 < elapsed <= 3.:
                 return []
             predicted = (self.last_verified.position.x+self.last_verified.velocity.x*elapsed,
@@ -166,8 +242,14 @@ class LeaderIdentity:
             if len(plausible) != 1:
                 return None, "ambiguous_or_missing_motion_recovery"
             return plausible[0], "motion_consistent_candidate"
+        def view_allowed(track):
+            point = observations[track.track_id].position
+            return all(other_id == track.track_id
+                       or math.hypot(other.position.x-point.x, other.position.y-point.y) < self.duplicate_radius
+                       or math.hypot(other.position.x-point.x, other.position.y-point.y) > self.view_isolation
+                       for other_id, other in observations.items())
         update = self.lock.update(tracks, acquire=propose, confirm=confirm, continuity=continuity,
-                                  recovery_filter=motion_candidates)
+                                  recovery_filter=motion_candidates, view_allowed=view_allowed)
         if update.valid(self.lock.state):
             leader_point = observations[update.selected.track_id].position
             def same_body(track_id):
@@ -188,6 +270,8 @@ class LeaderIdentity:
                     history=self.nonleader_features.setdefault(track.track_id,[])
                     history.append(np.asarray(track.feature,dtype=np.float32).copy())
                     self.nonleader_features[track.track_id]=history[-8:]
+            if update.selected.score >= self.continuity_min_confidence:
+                self.last_confident_stamp = current_stamp
             self.last_verified = observations[update.selected.track_id]
             self.last_verified_stamp = current_stamp
             self.last_verified_frame = msg.header.frame_id
@@ -213,7 +297,9 @@ class LeaderIdentityNode(Node):
                         acquire_interval=8, acquire_frames=3, lost_frames=8, match_threshold=0.72, recovery_margin=0.05, tf_wait_timeout=0.25,
                         acquire_distance_tolerance=0.0, acquire_lateral_tolerance=0.0,
                         continuity_min_confidence=0.5, duplicate_radius=0.0,
-                        hold_on_appearance_mismatch=False)
+                        hold_on_appearance_mismatch=False, reidentify_frames=0,
+                        reidentify_margin=0.05, reidentify_threshold=0.75,
+                        view_gallery_size=0, view_isolation=1.0, low_confidence_hold=0.0)
         for name, value in defaults.items():
             self.declare_parameter(name, value)
         p = lambda name: self.get_parameter(name).value
@@ -221,10 +307,14 @@ class LeaderIdentityNode(Node):
         lock = LeaderLock(acquire_interval=p("acquire_interval"), acquire_frames=p("acquire_frames"),
                           lost_frames=p("lost_frames"), match_threshold=p("match_threshold"),
                           recovery_margin=p("recovery_margin"),
-                          continuity_overrides_appearance=p("hold_on_appearance_mismatch"))
+                          continuity_overrides_appearance=p("hold_on_appearance_mismatch"),
+                          view_gallery_size=p("view_gallery_size"))
         self.identity = LeaderIdentity(lock, p("acquire_range"), math.radians(p("acquire_half_angle_deg")),
                                        p("acquire_distance_tolerance"),p("acquire_lateral_tolerance"),
-                                       p("continuity_min_confidence"), p("duplicate_radius"))
+                                       p("continuity_min_confidence"), p("duplicate_radius"),
+                                       p("reidentify_frames"), p("reidentify_margin"),
+                                       p("reidentify_threshold"), p("view_isolation"),
+                                       p("low_confidence_hold"))
         self.tf_wait_timeout = float(p("tf_wait_timeout"))
         self.pending = deque(maxlen=100)
         self.last_received_stamp = -math.inf
@@ -266,6 +356,12 @@ class LeaderIdentityNode(Node):
                 result.reason="no_base_transform"
             else:
                 result=self.identity.update(msg,transform)
+                if getattr(result,'reason','')=='track_discontinuity':
+                    self.get_logger().info(f'track discontinuity: {self.identity.continuity_failure}')
+                if getattr(result,'state',None)==LeaderState.LOST and self.identity.reidentify_scores:
+                    self.get_logger().info('re-identification (track, leader, bystander): '+', '.join(
+                        f'({t}, {a:.2f}, {b:.2f})' for t,a,b in self.identity.reidentify_scores),
+                        throttle_duration_sec=1.)
             self.publisher.publish(result)
 
 

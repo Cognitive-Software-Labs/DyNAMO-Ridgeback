@@ -19,8 +19,13 @@ a randomly wandering leader with predicted bystanders slowing it
 Duplicate leader tracks no longer block re-acquisition after a crosser, the
 robot's speed follows the leader's pace, a `roam` office scene keeps all
 eleven walkers moving, and `follow_metrics` with
-`tools/run_leader_follow_campaign` score the plan's metrics. Open: the robot
-trails a walking leader at about 0.45 m/s, and the ten-repetition campaign in
+`tools/run_leader_follow_campaign` score the plan's metrics. `follow_controller` now sets the speed from the leader's motion, bridges
+brief lock drops, searches by turning after a loss, and a long loss can
+recover by appearance. The lock learns further views of the leader while tracking them, and
+the robot keeps a speed-dependent headway and backs away from an approaching
+leader; six Isaac `roam` seeds then succeeded with no wrong lock. Open:
+the robot still comes within 0.4–0.9 m of the leader at times, a lost track
+takes about 7 s to re-identify, Gazebo is untested with these changes, and the ten-repetition campaign in
 both simulators has not run. F5–F6 remain open;
 no leader-following controller has driven the physical robot.
 

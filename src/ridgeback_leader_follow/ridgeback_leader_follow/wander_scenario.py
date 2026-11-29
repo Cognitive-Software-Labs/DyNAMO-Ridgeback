@@ -115,12 +115,12 @@ def load_wander_scenario(seed=0, duration=DURATION):
 
 # Roaming variant: a leader who goes "here and there" among walkers who keep
 # moving for the whole scene. Legs are shorter and turns sharper than in
-# ``wander``; the leader changes pace between stretches and sometimes stops,
-# and never walks back into the robot following them (``follower_gap``).
+# ``wander``. The leader never stands still: they walk the whole scene, easing
+# between a slow and a brisk pace, and never walk back into the robot
+# following them (``follower_gap``).
 ROAM_DURATION = 60.
-ROAM_PACE = (.6, 1.35)       # m/s, drawn per stretch between stops
-ROAM_STOP = (1., 3.)         # seconds standing at a stop
-ROAM_STOP_CHANCE = .35       # chance of stopping at each corner
+ROAM_PACE = (.6, 1.35)       # m/s: the pace drifts between these
+ROAM_PACE_SPAN = (3., 7.)    # metres walked between successive pace targets
 ROAM_LEG = (2., 4.5)         # metres per leg
 ROAM_TURN = 120.             # degrees either way at a corner (wider when boxed in)
 
@@ -159,26 +159,35 @@ def _cut(waypoints, end):
     return kept
 
 
-def stop_and_go(rng, points, start, duration):
-    """Leader waypoints along ``points``: a new pace per stretch, random stops at corners."""
+def continuous_walk(rng, points, start, duration, step=.2):
+    """Leader waypoints along ``points`` without a stop, from ``start`` to ``duration``.
+
+    Corners are rounded. A new pace target is drawn every few metres and the
+    pace eases linearly (over distance) from one target to the next, so the
+    leader speeds up and slows down gradually instead of halting.
+    """
     from .crowd_scenarios import Waypoint
     from .realistic_scene import route
-    waypoints = [Waypoint(0., *map(float, points[0]))]
-    t, stretch = start, [points[0]]
-    for i, point in enumerate(points[1:], 1):
-        stretch.append(point)
-        if i < len(points) - 1 and rng.random() >= ROAM_STOP_CHANCE:
-            continue
-        walked = route(stretch, t, rng.uniform(*ROAM_PACE), 1e6)
-        waypoints += [w for w in walked if 0 < w.time < 1e6 and w.time > waypoints[-1].time]
-        t = waypoints[-1].time + rng.uniform(*ROAM_STOP)
-        stretch = [point]
-        if t >= duration:
-            break
-    if waypoints[-1].time < duration - 1.:
-        raise ValueError('route ends early')
-    waypoints = _cut(waypoints, duration - 1.)
-    return tuple(waypoints) + (Waypoint(duration, waypoints[-1].x, waypoints[-1].y),)
+    # At unit pace a waypoint's time is its arc length along the rounded path.
+    rounded = [w for w in route(points, 0., 1., 1e6) if w.time < 1e6]
+    arc = np.array([w.time for w in rounded])
+    xy = np.array([(w.x, w.y) for w in rounded])
+    knots, paces = [0.], [rng.uniform(*ROAM_PACE)]
+    while knots[-1] < arc[-1]:
+        knots.append(knots[-1] + rng.uniform(*ROAM_PACE_SPAN))
+        paces.append(rng.uniform(*ROAM_PACE))
+    waypoints, t, s = [Waypoint(0., *map(float, xy[0]))], start, 0.
+    if start > 0:
+        waypoints.append(Waypoint(start, *map(float, xy[0])))
+    while t < duration:
+        if s + step > arc[-1]:
+            raise ValueError('route ends early')
+        pace = float(np.interp(s + step / 2, knots, paces))
+        advance = min(step, pace * (duration - t))   # the last piece ends exactly at ``duration``
+        s, t = s + advance, t + advance / pace
+        waypoints.append(Waypoint(min(t, duration) if advance < step else t,
+                                  float(np.interp(s, arc, xy[:, 0])), float(np.interp(s, arc, xy[:, 1]))))
+    return tuple(waypoints)
 
 
 def _roam_polyline(rng, start, heading, length, obstacles):
@@ -229,7 +238,7 @@ def follower_gap(path, dt, start=(0., 0.), follow_distance=1.2, gain=.8, max_spe
 
 
 def load_roam_scenario(seed=0, duration=ROAM_DURATION):
-    """All eleven office walkers moving for ``duration``; the leader roams (seeded)."""
+    """All eleven office walkers moving for ``duration``; the leader roams without stopping (seeded)."""
     from .explainer_motion import load_scenario as illustration
     others = tuple(ping_pong(p, duration) for p in illustration().people[1:])
     obstacles = static_obstacles()
@@ -242,7 +251,7 @@ def load_roam_scenario(seed=0, duration=ROAM_DURATION):
         if rest is None:
             continue
         try:
-            waypoints = stop_and_go(rng, [(1.4, 0.)] + [tuple(p) for p in rest], .5, duration)
+            waypoints = continuous_walk(rng, [(1.4, 0.)] + [tuple(p) for p in rest], .5, duration)
         except ValueError:
             continue
         leader = PersonPath('lf_leader', 'leader', (.15, .35, .85), waypoints, 0.)

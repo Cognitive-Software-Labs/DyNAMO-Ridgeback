@@ -239,3 +239,102 @@ def test_someone_off_the_leaders_path_is_not_recovered():
     for k in range(30, 34):
         out = identity.update(stamped(k * .05, (9, 1.4, 1.2, [1., 0.])), IDENTITY)
     assert out.state != LeaderState.LOCKED
+
+
+def _lose_leader(reidentify_frames):
+    """Lock on leader 1 beside bystander 2, then lose both for longer than the motion window."""
+    identity=LeaderIdentity(LeaderLock(acquire_frames=3,match_threshold=.65,recovery_margin=.15),3.,math.radians(30),
+                            reidentify_frames=reidentify_frames)
+    def update(at,*entries):
+        msg=people(*entries);msg.header.stamp.sec=int(at);msg.header.stamp.nanosec=round((at-int(at))*1e9)
+        return identity.update(msg,IDENTITY)
+    for at in (0.,.05,.1,.15):update(at,(1,1.2,0.,[1.,0.]),(2,2.,1.,[0.,1.]))
+    for k in range(12):out=update(.2+.05*k)
+    assert out.state==LeaderState.LOST
+    return update
+
+
+def test_leader_lost_for_long_is_reidentified_by_appearance_under_a_new_track():
+    update=_lose_leader(4)
+    # Far from the predicted position and under a new track id: only appearance can tell.
+    states=[update(6.+.05*k,(9,2.5,-1.5,[1.,0.])).state for k in range(7)]
+    assert states[4]!=LeaderState.LOCKED            # needs reidentify_frames, then acquire_frames
+    assert states[-1]==LeaderState.LOCKED
+    assert update(6.4,(9,2.5,-1.5,[1.,0.])).track_id==9
+
+
+def test_reidentification_rejects_bystanders_ties_and_is_off_by_default():
+    update=_lose_leader(4)
+    for k in range(10):out=update(6.+.05*k,(9,2.5,-1.5,[0.,1.]))      # looks like the known bystander
+    assert out.state!=LeaderState.LOCKED
+    for k in range(10):out=update(7.+.05*k,(9,2.5,-1.5,[1.,.95]))     # too close to the bystander's look
+    assert out.state!=LeaderState.LOCKED
+    for k in range(10):out=update(8.+.05*k,(9,2.5,-1.5,[1.,0.]),(10,2.,1.,[1.,0.]))   # two look like the leader
+    assert out.state!=LeaderState.LOCKED
+    update=_lose_leader(0)
+    for k in range(10):out=update(6.+.05*k,(9,2.5,-1.5,[1.,0.]))
+    assert out.state!=LeaderState.LOCKED
+
+
+def test_views_learned_under_track_continuity_let_a_turned_leader_be_found_again():
+    def run(view_gallery_size):
+        identity=LeaderIdentity(LeaderLock(acquire_frames=3,match_threshold=.65,recovery_margin=.15,
+                                           continuity_overrides_appearance=True,view_gallery_size=view_gallery_size),
+                                3.,math.radians(30),reidentify_frames=3)
+        def update(at,*entries):
+            msg=people(*entries);msg.header.stamp.sec=int(at);msg.header.stamp.nanosec=round((at-int(at))*1e9)
+            return identity.update(msg,IDENTITY)
+        back,side=[1.,0.,0.],[0.,1.,0.]
+        for k in range(4):update(.05*k,(1,1.2,0.,back))
+        for k in range(4,14):out=update(.05*k,(1,1.2,0.,side))        # turns; the track vouches for the new view
+        assert out.state==LeaderState.LOCKED
+        for k in range(12):update(.7+.05*k)                              # gone for good
+        for k in range(8):out=update(6.+.05*k,(9,2.5,-1.,side))        # comes back side-on under a new id
+        return identity,out
+    identity,out=run(8)
+    assert len(identity.lock.views)==1 and out.state==LeaderState.LOCKED and out.track_id==9
+    identity,out=run(0)
+    assert not identity.lock.views and out.state!=LeaderState.LOCKED
+
+
+def test_no_view_is_learned_while_someone_stands_beside_the_leader():
+    identity=LeaderIdentity(LeaderLock(acquire_frames=3,match_threshold=.65,continuity_overrides_appearance=True,
+                                       view_gallery_size=8),3.,math.radians(30))
+    def update(at,*entries):
+        msg=people(*entries);msg.header.stamp.nanosec=round(at*1e9)
+        return identity.update(msg,IDENTITY)
+    for k in range(4):update(.05*k,(1,1.2,0.,[1.,0.,0.]),(2,1.5,.6,[0.,0.,1.]))
+    for k in range(4,14):update(.05*k,(1,1.2,0.,[0.,1.,0.]),(2,1.5,.6,[0.,0.,1.]))
+    assert not identity.lock.views
+
+
+def test_reidentification_needs_a_closer_match_than_the_lock_threshold():
+    update=_lose_leader(4)
+    # 0.70 to the leader ([1, 0]) and nothing like the bystander ([0, 1]):
+    # above the lock's 0.65, below re-identification's 0.75.
+    for k in range(10):out=update(6.+.05*k,(9,2.5,-1.5,[.7,-.714]))
+    assert out.state!=LeaderState.LOCKED
+    for k in range(10):out=update(7.+.05*k,(9,2.5,-1.5,[.8,-.6]))
+    assert out.state==LeaderState.LOCKED
+
+
+def _confidence_dip(hold, dip_frames, moved=0.):
+    identity=LeaderIdentity(LeaderLock(acquire_frames=3),3.,math.radians(30),continuity_min_confidence=.25,
+                            low_confidence_hold=hold)
+    def update(at,confidence,x=1.2):
+        msg=people((1,x,0.,[1.,0.]));msg.people[0].confidence=confidence
+        msg.header.stamp.nanosec=round(at*1e9)
+        return identity.update(msg,IDENTITY)
+    for k in range(4):update(.05*k,.9)
+    reasons=[]
+    for k in range(4,4+dip_frames):
+        out=update(.05*k,.23,1.2+moved);reasons.append(out.reason)
+    return out,reasons
+
+
+def test_a_brief_confidence_dip_on_the_same_track_keeps_the_lock():
+    assert _confidence_dip(.5,4)[0].state==LeaderState.LOCKED
+    assert _confidence_dip(0.,1)[0].reason=='track_discontinuity'      # previous behaviour without the hold
+    reasons=_confidence_dip(.5,14)[1]                          # a dip longer than the hold still drops
+    assert 'track_discontinuity' not in reasons[:10] and 'track_discontinuity' in reasons[10:]
+    assert _confidence_dip(.5,1,moved=1.)[0].state!=LeaderState.LOCKED  # and a jump is never excused

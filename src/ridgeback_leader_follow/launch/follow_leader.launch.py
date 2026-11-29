@@ -64,11 +64,22 @@ def generate_launch_description():
         DeclareLaunchArgument('lead_time', default_value='1.5'),
         DeclareLaunchArgument('pace_matching', default_value='true',
                               description="Cap the robot's speed at the leader's pace plus the gap error"),
+        DeclareLaunchArgument('reidentify_frames', default_value='10',
+                              description='Appearance re-identification after a long loss (0 disables)'),
+        DeclareLaunchArgument('low_confidence_hold', default_value='0.5',
+                              description="Seconds the leader's track may dip below the confidence floor"),
+        DeclareLaunchArgument('view_gallery_size', default_value='24',
+                              description='Views of the leader learned while tracking them (0: first view only)'),
         DeclareLaunchArgument('rviz', default_value='false',
                               description='Open RViz with the follow view (people, leader, costmaps, plans)'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             os.path.join(share, 'launch', 'leader_recognition.launch.py')),
-            launch_arguments={'namespace': namespace, 'use_sim_time': use_sim_time}.items()),
+            # A follower that loses its leader for longer than the 3 s motion
+            # window must be able to find them again by appearance.
+            launch_arguments={'namespace': namespace, 'use_sim_time': use_sim_time,
+                              'reidentify_frames': LaunchConfiguration('reidentify_frames'),
+                              'view_gallery_size': LaunchConfiguration('view_gallery_size'),
+                              'low_confidence_hold': LaunchConfiguration('low_confidence_hold')}.items()),
         GroupAction([
             PushRosNamespace(namespace),
             SetParameter('use_sim_time', use_sim_time),

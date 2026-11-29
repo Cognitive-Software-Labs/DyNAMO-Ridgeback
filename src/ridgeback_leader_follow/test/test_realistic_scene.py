@@ -310,7 +310,7 @@ def test_wander_leader_is_random_reproducible_and_clear(seed):
 
 
 @pytest.mark.parametrize('seed',(0,3))
-def test_roam_leader_stops_changes_pace_and_everyone_keeps_moving(seed):
+def test_roam_leader_never_stops_changes_pace_and_everyone_keeps_moving(seed):
     import itertools
     from ridgeback_leader_follow.wander_scenario import (FOLLOWER_CLEARANCE, FURNITURE_CLEARANCE, PEOPLE_CLEARANCE,
                                                          ROAM_PACE, follower_gap, furniture_distance,
@@ -324,8 +324,10 @@ def test_roam_leader_stops_changes_pace_and_everyone_keeps_moving(seed):
     assert path[0]==pytest.approx((1.4,0.))
     assert speed.max()<ROAM_PACE[1]+.05
     assert follower_gap(path,.1)>=FOLLOWER_CLEARANCE
-    assert sum(1 for a,b in zip(speed,speed[1:]) if a>.1 and b<.01)>=3          # stops
-    assert np.percentile(speed[speed>.1],90)-np.percentile(speed[speed>.1],10)>.25  # pace changes
+    walking=speed[int(.5/.1)+1:]                                 # after the 0.5 s standing start
+    assert walking.min()>ROAM_PACE[0]-.15                        # never stops (corners cut a little)
+    assert np.abs(np.diff(walking)).max()/.1<1.5                 # pace eases; no jumps (m/s^2)
+    assert np.percentile(walking,90)-np.percentile(walking,10)>.25  # pace changes
     obstacles=static_obstacles()
     assert min(furniture_distance(p,obstacles) for p in path[::5])>FURNITURE_CLEARANCE-.06
     others=[np.array([p.sample(t)[:2] for t in times]) for p in scenario.people[1:]]
