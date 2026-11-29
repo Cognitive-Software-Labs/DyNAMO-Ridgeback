@@ -26,9 +26,10 @@ the robot keeps a speed-dependent headway and backs away from an approaching
 leader; six Isaac `roam` seeds then succeeded with no wrong lock. With late
 lidar scans no longer discarding camera frames, one Isaac run of each of the
 six scenarios (crowds of 2, 4 and 8) succeeded with no wrong follow and
-99.5–100% correct lock. Open: in `roam` the robot still comes within
+99.5–100% correct lock, and one Gazebo run of each did the same at 96.6–99.9%. Open: in `roam` the robot still comes within
 0.4–0.9 m of the leader at times, a lost track
-takes about 7 s to re-identify, Gazebo is untested with these changes, and the ten-repetition campaign in
+takes about 7 s to re-identify, in Gazebo crowds the robot trails by up to
+7 m and once stopped in a crossing walker's lane, and the ten-repetition campaign in
 both simulators has not run. F5–F6 remain open;
 no leader-following controller has driven the physical robot.
 

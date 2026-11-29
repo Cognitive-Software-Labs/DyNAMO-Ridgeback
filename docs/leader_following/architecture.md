@@ -340,7 +340,14 @@ failed by ending mid-recovery. The modern-office `lookalike_parallel` start
 had put the twin and the leader at equal range either side of the robot, so
 the documented right-hand tie rule locked onto the twin for the whole run;
 the leader now starts centred in front. These are single runs: the
-ten-repetition campaign has not run. Gazebo has not been run with these changes. Under heavy host load, Clearpath's Gazebo controller spawner can time out
+ten-repetition campaign has not run. One Gazebo run of each also succeeded
+with no wrong-follow time and 96.6–99.9% on the leader, closest leader
+approach 1.09–1.66 m. In the crowds the Gazebo robot falls behind early
+(1.8 m covered in 3 s against Isaac's 2.4 m), so the crossing walkers reach
+its path first; it creeps through them and trails by up to 7 m (median
+distance error 1.7–2.8 m against Isaac's 0.5–0.8 m). With four bystanders it
+stopped in the fast crosser's lane and the scripted walker passed through
+it (0.04 m centre to centre). Under heavy host load, Clearpath's Gazebo controller spawner can time out
 (5 s), leaving the robot unable to move.
 
 ## Crowd simulation
