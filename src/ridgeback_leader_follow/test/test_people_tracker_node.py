@@ -68,3 +68,17 @@ def test_empty_heartbeat_waits_for_configured_observation_timeout():
     node.get_clock=lambda:SimpleNamespace(now=lambda:Time(nanoseconds=2_300_000_000))
     PeopleTrackerNode.tick(node)
     assert len(published)==1 and not published[0].people
+
+
+def test_late_scan_keeps_the_camera_frame_with_the_fresh_scans():
+    def message(at,frame='camera',size=1):
+        return SimpleNamespace(header=SimpleNamespace(stamp=Time(nanoseconds=round(at*1e9)).to_msg(),frame_id=frame),
+                               width=size,height=size,d=[])
+    rgb=message(2.);depth=message(2.);info=message(2.);rear=message(1.98,'rear_laser')
+    def latest(key,at):
+        if key=='front':raise ValueError('Missing or stale front')
+        return {'depth':depth,'info':info,'rear':rear}[key]
+    node=SimpleNamespace(latest=latest,transform=lambda frame,at:frame)
+    _,_,matrix,scans,matrices=PeopleTrackerNode.prepare_inputs(node,rgb)
+    assert matrix=='camera'
+    assert scans==[('rear',rear)] and matrices==['rear_laser']

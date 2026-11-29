@@ -296,7 +296,7 @@ isaac_venv/bin/python -m ridgeback_leader_follow.crowd_runner \
 |---|---|---|
 | Alone | `leader_alone` | Straight sections and turns (a turn-around in the modern office) |
 | Crossing | `crossing` | A passer-by crosses between observer and leader |
-| Look-alike | `lookalike_parallel` | Matching-looking pedestrian walks beside the leader |
+| Look-alike | `lookalike_parallel` | Matching-looking pedestrian walks beside the leader; in the modern office the leader starts centred in front and the twin 0.9 m to the right, so the start-up lock has a leader to find |
 | Swap | `lookalike_crossing` | Leader and look-alike cross paths |
 | Stop in a group | `leader_stop` | Leader stops among standing pedestrians |
 | Crowd | `crowd` | Combined paths with `--crowd-size 2`, `4` or `8` bystanders |

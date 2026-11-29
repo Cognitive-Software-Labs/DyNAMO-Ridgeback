@@ -84,14 +84,19 @@ class PeopleTrackerNode(Node):
         if any(abs(v) > 1e-8 for v in info.d):raise ValueError('Require rectified pinhole RGB-D inputs')
         if at-stamp(depth) > .04: raise ValueError('RGB-D skew exceeds 40 ms')
         matrix=self.transform(rgb.header.frame_id,at)
-        scans=[self.latest(k,at) for k in ('front','rear')]
-        scan_matrices=[self.transform(m.header.frame_id,stamp(m)) for m in scans]
+        # A late scan must not discard the camera frame: the frame is fused
+        # with whichever scans are fresh, and the lidars rejoin on the next one.
+        scans=[]
+        for key in ('front','rear'):
+            try:scans.append((key,self.latest(key,at)))
+            except ValueError:continue
+        scan_matrices=[self.transform(m.header.frame_id,stamp(m)) for _,m in scans]
         return depth,info,matrix,scans,scan_matrices
 
     def lidar_measurements(self,scans,scan_matrices):
         # Deduplicate overlapping raw lidars after transforming into the output frame.
         lidar_points=[];support_points=[]
-        for key,scan,tf in zip(('front','rear'),scans,scan_matrices):
+        for (key,scan),tf in zip(scans,scan_matrices):
             sensor=ScanInput(stamp(scan),scan.header.frame_id,scan.angle_min,scan.angle_increment,
                              tuple(scan.ranges),scan.range_min,scan.range_max)
             for x,y in self.lidars[key].detect(sensor):
@@ -111,8 +116,8 @@ class PeopleTrackerNode(Node):
             if at <= self.last_output:continue
             try:
                 rear=self.latest('rear',at)
-                scans=[scan,rear]
-                matrices=[self.transform(m.header.frame_id,stamp(m)) for m in scans]
+                scans=[('front',scan),('rear',rear)]
+                matrices=[self.transform(m.header.frame_id,stamp(m)) for _,m in scans]
             except (ValueError,TransformException):
                 continue
             self.publish_measurements(at,self.lidar_measurements(scans,matrices))

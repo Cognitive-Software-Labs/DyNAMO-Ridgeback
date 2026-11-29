@@ -23,8 +23,11 @@ eleven walkers moving, and `follow_metrics` with
 brief lock drops, searches by turning after a loss, and a long loss can
 recover by appearance. The lock learns further views of the leader while tracking them, and
 the robot keeps a speed-dependent headway and backs away from an approaching
-leader; six Isaac `roam` seeds then succeeded with no wrong lock. Open:
-the robot still comes within 0.4–0.9 m of the leader at times, a lost track
+leader; six Isaac `roam` seeds then succeeded with no wrong lock. With late
+lidar scans no longer discarding camera frames, one Isaac run of each of the
+six scenarios (crowds of 2, 4 and 8) succeeded with no wrong follow and
+99.5–100% correct lock. Open: in `roam` the robot still comes within
+0.4–0.9 m of the leader at times, a lost track
 takes about 7 s to re-identify, Gazebo is untested with these changes, and the ten-repetition campaign in
 both simulators has not run. F5–F6 remain open;
 no leader-following controller has driven the physical robot.

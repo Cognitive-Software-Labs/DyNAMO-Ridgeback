@@ -116,12 +116,19 @@ Prepare weights before running without network access.
 | `model_dir` | `artifacts/leader-following/f2-models` | Model storage and adjacent pinned vendor sources |
 | `device` | `cuda` | Camera/compatible lidar compute device; LFE-PPN and legacy adapters use CPU |
 | `output_frame` | `odom` | Position and velocity frame |
-| `maximum_sensor_age` | `0.075` | Maximum preceding-input age, seconds |
+| `maximum_sensor_age` | `0.075` | Maximum preceding-input age, seconds; a scan older than this is left out of that camera frame |
 | `association_gate` | `0.75` | Maximum position association distance, metres |
 | `track_maximum_age` | `0.75` | Unobserved-track expiry, seconds |
 | `observation_timeout` | `0.15` | Maximum gap before an empty heartbeat, seconds; F3 selects `0.25` |
 | `rgb_topic`, `depth_topic`, `camera_info_topic` | above | Camera topic overrides |
 | `front_scan_topic`, `rear_scan_topic` | above | Raw scan topic overrides |
+
+A late scan does not discard the camera frame: the frame is fused with
+whichever scans are fresh, and the lidar rejoins on its next scan. In Isaac,
+scans arriving late for about 0.3 s every few seconds otherwise left the
+tracker silent until its empty heartbeat, which the leader lock read as the
+leader disappearing. Offline replay (benchmarks) still predicts empty for a
+missing input.
 
 The selected camera favors detection quality over latency; offline scores do
 not establish a real-time deadline. Dense crowds still cause association errors.

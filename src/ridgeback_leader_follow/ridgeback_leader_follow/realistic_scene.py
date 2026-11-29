@@ -114,8 +114,10 @@ def natural_scenario(name,crowd_size,baseline):
         people=(person('lf_leader','leader',((1.6,.2),(6.,.2),(7.2,1.))),
                 person('lf_passer','bystander',((3.4,-3.8),(3.5,0.),(3.6,3.8),(6.,4.)),start=1.5))
     elif name=='lookalike_parallel':
-        people=(person('lf_leader','leader',((1.6,.45),(8.5,.45),(9.5,1.))),
-                person('lf_lookalike','bystander',((1.6,-.45),(8.5,-.45),(9.7,-.1))))
+        # The leader starts centred in front of the robot, where the start-up
+        # lock looks for them; the twin walks 0.9 m to the robot's right.
+        people=(person('lf_leader','leader',((1.6,0.),(8.5,0.),(9.5,.55))),
+                person('lf_lookalike','bystander',((1.6,-.9),(8.5,-.9),(9.7,-.55))))
     elif name=='lookalike_crossing':
         # The pair swap sides a few metres ahead and never come closer than 1.5 m.
         people=(person('lf_leader','leader',((1.7,-1.),(8.,1.4),(9.5,1.4))),

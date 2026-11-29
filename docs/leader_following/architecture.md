@@ -330,7 +330,17 @@ re-identification (lock threshold 0.65, 6 messages) locked onto a bystander
 for 38 s, which is why it now asks for 0.75 over 10 messages; that setting
 rests on these few runs. The tracker's output stalls under host load (28–122
 gaps above 0.2 s per run on a busy shared host, 1–5 on a quiet one), which
-drops the lock each time. Gazebo has not been run with these changes. Under heavy host load, Clearpath's Gazebo controller spawner can time out
+drops the lock each time. On 2026-11-29 one Isaac run of each scenario
+(crowds of 2, 4 and 8) succeeded with no wrong-follow time, 99.5–100% of
+the time on the leader, at most one lock loss, closest leader approach
+1.21–1.65 m, closest bystander 0.64–3.36 m and 0–2 safety stops. Before the
+tracker kept camera frames whose lidar scan was late, the same scenes lost
+the lock 3–8 times each (89–96% on the leader), and the look-alike crossing
+failed by ending mid-recovery. The modern-office `lookalike_parallel` start
+had put the twin and the leader at equal range either side of the robot, so
+the documented right-hand tie rule locked onto the twin for the whole run;
+the leader now starts centred in front. These are single runs: the
+ten-repetition campaign has not run. Gazebo has not been run with these changes. Under heavy host load, Clearpath's Gazebo controller spawner can time out
 (5 s), leaving the robot unable to move.
 
 ## Crowd simulation
