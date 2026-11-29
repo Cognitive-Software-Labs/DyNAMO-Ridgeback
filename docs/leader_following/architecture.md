@@ -181,8 +181,12 @@ command timeout and otherwise kept executing the last non-zero command.
 `people_predictor` tells Nav2 where bystanders are heading. It takes the
 tracker's people and its lidar-only walkers (`leader_follow/moving_people`,
 people outside the camera view; see the [tracker](people_tracker.md#lidar-walkers)).
-It drops the leader and any lidar walker within `leader_exclusion` of the
-leader's last track, extrapolated for up to `leader_memory` seconds. For
+It drops the leader, any other track within `duplicate_radius` of the
+leader (closer than two bodies can stand, so the tracker's duplicate of them),
+and any lidar walker within `leader_exclusion` of the leader's last track,
+extrapolated for up to `leader_memory` seconds. In Gazebo a duplicate 0.2–0.4 m
+beside the standing leader had held the robot back at the start of the crowd
+scenes. For
 everyone else it publishes:
 
 - `leader_follow/people_obstacles`: a `PointCloud2` in the robot frame marking
@@ -205,6 +209,7 @@ everyone else it publishes:
 | `comfort`, `contact` | `1.2`, `0.7` | Centre distances: no slowing needed, and treated as touching |
 | `min_speed`, `max_speed`, `acceleration` | `0.05`, `1.3`, `1.0` | Speed-limit range (m/s) and the platform acceleration used in rollouts |
 | `leader_exclusion`, `leader_memory` | `1.0`, `2.0` | Metres and seconds around the leader's last track where lidar walkers are ignored |
+| `duplicate_radius` | `0.45` | Metres around the leader within which other tracks are the leader's duplicates |
 | `moving_max_age` | `0.25` | Seconds a lidar-walker message stays usable |
 
 ## Following launch and simulation
@@ -286,7 +291,9 @@ follow-stack log, `follow_recorder` events (`.events.jsonl`) and the
 actions and odometry during a run, and the velocity command at each stage
 (`mppi` from the controller, `nav` after `follow_controller`, `out` after the
 smoother and collision monitor) with people_predictor's speed limit, so a slow
-robot can be traced to the stage that slowed it. `follow_metrics RUN...` scores runs against
+robot can be traced to the stage that slowed it. It also logs the tracker's
+people and lidar-only walkers (id, position, velocity), so the predictor's
+decisions can be replayed offline. `follow_metrics RUN...` scores runs against
 simulator truth with the plan's metrics: correct-lock fraction, wrong-follow
 time (locked on a bystander while not stopped), ID switches (changes of the
 simulated person the lock points at), recovery time after each loss of the

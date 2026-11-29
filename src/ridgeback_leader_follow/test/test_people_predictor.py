@@ -87,3 +87,10 @@ def test_unavoidable_contact_is_met_slowly():
         if abs(3. - 1.3 * (t + step) - x) < S.contact:
             break
     assert v < .5
+
+
+def test_duplicate_tracks_of_the_leader_are_not_bystanders():
+    people = [(1, 1.5, 0., 0., 0.), (8, 1.6, -.25, 0., 0.), (9, 1.5, -.9, 0., 0.)]
+    assert bystanders(people, 1) == [(1.6, -.25, 0., 0.), (1.5, -.9, 0., 0.)]
+    assert bystanders(people, 1, (1.5, 0.), .45) == [(1.5, -.9, 0., 0.)]
+    assert bystanders(people, 1, None, .45) == [(1.6, -.25, 0., 0.), (1.5, -.9, 0., 0.)]

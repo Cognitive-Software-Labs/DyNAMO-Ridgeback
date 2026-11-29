@@ -3,9 +3,10 @@
 
 The tracker publishes camera-confirmed people with velocities, and walkers
 seen only by the lidar (``leader_follow/moving_people``: people approaching
-from outside the camera view). This node excludes the leader, including any
-lidar walker within ``leader_exclusion`` of the leader's last position, and,
-for every other person:
+from outside the camera view). This node excludes the leader, any other
+tracked person within ``duplicate_radius`` of the leader (the tracker's
+duplicates of them), and any lidar walker within ``leader_exclusion`` of the
+leader's last position, and, for every other person:
 
 * publishes a ``PointCloud2`` in the robot frame that marks the person's body
   now and along their constant-velocity prediction (``leader_follow/people_obstacles``).
@@ -143,8 +144,16 @@ def clearing_ring(settings: PredictionSettings) -> List[Tuple[float, float]]:
              settings.clear_radius * math.sin(2 * math.pi * i / n)) for i in range(n)]
 
 
-def bystanders(people: Sequence[Tuple[int, float, float, float, float]], leader_id: Optional[int]) -> List[Person2D]:
-    return [(x, y, vx, vy) for track_id, x, y, vx, vy in people if track_id != leader_id]
+def bystanders(people: Sequence[Tuple[int, float, float, float, float]], leader_id: Optional[int],
+               leader: Optional[Tuple[float, float]] = None, duplicate_radius: float = 0.) -> List[Person2D]:
+    """Everyone but the leader's track and tracks within ``duplicate_radius`` of ``leader``.
+
+    Two people's centres cannot be closer than a body width, so a second track
+    that close to the leader is the tracker's duplicate of them, not a
+    bystander to brake for.
+    """
+    others = [(x, y, vx, vy) for track_id, x, y, vx, vy in people if track_id != leader_id]
+    return away_from(others, leader, duplicate_radius) if duplicate_radius > 0 else others
 
 
 def away_from(people: Iterable[Person2D], centre: Optional[Tuple[float, float]], radius: float) -> List[Person2D]:
@@ -175,7 +184,7 @@ def main():
                             odom_topic='platform/odom', base_frame='base_link',
                             obstacle_topic='leader_follow/people_obstacles', speed_limit_topic='speed_limit',
                             moving_topic='leader_follow/moving_people', moving_max_age=.25,
-                            leader_exclusion=1., leader_memory=2.,
+                            leader_exclusion=1., leader_memory=2., duplicate_radius=.45,
                             cloud_height=.5, horizon=3., mark_horizon=1., comfort=1.2, contact=.7,
                             min_speed=.05, max_speed=1.3, acceleration=1.)
             for name, value in defaults.items():
@@ -193,6 +202,7 @@ def main():
             self.moving_max_age = float(p('moving_max_age'))
             self.leader_exclusion = float(p('leader_exclusion'))
             self.leader_memory = float(p('leader_memory'))
+            self.duplicate_radius = float(p('duplicate_radius'))
             self.robot_velocity = (0., 0.)
             self.tf_buffer = Buffer()
             self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -234,7 +244,7 @@ def main():
                 if int(p.id) == self.leader_id:
                     self.leader_seen = (at, p.position.x, p.position.y, p.velocity.x, p.velocity.y)
             people = bystanders([(int(p.id), p.position.x, p.position.y, p.velocity.x, p.velocity.y)
-                                 for p in msg.people], self.leader_id)
+                                 for p in msg.people], self.leader_id, self.leader_centre(at), self.duplicate_radius)
             moving = self.moving
             if (moving is not None and moving.header.frame_id == msg.header.frame_id
                     and abs(at - (moving.header.stamp.sec + moving.header.stamp.nanosec * 1e-9)) <= self.moving_max_age):

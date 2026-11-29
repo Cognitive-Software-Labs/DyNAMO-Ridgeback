@@ -12,7 +12,9 @@ clock (simulation time in simulation):
 * ``cmd``: the velocity command at each stage (``mppi`` from the controller,
   ``nav`` after follow_controller, ``out`` after the smoother and collision
   monitor), and ``limit``: people_predictor's speed limit, so a slow robot
-  can be traced to the stage that slowed it.
+  can be traced to the stage that slowed it;
+* ``people`` and ``movers``: the tracker's people and lidar-only walkers
+  (id, position, velocity), the inputs people_predictor scored.
 
 Stops on SIGINT or SIGTERM and flushes on exit.
 """
@@ -31,7 +33,7 @@ def main(argv=None):
     from rclpy.parameter import Parameter
     from std_msgs.msg import String
 
-    from leader_follow_interfaces.msg import LeaderState
+    from leader_follow_interfaces.msg import LeaderState, People
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--output', required=True)
@@ -80,6 +82,13 @@ def main(argv=None):
             TwistStamped, topic,
             lambda m, stage=stage: write('cmd', stage=stage, vx=round(m.twist.linear.x, 3),
                                          vy=round(m.twist.linear.y, 3), wz=round(m.twist.angular.z, 3)), 50)
+    def on_people(kind, m):
+        write(kind, stamp=stamp(m.header), frame=m.header.frame_id,
+              people=[[int(p.id), round(p.position.x, 3), round(p.position.y, 3),
+                       round(p.velocity.x, 3), round(p.velocity.y, 3)] for p in m.people])
+
+    node.create_subscription(People, 'leader_follow/people', lambda m: on_people('people', m), 50)
+    node.create_subscription(People, 'leader_follow/moving_people', lambda m: on_people('movers', m), 50)
     node.create_subscription(SpeedLimit, 'speed_limit',
                              lambda m: write('limit', speed=round(m.speed_limit, 3)), 50)
 
