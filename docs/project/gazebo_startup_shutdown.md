@@ -221,13 +221,18 @@ running transition. Each pending state callback returns before initializer join,
 and join precedes context and interface destruction. No escalation, crash,
 late handler creation or owned leftovers occur within the unchanged five-second
 SIGINT allowance. The probes use phase-instrumented libraries and an empty
-world; GUI startup against a ready provider and the complete public
-startup/completion/cancellation/recovery route still require separate proof.
+world. Separate GUI checks keep an already-ready provider alive through the
+GUI verdict: three cancellations before application construction pass, but the
+first event-loop-entry control requires SIGTERM. The provider remains responsive
+and stops cleanly afterward. That immediate-release control does not prove when
+the actual Qt quit callback completed. The GUI failure needs diagnosis before
+the complete public startup/completion/cancellation/recovery route proceeds.
 The [benchmark backlog](../target_distance_benchmarking/BACKLOG.md#benchmark-shutdown-qualification)
 owns those remaining gates.
 
 ## Archived evidence
 
+- [GUI construction controls and event-loop-entry failure](../../archive/engineering/2026-11-30-gazebo-gui-startup-cancellation.md)
 - [Combined controlled native startup-cancellation checks](../../archive/engineering/2026-11-30-gazebo-combined-startup-cancellation.md)
 - [Provider teardown proof and complete-timestamp control](../../archive/engineering/2026-11-30-gazebo-state-provider-shutdown.md)
 - [ROS initializer ownership and focused regression proof](../../archive/engineering/2026-11-28-ros-gz-initializer-ownership.md)

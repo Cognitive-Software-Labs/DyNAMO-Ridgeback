@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Gazebo GUI cancellation at construction and event-loop entry](2026-11-30-gazebo-gui-startup-cancellation.md) — three construction-window cancellations pass; the first event-loop-entry control needs SIGTERM despite a responsive provider, so the remaining matrix stops.
 - [Combined Gazebo startup-cancellation phase checks](2026-11-30-gazebo-combined-startup-cancellation.md) — both controlled server boundaries pass three repetitions without escalation after integrating core, provider and initializer ownership; GUI and full public jobs remain separate.
 - [Gazebo state-provider teardown and timestamp control](2026-11-30-gazebo-state-provider-shutdown.md) — six focused provider cases pass; full-time diagnostics reproduce a fractional-timestamp test failure on both provider versions, with combined application and GUI acceptance separate.
 - [ROS initializer ownership and focused regressions](2026-11-28-ros-gz-initializer-ownership.md) — owned stop/join and preserved action-handler order; 11 focused cases pass, while provider and combined native acceptance remain open.

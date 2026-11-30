@@ -5,7 +5,9 @@ Status: **in progress; core, provider and ROS ownership corrections implemented;
 implemented contract and focused CPU proof. GUI early stop and combined live
 qualification remain open. The core-only probe required SIGTERM after a
 state-sync/destruction wait; the integrated phase probes now pass three
-repetitions at each server boundary. GUI and full public checks remain held.
+repetitions at each server boundary. Three GUI construction controls pass;
+the first event-loop-entry control needs SIGTERM while its provider remains
+responsive. Further GUI acceptance and full public checks remain held.
 This is agent B's bounded investigation plan under the
 [shutdown lifecycle plan](BENCHMARKING_shutdown_lifecycle.md).
 Agent A separately owns [readiness-gate cancellation](BENCHMARKING_readiness_gate_cancellation.md).
@@ -33,8 +35,9 @@ destruction takes about five seconds while state synchronization times out and
 requires SIGTERM. Provider and initializer ownership corrections now pass the
 controlled combined server schedules within the unchanged grace. Full public
 startup and normal/active/recovery controls still require separate validation.
-GUI initialization before its event loop remains a candidate boundary without
-a demonstrated cause. Preserve the distinction from the older traced
+The GUI event-loop-entry schedule now reproduces a non-exit with a responsive
+provider; actual Qt quit completion before loop entry is not established yet.
+Preserve the distinction from the older traced
 steady-state non-exits. Dated details remain in archived evidence below.
 
 ## Ownership and parallel work
@@ -192,6 +195,7 @@ never report an untested correction or held case as an all-clear.
 
 ## Archived evidence
 
+- [GUI construction controls and event-loop-entry failure](../../archive/engineering/2026-11-30-gazebo-gui-startup-cancellation.md)
 - [Combined controlled native startup-cancellation checks](../../archive/engineering/2026-11-30-gazebo-combined-startup-cancellation.md)
 - [State callback and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop correction and separate native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
