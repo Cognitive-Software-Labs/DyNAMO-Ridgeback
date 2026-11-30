@@ -11,6 +11,10 @@ The companion
 owns ROS initializer teardown after the existing bridge, scene-state and
 handler-lifetime patches. Its pin also remains unchanged.
 
+[`gz_sim_scene_state_shutdown.patch`](../../patches/gz_sim_scene_state_shutdown.patch)
+follows the Sensors and process-signal patches at the same Gazebo pin. It owns
+provider callback cancellation and drain during destruction.
+
 ## Termination and restart contract
 
 A process signal can call `ServerPrivate::Stop()` before blocking startup, or
@@ -130,8 +134,60 @@ the actual loaded component.
 
 The six production-primitive and owner-order tests pass. The complete focused
 ROS check passes 11 cases, including existing proxy, canonical-link and native
-handler-release regressions. This is component proof: cancellation of the
-in-flight local state request still depends on safe provider callback teardown.
+handler-release regressions. This is component proof; complete native acceptance
+requires the provider correction and combined validation below.
+
+## Provider callback ownership
+
+SceneBroadcaster advertises scene information, graph, synchronous state and
+asynchronous state services. Gazebo transport can copy a local service handler
+before it is unadvertised; destroying its node does not drain those copies.
+A raw callback target can therefore remain reachable after node destruction.
+The synchronous state callback also waits on provider-owned state for an update.
+
+Each advertised callback captures a shared admission gate. Entry acquires a
+lease only while the gate is open; a rejected callback returns without reading
+the provider. Destruction closes admission, sets the destructor-only stop flag
+under the state mutex, wakes the pending state wait, destroys the transport
+node, then waits for all admitted callbacks to finish. The state, condition
+variable, mutex and graph remain alive through that drain. Node destruction and
+the drain hold neither the admission mutex nor the state mutex.
+
+```mermaid
+flowchart TD
+    CLOSE[Close callback admission] --> FLAG[Set shutdown under state mutex]
+    FLAG --> WAKE[Wake pending state requests]
+    WAKE --> NODE[Destroy node and unadvertise services]
+    NODE --> DRAIN[Wait for admitted callback leases]
+    DRAIN --> FIELDS[Destroy protected provider fields]
+    COPIED[Later copied handler] --> GATE{Admission open?}
+    GATE -->|no| REJECT[Return without accessing provider]
+    GATE -->|yes| LEASE[Keep lease until callback returns]
+    LEASE -.-> DRAIN
+```
+
+Provider destruction cancels the pending request with failure. A live provider
+retains its ordinary five-second state timeout and failure log. API stop/restart
+does not close admission or set the destructor flag. The gate stays private;
+the focused tests include the production implementation directly rather than
+introducing an exported runtime test API.
+
+Rebuild the SceneBroadcaster plugin and `INTEGRATION_scene_broadcaster_system`
+through their CMake targets. Check the actual mapped plugin as well as the core:
+an environment search path alone does not establish which plugin was selected.
+Installation can rewrite RPATH, so preserve both SHA-256 hashes and matching GNU
+build IDs instead of assuming build and installed bytes are identical.
+
+After the focused checks pass, the plugin's generated install script updates
+both normal library and plugin-directory copies without installing unrelated
+systems. Run between measured jobs under the shared workstation lock:
+
+```bash
+cmake --build build/gz-sim8 \
+  --target gz-sim8-scene-broadcaster-system INTEGRATION_scene_broadcaster_system -j2
+cmake -DCMAKE_INSTALL_COMPONENT=Unspecified \
+  -P build/gz-sim8/src/systems/scene_broadcaster/cmake_install.cmake
+```
 
 ## Qualification boundary
 
@@ -155,7 +211,8 @@ A subsequent phase probe locates this wait in condition-variable destruction
 while the live initial-state callback waits. Node deletion and ROS shutdown are
 short; the initializer is detached and completion before interface destruction
 is not established in that baseline. The ROS ownership correction now joins it;
-provider callback wake/drain before protected-field teardown remains pending. Existing
+the provider correction supplies wake/drain before protected-field teardown,
+with passing focused verification. Combined native acceptance remains pending. Existing
 action handlers still require context shutdown before handler destruction.
 
 Resolve this separate adapter/teardown boundary before repeating both native
@@ -166,6 +223,7 @@ owns those remaining gates.
 
 ## Archived evidence
 
+- [Provider teardown proof and complete-timestamp control](../../archive/engineering/2026-11-30-gazebo-state-provider-shutdown.md)
 - [ROS initializer ownership and focused regression proof](../../archive/engineering/2026-11-28-ros-gz-initializer-ownership.md)
 - [Initial-state wait and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop proof and remaining native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)

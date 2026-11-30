@@ -796,7 +796,8 @@ def test_dependency_profiles_keep_gazebo_out_of_the_common_closure() -> None:
     assert 'src/clearpath_simulator' not in core and 'src/gz-sim' not in core
     assert gazebo['src/gz-sim']['version'] == '446a44335a45b704b4d36dabcc5508ee34eeb3d8'
     assert ('[src/gz-sim]="patches/gz_sim_sensors_shutdown.patch '
-            'patches/gz_sim_process_signal_startup.patch"') in checker
+            'patches/gz_sim_process_signal_startup.patch '
+            'patches/gz_sim_scene_state_shutdown.patch"') in checker
     # ros_gz 1.0.24, the tag the installed binaries were built from, overlaid
     # by its patched packages alone.
     assert gazebo['src/ros_gz']['version'] == '5912bfe7976a79d2cc9f373b2d40a8a3a3e33da2'

@@ -24,6 +24,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Gazebo state-provider teardown and timestamp control](2026-11-30-gazebo-state-provider-shutdown.md) — six focused provider cases pass; full-time diagnostics reproduce a fractional-timestamp test failure on both provider versions, with combined application and GUI acceptance separate.
 - [ROS initializer ownership and focused regressions](2026-11-28-ros-gz-initializer-ownership.md) — owned stop/join and preserved action-handler order; 11 focused cases pass, while provider and combined native acceptance remain open.
 - [Gazebo initial-state wait and initializer lifetime](2026-11-28-gazebo-state-sync-lifetime.md) — one private phase probe locates the five-second wait in CV destruction and retains the detached-worker completion gap; native cancellation still requires SIGTERM.
 - [Gazebo startup stop intent and remaining teardown failure](2026-11-28-gazebo-startup-stop.md) — core stop-overwrite correction and nine passing focused regressions; the first corrected native application still needs SIGTERM after a separate state-sync/destruction wait.

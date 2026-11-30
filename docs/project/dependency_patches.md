@@ -16,6 +16,7 @@ verification procedure that applies to all of them is owned by
 | `urg_node_reconnect_recovery.patch` | `src/urg_node` | Closes the failed socket and ignores SIGPIPE so the driver reconnects after a reset session | A Hokuyo stays locked out until the sensor service restarts; see [troubleshooting](../troubleshooting.md#hokuyo-drivers-stuck-reconnecting) |
 | `gz_sim_sensors_shutdown.patch` | `src/gz-sim` | [Below](#gazebo-sensors-shutdown-patch) | |
 | `gz_sim_process_signal_startup.patch` | `src/gz-sim`, after the Sensors patch | [Startup termination intent](gazebo_startup_shutdown.md) | A completed process stop can be overwritten by later server/runner startup |
+| `gz_sim_scene_state_shutdown.patch` | `src/gz-sim`, after the process-signal patch | [Provider callback ownership](gazebo_startup_shutdown.md#provider-callback-ownership) | An initial-state callback can wait while its condition variable and owner are destroyed |
 | `ros_gz_bridge_shutdown.patch` | `src/ros_gz` | [Below](#ros_gz-shutdown-patch) | |
 | `ros_gz_scene_state.patch` | `src/ros_gz`, on top of the shutdown patch | [Below](#ros_gz-scene-state-patch) | |
 | `ros_gz_sim_handler_lifetime.patch` | `src/ros_gz`, after the scene-state patch | [Below](#ros_gz-simulation-handler-lifetime-patch) | Gazebo retains its ROS node and crashes during middleware unload |
