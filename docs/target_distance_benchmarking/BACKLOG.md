@@ -222,8 +222,9 @@ The interrupted readiness gate now returns 130 through `ros2 run`, cleans its
 resources, and prevents downstream benchmark startup during shutdown; independent
 CPU-only ROS and callback checks pass. The server's demonstrated stop-overwrite
 defect has a [maintained correction and CPU regressions](../project/gazebo_startup_shutdown.md);
-the first corrected native probe still needs SIGTERM after an initial-state
-sync/destruction wait, despite immediate run return. GUI early stop and combined
+its core-only native probe needed SIGTERM after an initial-state sync/destruction
+wait. Provider and initializer ownership corrections now pass the controlled
+combined CPU schedules, three repetitions at each of two boundaries. GUI early stop and combined
 public-route qualification remain open. Validate
 the corrected startup route before advancing the
 held pending-request, repeated-signal, child-death, Isaac and sweep edge cases. The

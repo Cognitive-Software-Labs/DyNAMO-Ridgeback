@@ -1,10 +1,11 @@
 # BENCHMARKING — Gazebo early-stop intent and initialization
 
-Status: **in progress; core and ROS ownership corrections implemented; latest native attempt failed**. The
+Status: **in progress; core, provider and ROS ownership corrections implemented; controlled CPU startup checks pass**. The
 [maintained startup patch](../project/gazebo_startup_shutdown.md) owns the
 implemented contract and focused CPU proof. GUI early stop and combined live
-qualification remain open. The first corrected native probe still requires
-SIGTERM after a state-sync/destruction wait; remaining repetitions are held.
+qualification remain open. The core-only probe required SIGTERM after a
+state-sync/destruction wait; the integrated phase probes now pass three
+repetitions at each server boundary. GUI and full public checks remain held.
 This is agent B's bounded investigation plan under the
 [shutdown lifecycle plan](BENCHMARKING_shutdown_lifecycle.md).
 Agent A separately owns [readiness-gate cancellation](BENCHMARKING_readiness_gate_cancellation.md).
@@ -27,10 +28,11 @@ Native phase probes demonstrate completed server stop intent being overwritten
 both before blocking `Run()` and inside the runner startup boundary. The
 maintained patch preserves process termination across both transitions while
 keeping ordinary API stop/restart available; focused CPU regressions pass.
-The first corrected native probe returns from `Run` immediately, but destruction
-takes about five seconds while state synchronization times out; the process
-still requires SIGTERM. Stop the matrix and investigate that separate boundary
-before resuming repetitions or normal/active/recovery controls.
+The core-only corrected native probe returns from `Run` immediately, but
+destruction takes about five seconds while state synchronization times out and
+requires SIGTERM. Provider and initializer ownership corrections now pass the
+controlled combined server schedules within the unchanged grace. Full public
+startup and normal/active/recovery controls still require separate validation.
 GUI initialization before its event loop remains a candidate boundary without
 a demonstrated cause. Preserve the distinction from the older traced
 steady-state non-exits. Dated details remain in archived evidence below.
@@ -110,9 +112,10 @@ untraced control. A failed attach or a non-reproducing retry is not a diagnosis.
 
 ## Phase 3: smallest supported correction
 
-The state-sync diagnostic identifies two ownership corrections. B prepares
-`gz_sim_scene_state_shutdown.patch` after the Sensors and process-signal patches:
-wake/drain the state callback before CV/message/mutex destruction, preserving
+The state-sync diagnostic identifies two implemented ownership corrections.
+The provider's [callback ownership correction](../project/gazebo_startup_shutdown.md#provider-callback-ownership),
+`gz_sim_scene_state_shutdown.patch`, follows the Sensors and process-signal patches.
+It wakes and drains the state callback before CV/message/mutex destruction, preserving
 normal state requests and ordinary timeouts. The companion
 `ros_gz_sim_initialization_shutdown.patch`, after the existing three ros_gz patches,
 is implemented with [11 passing focused cases](../project/gazebo_startup_shutdown.md#ros-initializer-ownership):
@@ -189,6 +192,7 @@ never report an untested correction or held case as an all-clear.
 
 ## Archived evidence
 
+- [Combined controlled native startup-cancellation checks](../../archive/engineering/2026-11-30-gazebo-combined-startup-cancellation.md)
 - [State callback and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)
 - [Core startup-stop correction and separate native teardown failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Untraced startup-cancellation failure and normal recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)

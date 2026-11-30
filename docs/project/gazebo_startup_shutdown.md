@@ -201,10 +201,10 @@ corrected results separately.
 The four baseline cancellation regressions fail while API restart passes; all
 nine corrected focused cases pass. With only the core correction applied, the first native startup probe
 returns from the simulation run immediately, but server destruction takes about
-five seconds while initial state synchronization times out. The process still
-requires SIGTERM: native application acceptance therefore remains failed.
-The matrix stopped there; the remaining repetitions and uninstrumented controls
-were not run. Do not infer that SIGTERM caused destruction to progress: its
+five seconds while initial state synchronization times out. That attempt
+requires SIGTERM and remains a failed native result.
+Its matrix stopped there; the remaining repetitions and uninstrumented controls
+were not run in that population. Do not infer that SIGTERM caused destruction to progress: its
 recorded return precedes the escalation.
 
 A subsequent phase probe locates this wait in condition-variable destruction
@@ -212,17 +212,23 @@ while the live initial-state callback waits. Node deletion and ROS shutdown are
 short; the initializer is detached and completion before interface destruction
 is not established in that baseline. The ROS ownership correction now joins it;
 the provider correction supplies wake/drain before protected-field teardown,
-with passing focused verification. Combined native acceptance remains pending. Existing
+with passing focused verification. Existing
 action handlers still require context shutdown before handler destruction.
 
-Resolve this separate adapter/teardown boundary before repeating both native
-stop schedules within the existing five-second SIGINT allowance. GUI and the
-complete public startup/completion/cancellation route also require separate
-proof. The [benchmark backlog](../target_distance_benchmarking/BACKLOG.md#benchmark-shutdown-qualification)
+With all three corrections integrated, controlled native phase probes pass
+three repetitions before the adapter's blocking run and three after the outer
+running transition. Each pending state callback returns before initializer join,
+and join precedes context and interface destruction. No escalation, crash,
+late handler creation or owned leftovers occur within the unchanged five-second
+SIGINT allowance. The probes use phase-instrumented libraries and an empty
+world; GUI startup against a ready provider and the complete public
+startup/completion/cancellation/recovery route still require separate proof.
+The [benchmark backlog](../target_distance_benchmarking/BACKLOG.md#benchmark-shutdown-qualification)
 owns those remaining gates.
 
 ## Archived evidence
 
+- [Combined controlled native startup-cancellation checks](../../archive/engineering/2026-11-30-gazebo-combined-startup-cancellation.md)
 - [Provider teardown proof and complete-timestamp control](../../archive/engineering/2026-11-30-gazebo-state-provider-shutdown.md)
 - [ROS initializer ownership and focused regression proof](../../archive/engineering/2026-11-28-ros-gz-initializer-ownership.md)
 - [Initial-state wait and initializer lifetime diagnosis](../../archive/engineering/2026-11-28-gazebo-state-sync-lifetime.md)

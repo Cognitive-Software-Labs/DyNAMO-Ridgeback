@@ -126,14 +126,17 @@ including status 130 through `ros2 run` and no downstream startup on cancellatio
 Gazebo's server stop-overwrite defect has a maintained
 [process-signal startup patch](../project/gazebo_startup_shutdown.md), with
 four failing-before cancellation cases and nine passing corrected CPU regressions.
-The first corrected native probe stops its simulation run immediately but still
-needs SIGTERM after an approximately five-second state-sync/destruction wait;
-native application acceptance remains failed and the matrix stopped there.
+The core-only corrected native probe stopped its run immediately but needed
+SIGTERM after an approximately five-second state-sync/destruction wait.
+Provider callback drain and owned ROS initialization now address that separate
+boundary: controlled combined CPU phase checks pass three repetitions at each
+of two startup boundaries without escalation. Their scope and ownership contract
+are in the [startup/shutdown reference](../project/gazebo_startup_shutdown.md#qualification-boundary).
 GUI early-stop handling and the complete corrected single-run startup route
 still need separate validation.
 Configuration-before-environment ordering and fresh normal recovery passed on
 the preceding implementation. The remaining live edge cases stay held until
-this startup schedule passes without escalation.
+the public startup route passes without escalation.
 The remaining cases stay in the [shutdown backlog](BACKLOG.md#benchmark-shutdown-qualification);
 the dated attempts and exclusions are under [Archived evidence](#archived-evidence).
 
@@ -177,6 +180,7 @@ camera-less robot profile for measuring frontier exploration. It is a separate w
 
 ## Archived evidence
 
+- [Combined controlled Gazebo startup-cancellation checks](../../archive/engineering/2026-11-30-gazebo-combined-startup-cancellation.md)
 - [Gazebo core startup-stop correction and remaining native failure](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
 - [Readiness cancellation, wrapper status and guarded startup](../../archive/engineering/2026-11-27-readiness-cancellation.md)
 - [Untraced startup-cancellation failure, independent control and fresh recovery](../../archive/engineering/2026-11-27-live-startup-cancellation.md)

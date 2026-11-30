@@ -61,7 +61,7 @@ cancellation requires both corrections as well as the implemented core/gate fixe
 | Owner | Assignment | Source boundary |
 |---|---|---|
 | Agent A | Completed [readiness correction](BENCHMARKING_readiness_gate_cancellation.md); implemented [ROS initializer lifetime](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction), combined validation pending | Separate pinned ros_gz clone: owned initializer, stop/join/owner order and focused tests |
-| Agent B | [Gazebo state-callback teardown](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) | Separate pinned gz-sim clone: SceneBroadcaster cancellation/drain and focused tests |
+| Agent B | Implemented [Gazebo state-callback teardown](BENCHMARKING_gazebo_early_stop.md#phase-3-smallest-supported-correction) with focused proof | Separate pinned gz-sim clone: SceneBroadcaster cancellation/drain and focused tests |
 | Integration owner | Combine reviewed changes and qualify the complete route | Shared dependency registration, build/install outputs, current references, backlog and archived evidence |
 
 Use separate worktrees or disposable dependency clones for implementation and
@@ -84,8 +84,9 @@ The readiness gate already has independent exit/cleanup and guarded-startup
 proof. A now proves initializer ownership, stop/join and owner teardown order;
 B proves cancellation and lifetime-safe drain of provider state callbacks.
 Neither new component proof alone qualifies the complete native application.
-Retain the failed state-sync schedule and require a combined frozen rerun before
-advancing the remaining matrices.
+The integrated controlled server phase checks now pass at both startup
+boundaries. Retain the failed core-only state-sync schedule; GUI and frozen
+full public-route validation remain prerequisites to the remaining matrices.
 
 The integration owner then applies both reviewed changes between runs, verifies
 the exact dependency stack, builds affected packages and freezes source,
@@ -105,17 +106,17 @@ rendering, physics or measurement behavior.
 
 ## Remaining execution
 
-- Integrate the independently verified [readiness-gate correction](BENCHMARKING_readiness_gate_cancellation.md)
+- Validate the integrated [readiness-gate correction](BENCHMARKING_readiness_gate_cancellation.md)
   with the [Gazebo early-stop investigation](BENCHMARKING_gazebo_early_stop.md)
   under the parallel-work protocol above. Gate cancellation now returns 130
-  without downstream startup; Gazebo's native startup SIGTERM escalation remains open.
+  without downstream startup; the controlled combined server schedules pass.
   The remaining edge-case matrix stays held until combined startup validation
   passes; the preceding implementation has a passing fresh normal recovery.
   The server's stop-overwrite mechanism now has a
   [maintained correction and focused CPU proof](../project/gazebo_startup_shutdown.md).
-  The first corrected native probe returns from the simulation run immediately
-  but still requires SIGTERM after an initial-state sync/destruction wait; the
-  matrix stopped there. Diagnose that boundary before resuming. GUI early-stop
+  The core-only native probe required SIGTERM after initial-state destruction;
+  provider drain and initializer ownership now pass the controlled CPU rerun.
+  GUI early-stop
   diagnosis and full-route validation remain open.
 - Capture the blocked GUI/server stacks for the separate Gazebo non-exits
   observed under intrusive native tracing. The action-handler ownership leak
