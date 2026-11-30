@@ -36,9 +36,10 @@ Before editing any Markdown page:
 | Current failures and diagnostic recipes | `docs/troubleshooting.md` |
 | Robot, exploration, deployment and cross-cutting gaps | `docs/BACKLOG.md` |
 | Target-distance benchmarking and controlled estimator-evaluation gaps | `docs/target_distance_benchmarking/BACKLOG.md` |
-| Approved work not yet complete | `docs/plans/` |
+| Near-term work selected for execution, with an actionable plan | `docs/plans/` |
+| Unscheduled ideas or studies without an agreed execution plan | `docs/future_work/` |
 | Unabsorbed handoff snapshots between owners of a plan | `docs/plans/handoffs/` |
-| Rejected, deferred, or unselected approaches | `docs/do_not_try_again/` |
+| Rejected or unsuccessful approaches and existing investigation records | `docs/do_not_try_again/` |
 | Dated experiments, migrations, and validation evidence | `archive/engineering/` |
 | Plain-language explainer pages for people outside the project | `docs/<area>/assets/explainer.html`; derived views that own no facts ([rules](#explainer-pages)) |
 
@@ -72,6 +73,9 @@ rule it routes to — the graphify rules, in particular, are owned by
   completion criterion. Keep one entry; link cross-cutting prerequisites rather
   than copying them. Use a plan when the remaining work needs a detailed
   execution procedure; a checklist belongs in the backlog.
+- Keep unscheduled ideas in `docs/future_work/`, outside active backlog and plan
+  lists. Preserve useful preliminary detail without inventing an implementation
+  schedule or a complete procedure. Link the note from the documentation index.
 - When work completes, remove it from active lists, put the implemented contract
   in its technical reference, and preserve only durable evidence in the archive.
 - Do not copy large implementation descriptions into project context. Add a
@@ -137,6 +141,29 @@ A benchmarking experiment comparing remote and physical-seat execution stays
 `BENCHMARKING`; physical-seat access does not make it physical-robot validation.
 Use a backend name in the topic when it narrows the work. Update filenames,
 titles, and incoming links together; retain immutable historical links unchanged.
+
+## Plans and future work
+
+Plans describe work selected for near-term execution: its actionable procedure,
+prerequisites and completion criteria. A temporarily blocked execution plan
+can remain a plan while its dependency is being addressed. Selection for
+execution is the boundary; no fixed calendar interval defines "near-term".
+
+Future-work notes preserve ideas and studies whose execution has not been
+scheduled or planned. Record the goal, motivation, useful research and open
+questions; a finished protocol is not required. An undecided method within a
+future study does not make the entire study a rejected approach.
+
+When future work is selected, develop the remaining execution decisions and
+move its canonical document into `docs/plans/` with the scope-prefixed name.
+Update incoming links and add an active backlog item where appropriate. If a
+plan is shelved without an execution commitment, preserve its useful content
+in future work. Move rather than copy so there is one editable owner.
+
+Keep negative findings and reconsideration conditions in their investigation
+records under `docs/do_not_try_again/`. Existing mixed investigation/candidate
+catalogues can retain their evidence; new standalone unscheduled proposals
+belong in future work.
 
 ## Archived evidence
 
@@ -264,7 +291,8 @@ checkable documentation claim disagrees with the repository. Among documents:
 
 1. The topic's current technical reference owns implemented behavior.
 2. The root README owns public operator workflow.
-3. The backlog and active plans own unfinished work.
+3. The backlog and active plans own selected unfinished work; future-work notes
+   own unscheduled proposals and their open questions.
 4. The archive describes the system at the recorded date and never overrides a
    current contract.
 

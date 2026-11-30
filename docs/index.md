@@ -148,11 +148,18 @@ Dated handoff snapshots live in [plans/handoffs/](plans/handoffs/README.md).
 Only genuinely open work belongs here. Completed implementation plans are
 retired once their durable contract and evidence have canonical homes.
 
-## Rejected or deferred approaches
+## Future work
 
-These pages preserve negative results, unselected proposals, and the evidence
-required before an approach is selected or retried.
-They are not supported implementations or automatic backlog commitments.
+[Future-work notes](future_work/README.md) preserve ideas and studies without a
+near-term execution commitment or an agreed implementation plan.
+
+- [Depth-source comparison](future_work/depth_source_comparison.md) — compare the aligned depth frame, Depth Anything and an undecided mixed method; reference checks, scenes, metrics and cutoff questions remain preliminary
+
+## Approach investigations and rejected options
+
+These pages preserve existing approach investigations, negative results and
+conditions for reconsidering previously evaluated options. New unscheduled
+ideas belong in future work; these records are not implementation commitments.
 
 - [Segmentation candidates](do_not_try_again/segmentation.md)
 - [Foreground-isolation candidates](do_not_try_again/foreground_isolation.md)
