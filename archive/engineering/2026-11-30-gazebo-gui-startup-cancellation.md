@@ -1,7 +1,7 @@
 # Gazebo GUI cancellation at construction and event-loop entry
 
 Recorded dates: 2026-11-30
-Tested revisions: `eb6d3fdabba6ded33aaa2600bef1e720adcd7a1f`
+Tested revisions: `eb6d3fdabba6ded33aaa2600bef1e720adcd7a1f`, `a6c67affcd35fb633656f8e7a47dbf525c514465`
 Provenance: partial
 
 ## Result and boundary
@@ -17,11 +17,13 @@ The server continues answering world-list and full-state requests after the
 failed GUI check and then stops normally. This separates the GUI failure from
 intentionally stopping its provider. The immediate-release event-loop control
 does not establish when the actual Qt quit callback completed; the cause of
-that failure requires a separately labelled diagnostic.
+that failure is established by a separately labelled diagnostic below.
 
 ## Frozen input and isolation
 
-The listed root revision contains the integrated core, provider and ROS
+The first revision covers construction and immediate-release controls; the
+second covers the Qt call-through diagnostic and differs only in documentation.
+Both contain the integrated core, provider and ROS
 initializer corrections. No product source or installed library changes for
 these GUI checks. One current `Gui.cc` translation unit gains timestamp records
 and a two-second diagnostic hold at a selected phase; unchanged GUI objects are
@@ -79,16 +81,51 @@ verdict or one of the three valid construction repetitions.
 
 ## Evidence and remaining work
 
+A diagnostic-only Qt call-through helper intercepts the real
+`QCoreApplication::quit()` symbol and forwards each call exactly once. It logs
+entry/return, call identity, PID/TID and the resolved real target. Only the GUI
+command preloads it; the provider and Python controller do not. The helper's
+source, ELF, two build attempts and final warning-free build are retained.
+Its SHA-256 is
+`9fd874553898b37dd263e39712487fcb7b40d9b4aa8099dc4d962d19e0107def`.
+
+The diagnostic holds the same main-thread pre-exec boundary and releases it
+only after matching post-SIGINT entry and return from the real quit function.
+The caller maps to `SignalHandlerPrivate::OnSignal(int)` in packaged
+`libgz-common5.so.5.9.0`; the forwarded target maps to `QCoreApplication::quit()`
+in `libQt5Core.so.5.15.13`, both at their frozen hashes.
+
+| Diagnostic event | Monotonic time, seconds |
+|---|---:|
+| GUI holds before event-loop entry | 320427.467535 |
+| SIGINT requested | 320427.468903 |
+| Real Qt quit entered | 320427.468931 |
+| Real Qt quit returned | 320427.468932 |
+| Pre-exec barrier released | 320427.469063 |
+| SIGTERM requested after existing grace | 320432.508391 |
+| Event loop returned | 320432.523755 |
+
+Thus the real quit call completes before the loop can start, yet the later loop
+does not exit until SIGTERM. The first quit request is ineffective across this
+startup boundary. Native status is again 0 only after escalation, so the
+diagnostic reproduces failure. All four server queries succeed, provider status
+is 0, and no owned leftovers or recorded input drift remain. External compute
+clients remain stopped, untouched by the test.
+
+Interposition loads Qt earlier and changes timing; this diagnostic is a distinct
+population. The preceding immediate-release control reproduces escalation
+without the Qt helper. A correction must also pass matching checks without the
+helper; the diagnostic alone is not acceptance of a fix.
+
 Inputs, source diffs, controllers, GUI ELF, flags/link recipes, resource checks,
 GL information, maps, phase logs and receipts are preserved under
 `artifacts/benchmarks/startup_corrections_20261127/gui_startup_evidence_20261130/`.
-The `construction/` and `event_loop_immediate/` subdirectories retain original
+The `construction/`, `event_loop_immediate/` and `qt_quit_diagnostic/` subdirectories retain original
 absolute paths into private worktree artifacts. Build and consolidated host
 receipts are adjacent in `gui_build_20261130/`. The complete vendor environment
 and unchanged object population are not archived; provenance is partial.
 
-The next bounded diagnostic must establish whether the real Qt quit call
-returns before the event loop starts, keeping its instrumentation separate from
-these controls. GUI correction/revalidation, the frozen full public startup,
+The quit-call diagnostic establishes the startup loss above. A maintained GUI
+correction and revalidation remain pending. The frozen full public startup,
 normal completion, active cancellation, recovery and Isaac/RViz checks remain
 open. These observations do not qualify full benchmark or SDK shutdown.

@@ -224,9 +224,13 @@ SIGINT allowance. The probes use phase-instrumented libraries and an empty
 world. Separate GUI checks keep an already-ready provider alive through the
 GUI verdict: three cancellations before application construction pass, but the
 first event-loop-entry control requires SIGTERM. The provider remains responsive
-and stops cleanly afterward. That immediate-release control does not prove when
-the actual Qt quit callback completed. The GUI failure needs diagnosis before
-the complete public startup/completion/cancellation/recovery route proceeds.
+and stops cleanly afterward. A separate call-through diagnostic establishes
+that the real Qt quit call returns before the event loop starts, but the later
+loop does not exit until SIGTERM. Qt 5's direct quit call does not retain that
+pre-loop request; its [versioned implementation and API guidance](https://raw.githubusercontent.com/qt/qtbase/v5.15.13-lts-lgpl/src/corelib/kernel/qcoreapplication.cpp)
+describe queuing the request for delivery after loop entry. A maintained GUI
+correction remains pending before the complete public
+startup/completion/cancellation/recovery route proceeds.
 The [benchmark backlog](../target_distance_benchmarking/BACKLOG.md#benchmark-shutdown-qualification)
 owns those remaining gates.
 

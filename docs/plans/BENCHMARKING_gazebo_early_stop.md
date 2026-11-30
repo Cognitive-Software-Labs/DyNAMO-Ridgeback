@@ -36,7 +36,9 @@ requires SIGTERM. Provider and initializer ownership corrections now pass the
 controlled combined server schedules within the unchanged grace. Full public
 startup and normal/active/recovery controls still require separate validation.
 The GUI event-loop-entry schedule now reproduces a non-exit with a responsive
-provider; actual Qt quit completion before loop entry is not established yet.
+provider. A separate diagnostic now establishes real Qt quit return before
+loop entry while the later loop still needs SIGTERM; retaining this early quit
+request is the next correction.
 Preserve the distinction from the older traced
 steady-state non-exits. Dated details remain in archived evidence below.
 
