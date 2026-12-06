@@ -187,7 +187,7 @@ def command(protocol, protocol_path, trial, d):
            'PROTOCOL': str(protocol_path),
            'SIM_LIMIT_S': str(protocol['limits']['sim_limit_s']), 'WALL_LIMIT_S': str(protocol['limits']['wall_limit_s']),
            'WAIT_FREE_S': str(protocol['limits']['wait_free_s']),
-           'PROTOCOL_ENTRY': json.dumps({**{k: trial[k] for k in ('trial_id', 'block', 'scenario_key', 'scenario',
+           'PROTOCOL_ENTRY': json.dumps({**{k: trial[k] for k in ('trial_id', 'block', 'simulator', 'world', 'scenario_key', 'scenario',
                                                                    'start_index', 'noise_seed', 'repetition', 'pilot',
                                                                    'start_pose')},
                                          'execution_id': d.name, 'execution_index': int(d.name.rsplit('__x', 1)[1])})}

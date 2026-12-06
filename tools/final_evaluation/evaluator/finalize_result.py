@@ -3,6 +3,7 @@
 
 Classification (see run_eval_mission.sh):
   interrupted                      -> interrupted, not an infrastructure failure, never eligible
+  smoke_test                       -> SMOKE_TEST=1: nothing was launched; never an execution of a trial
   orchestration/recorder failures  -> infrastructure_failure = true
   launch_exited (no terminal state)-> infrastructure_failure = null, needs_review = true
   terminal_state / sim_limit / wall_limit
@@ -34,6 +35,8 @@ def classify(term, post_rc, integrity_rc):
     reasons = []
     if term == 'interrupted':
         return False, False, ['interrupted']
+    if term == 'smoke_test':
+        return None, False, ['smoke test: no mission was launched; never a benchmark execution']
     if term in INFRASTRUCTURE_TERMS:
         return True, False, [term]
     if term == 'launch_exited':
@@ -83,7 +86,8 @@ def main(argv=None):
         'integrity_problems': None if integrity is None else integrity.get('problems'),
         'sim_elapsed_s': (None if watch.get('first_sim_ns') is None else (watch['last_sim_ns'] - watch['first_sim_ns']) * 1e-9),
         'wall_elapsed_s': time.time() - float(args.t0) if args.t0 else None,
-        'eligible_for_benchmark': (not interrupted) and infra is False and not review,
+        'smoke_test': args.termination == 'smoke_test',
+        'eligible_for_benchmark': (not interrupted) and infra is False and not review and args.termination != 'smoke_test',
         'finalized_wall_s': time.time(),
     }
     tmp = d / 'result.json.tmp'

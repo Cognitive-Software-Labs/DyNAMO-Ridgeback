@@ -1,0 +1,39 @@
+# Second instrumentation pilot protocol. Approved by the project owner on 2026-12-06 for exactly
+# one Gazebo pilot execution of the existing `standard` scenario at start pose 1, with zero
+# automatic retries, after the first pilot (final-eval-pilot-01) failed before launch
+# (recorder_failed: `set -u` aborted `source install/setup.bash`). Pilot-01 stays exhausted and
+# preserved; this protocol uses its own tag and output directory. Settings are otherwise identical.
+# The known worktable / hospital-chair overlap (0.067 m) is left unchanged and documented as a
+# scene defect; this approval is NOT an approval of the scene geometry for the final benchmark.
+# Pilot executions are labelled pilot_ and never enter benchmark rates.
+schema: final_eval_protocol/1
+approved: true
+tag: final-eval-pilot-02                     # output directory name under output_root
+revision: final-eval-pilot-02                # git tag to create on the commit that contains this file
+disk_per_execution_gb: 0.6
+output_root: artifacts/benchmarks/final_eval_pilot   # separate from the benchmark root
+limits:
+  sim_limit_s: 900
+  wall_limit_s: 1800
+  wait_free_s: 600
+infrastructure_retries: 0                    # exactly one launch: no automatic replacement
+order_seed: 20261205
+start_poses: protocol/start_poses_draft.csv  # relative to tools/final_evaluation
+scenarios:
+  S2: standard                               # the existing installed scenario; known table-chair overlap
+blocks:
+  - name: gz
+    enabled: true
+    simulator: gz
+    world: parking_demo
+    start_variation: spawn_pose
+    repetitions: 1
+  - name: isaac
+    enabled: false
+    simulator: isaac
+    world: parking_demo
+    start_variation: noise_seed
+    noise_seeds: [1]
+    repetitions: 1
+pilot:
+  - {block: gz, scenario: S2, start: 1}      # -> pilot_gz_S2_standard_s01_r1

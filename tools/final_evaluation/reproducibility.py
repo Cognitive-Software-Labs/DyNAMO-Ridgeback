@@ -29,9 +29,31 @@ PROGRAM_COPIES = {   # install(PROGRAMS ... RENAME) copies (src/ridgeback_autono
 }
 
 
-def git(*args):
+def git(*args, raw=False):
+    """(returncode, stdout). Stripped unless raw: porcelain status lines start with a significant
+    space (" M path"), so status output must never be stripped (first pilot, 2026-12-06)."""
     r = subprocess.run(['git', *args], cwd=REPO, capture_output=True, text=True)
-    return r.returncode, r.stdout.strip()
+    return r.returncode, r.stdout if raw else r.stdout.strip()
+
+
+def parse_porcelain_z(out):
+    """`git status --porcelain=v1 -z` -> [(XY, path, original_path or None)] (pure; unit-tested).
+    Entries are NUL-terminated `XY path`; a rename or copy (X or Y in 'RC') is followed by an
+    entry holding its original path."""
+    items = out.split('\0')
+    entries, i = [], 0
+    while i < len(items):
+        item = items[i]
+        i += 1
+        if len(item) < 4:
+            continue
+        xy, path = item[:2], item[3:]
+        original = None
+        if 'R' in xy or 'C' in xy:
+            original = items[i] if i < len(items) else None
+            i += 1
+        entries.append((xy, path, original))
+    return entries
 
 
 def resolve_commit(rev):
@@ -69,15 +91,16 @@ def digest(obj):
 
 
 def working_tree():
-    """Relevant `git status` entries with a content hash per changed or untracked file."""
-    code, out = git('status', '--porcelain=v1', '--untracked-files=all', '--', *RELEVANT_PATHS)
+    """Relevant `git status` entries (modified, staged, renamed, copied, deleted, untracked) with
+    the SHA-256 of every path that exists in the working tree; a deleted path has sha256 None."""
+    code, out = git('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', *RELEVANT_PATHS, raw=True)
+    if code != 0:
+        return {'_error': f'git status failed ({code})'}
     entries = {}
-    for line in out.splitlines():
-        status, path = line[:2], line[3:]
-        if status.strip() == '??' or 'M' in status or 'A' in status:
-            entries[path] = {'status': status, 'sha256': sha256_file(REPO / path)}
-        else:
-            entries[path] = {'status': status, 'sha256': None}
+    for xy, path, original in parse_porcelain_z(out):
+        entries[path] = {'status': xy, 'sha256': sha256_file(REPO / path)}
+        if original is not None:
+            entries[path]['renamed_from'] = original
     return entries
 
 

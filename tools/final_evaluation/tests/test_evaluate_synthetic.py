@@ -262,3 +262,67 @@ def test_whole_mission_window_needs_a_terminal_state(tmp_path):
     r = ev.Run(run)
     clear, _, why, _ = ev.whole_mission_clearance(r)
     assert clear is None and 'no terminal state' in why
+
+
+# ---- second pilot preparation: P2 pilot safeguards and metadata consistency --------------------------
+
+def test_p2_a_pilot_identified_only_by_its_identifier_never_enters_rates(tmp_path):
+    from common import TOOL_DIR
+    rows, out = run_eval(tmp_path, {'trial_id': 'pilot_gz_S2_standard_s01_r1', 'pilot': False},
+                         protocol=str(TOOL_DIR / 'protocol/final_eval_protocol_draft.yaml'))
+    r = one(rows)
+    assert r['pilot'] == 'True' and 'identifier pilot_gz_S2_standard_s01_r1' in r['pilot_indicators']
+    s = (out / 'summary.md').read_text()
+    assert 'Planned trials: 40. Selected: 0.' in s and 'excluded from every rate: 1' in s
+    assert all(t['status'] == 'not executed' for t in rows('trials'))
+
+
+def _ledger(run, **fields):
+    row = {'trial_id': 'gz_S1_open_space_s00_r1', 'execution_id': run.name, 'execution_index': '01', 'block': 'gz',
+           'simulator': 'gz', 'scenario_key': 'S1', 'scenario': 'open_space', 'start_index': '0', 'pilot': 'False', **fields}
+    with open(run.parent / 'ledger.csv', 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(row))
+        w.writeheader()
+        w.writerow(row)
+
+
+def test_p2_a_ledger_pilot_flag_disagreeing_with_the_manifest_is_excluded_and_reported(tmp_path):
+    run, _, _ = synthetic.build(tmp_path / 'runs')
+    _ledger(run, pilot='True')
+    out = tmp_path / 'out'
+    ev.main([str(out), str(run)])
+    r = list(csv.DictReader(open(out / 'runs.csv')))[0]
+    assert r['pilot'] == 'True' and r['outcome_category'] == 'metadata_inconsistent'
+    assert r['verified_mission'] == 'excluded' and 'pilot' in r['metadata_disagreements']
+    assert list(csv.DictReader(open(out / 'trials.csv'))) == []
+
+
+@pytest.mark.parametrize('field,value', [('scenario', 'standard'), ('start_index', '3'), ('execution_index', '02')])
+def test_p2_any_disagreeing_identifier_excludes_the_execution(tmp_path, field, value):
+    run, _, _ = synthetic.build(tmp_path / 'runs')
+    _ledger(run, **{field: value})
+    r = ev.Run(run)
+    assert r.excluded_reason == 'metadata_inconsistent' and any(d.startswith(field) for d in r.metadata_disagreements)
+
+
+def test_p2_consistent_ledger_keeps_a_benchmark_execution(tmp_path):
+    run, _, _ = synthetic.build(tmp_path / 'runs')
+    _ledger(run)
+    r = ev.Run(run)
+    assert r.excluded_reason is None and r.metadata_disagreements == [] and not r.pilot
+
+
+def test_p2_missing_protocol_entry_is_excluded_as_incomplete(tmp_path):
+    run, _, _ = synthetic.build(tmp_path / 'runs')
+    m = json.load(open(run / 'manifest.json'))
+    m['protocol_entry'] = None
+    json.dump(m, open(run / 'manifest.json', 'w'))
+    assert ev.Run(run).excluded_reason == 'metadata_incomplete'
+
+
+def test_smoke_test_results_are_excluded(tmp_path):
+    run, _, _ = synthetic.build(tmp_path / 'runs')
+    res = json.load(open(run / 'result.json'))
+    res.update(termination='smoke_test', infrastructure_failure=None)
+    json.dump(res, open(run / 'result.json', 'w'))
+    assert ev.Run(run).excluded_reason == 'smoke_test'

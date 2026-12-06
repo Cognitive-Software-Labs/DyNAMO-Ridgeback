@@ -43,6 +43,61 @@ def _gaps(stamps):
     return max(((b - a) * 1e-9 for a, b in zip(s, s[1:])), default=math.inf)
 
 
+ROS_COMM = ('RMW_IMPLEMENTATION', 'ROS_DOMAIN_ID', 'CYCLONEDDS_URI')
+
+
+def environment_problems(d, manifest):
+    """Effective communication settings (effective_environment.json, written by record_env.py from
+    /proc/PID/environ): every ROS process must share RMW, domain and Cyclone profile, and the
+    Gazebo truth logger must share the stack's GZ_PARTITION. (problems, warnings); pure on files."""
+    problems, warnings = [], []
+    if not str((manifest or {}).get('schema', '')).endswith(('/3',)):
+        return problems, ['effective environment not recorded (execution predates final_eval_manifest/3)']
+    if not (manifest.get('protocol_entry') or {}):
+        problems.append('manifest has no protocol entry')
+    env = ld.load_json(d / 'effective_environment.json')
+    if env is None:
+        return problems + ['effective_environment.json missing'], warnings
+    launched = (d / 'console.log').exists()
+    required = ['recorder', 'sim_watch'] + (['stack_ros2_launch', 'parameter_dump'] if launched else [])
+    if (d / 'gz_truth.log').exists():
+        required.append('truth_logger')
+    problems += [f'effective environment of {n} not recorded' for n in required if n not in env]
+    ros = {n: e for n, e in env.items() if n != 'truth_logger'}
+    ros['manifest'] = manifest.get('effective_environment') or {}
+    for k in ROS_COMM:
+        vals = {n: e.get(k) for n, e in ros.items()}
+        if None in vals.values() or len(set(vals.values())) > 1:
+            problems.append(f'{k} differs or is missing across processes: {vals}')
+    gz = {n: e.get('GZ_PARTITION') for n, e in env.items() if n == 'truth_logger' or n.startswith('stack_')}
+    if len(gz) > 1 and len(set(gz.values())) > 1:
+        problems.append(f'GZ_PARTITION differs between the truth logger and the stack: {gz}')
+    return problems, warnings
+
+
+def process_problems(d, manifest):
+    """Process hygiene after teardown (process_check.json, written by process_check.py): a process
+    left in the execution directory or the stack session is a problem (a recorder or stack part
+    outlived the execution); a new ROS 2 daemon of this user is a warning (recorded, never
+    attributed with certainty, never stopped). (problems, warnings); pure on files."""
+    if not str((manifest or {}).get('schema', '')).endswith('/3'):
+        return [], []
+    pc = ld.load_json(d / 'process_check.json')
+    if pc is None:
+        return ['process_check.json missing (process hygiene after teardown not recorded)'], []
+    problems, warnings = [], []
+    if not pc.get('before_recorded'):
+        problems.append('process_before.json missing: new ROS 2 daemons cannot be identified')
+    for key, label in (('leftover_in_execution_dir', 'execution directory'),
+                       ('leftover_in_stack_session', 'stack session')):
+        if pc.get(key):
+            problems.append(f'processes left in the {label} after teardown: {pc[key]}')
+    if pc.get('new_ros2_daemons'):
+        warnings.append(f'new ROS 2 daemon(s) of this user appeared during the execution (not stopped): '
+                        f'{pc["new_ros2_daemons"]}')
+    return problems, warnings
+
+
 def check(run_dir, extracted=None):
     d = Path(run_dir)
     x = Path(extracted) if extracted else d / 'extracted'
@@ -57,6 +112,18 @@ def check(run_dir, extracted=None):
         P('manifest has no resolved commit')
     if not (d / 'scenarios.yaml').exists():
         P('scenario snapshot (scenarios.yaml) missing')
+    env_p, env_w = environment_problems(d, manifest)
+    for m in env_p:
+        P(m)
+    for m in env_w:
+        Wn(m)
+    res['effective_environment'] = ld.load_json(d / 'effective_environment.json')
+    proc_p, proc_w = process_problems(d, manifest)
+    for m in proc_p:
+        P(m)
+    for m in proc_w:
+        Wn(m)
+    res['process_check'] = ld.load_json(d / 'process_check.json')
     if ld.load_json(d / 'sim_watch.json') is None:
         P('sim_watch.json missing or unreadable')
     summary = ld.load_json(x / 'extract_summary.json')

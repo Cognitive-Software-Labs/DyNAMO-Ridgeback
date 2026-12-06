@@ -70,6 +70,50 @@ def combine(values):
     return 'pass'
 
 
+META_FIELDS = ('execution_id', 'trial_id', 'scenario', 'simulator', 'block', 'start_index', 'execution_index', 'pilot')
+
+
+def _norm(key, v):
+    if v is None or v == '':
+        return None
+    if key in ('start_index', 'execution_index'):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return str(v)
+    if key == 'pilot':
+        return v if isinstance(v, bool) else str(v).strip().lower() in ('true', '1', 'yes')
+    return str(v)
+
+
+def metadata_sources(run_dir, result, manifest, started):
+    """Every independent record of an execution's identity -> {source: {field: value}}: the directory
+    name, result.json, execution.json, the manifest and its protocol entry, and the batch ledger."""
+    entry = (manifest or {}).get('protocol_entry') or {}
+    basic = ('execution_id', 'trial_id', 'scenario', 'simulator')
+    src = {'directory': {'execution_id': run_dir.name},
+           'result.json': {k: (result or {}).get(k) for k in basic},
+           'execution.json': {k: (started or {}).get(k) for k in basic},
+           'manifest': {k: (manifest or {}).get(k) for k in basic + ('pilot',)},
+           'manifest.protocol_entry': {k: entry.get(k) for k in META_FIELDS}}
+    ledger = run_dir.parent / 'ledger.csv'
+    if ledger.exists():
+        rows = [r for r in csv.DictReader(open(ledger)) if r.get('execution_id') == run_dir.name]
+        if rows:
+            src['ledger'] = {k: rows[-1].get(k) for k in META_FIELDS}
+    return {s: {k: _norm(k, v) for k, v in f.items() if _norm(k, v) is not None} for s, f in src.items()}
+
+
+def metadata_disagreements(sources):
+    """Fields on which two sources hold different values (pure; unit-tested)."""
+    out = []
+    for k in META_FIELDS:
+        vals = {s: f[k] for s, f in sources.items() if k in f}
+        if len({repr(v) for v in vals.values()}) > 1:
+            out.append(f'{k}: ' + ', '.join(f'{s}={v!r}' for s, v in vals.items()))
+    return out
+
+
 class Run:
     def __init__(self, run_dir, extracted=None, scenarios=None):
         self.dir = Path(run_dir)
@@ -100,6 +144,24 @@ class Run:
         self.needs_review = bool(r.get('needs_review')) and not reviewed
         self.excluded_reason = ('interrupted' if self.interrupted else 'infrastructure_failure' if infra
                                 else 'needs_review' if self.needs_review else None)
+        # Independent pilot safeguards and metadata consistency: any pilot indication from any source
+        # keeps the execution out of every benchmark statistic; disagreeing or incomplete metadata
+        # excludes it (reported, never silently accepted).
+        self.metadata = metadata_sources(self.dir, self.result, self.manifest, started)
+        self.metadata_disagreements = [] if self.legacy else metadata_disagreements(self.metadata)
+        self.pilot_indicators = ([f'{s}.pilot' for s, f in self.metadata.items() if f.get('pilot') is True]
+                                 + [f'identifier {i}' for i in dict.fromkeys((self.trial_id, self.execution_id, self.dir.name))
+                                    if i and str(i).startswith('pilot_')])
+        self.pilot = bool(self.pilot_indicators)
+        if r.get('termination') == 'smoke_test':
+            self.excluded_reason = self.excluded_reason or 'smoke_test'
+        if self.excluded_reason is None and not self.legacy:
+            if self.metadata_disagreements:
+                self.excluded_reason = 'metadata_inconsistent'
+            elif self.manifest is not None and not (self.manifest.get('protocol_entry') or {}):
+                self.excluded_reason = 'metadata_incomplete'
+        if self.metadata_disagreements:
+            self.notes.append('metadata disagree: ' + '; '.join(self.metadata_disagreements))
         self.diag = sorted(ld.diagnostics(self.x), key=lambda d: d.get('seq', 0))
         self.console = []
         if (self.dir / 'console.log').exists():
@@ -525,7 +587,8 @@ def evaluate(run):
               else 'unverifiable' if all(str(v).startswith(U) for v in vals) else 'partially_verifiable')
     row = {
         'execution_id': run.execution_id, 'trial_id': run.trial_id, 'execution_index': run.execution_index,
-        'block': run.block, 'pilot': run.pilot, 'legacy_recording': run.legacy, 'simulator': run.simulator,
+        'block': run.block, 'pilot': run.pilot, 'pilot_indicators': run.pilot_indicators,
+        'metadata_disagreements': run.metadata_disagreements, 'legacy_recording': run.legacy, 'simulator': run.simulator,
         'world': run.world, 'scenario': run.scenario, 'scenario_key': run.scenario_key, 'start_index': run.start_index,
         'noise_seed': run.noise_seed, 'termination': (run.result or {}).get('termination'),
         'reported_terminal_state': terminal, 'reported_complete': terminal == 'MISSION_COMPLETE',
@@ -853,7 +916,13 @@ def fr_rows(run, row, stages, parked, loc, plan, stops):
 
 # ---- trials, rates and reporting ----------------------------------------------------------------
 
-EXCLUDED = ('infrastructure_failure', 'interrupted', 'needs_review')
+EXCLUDED = ('infrastructure_failure', 'interrupted', 'needs_review', 'metadata_inconsistent', 'metadata_incomplete',
+            'smoke_test')
+
+
+def is_pilot_row(r):
+    """Pilot by flag OR by identifier prefix (independent safeguards)."""
+    return bool(r.get('pilot')) or any(str(r.get(k) or '').startswith('pilot_') for k in ('trial_id', 'execution_id'))
 
 
 def select_trials(rows, planned=None):
@@ -861,7 +930,7 @@ def select_trials(rows, planned=None):
     recordings never enter; unresolved trials are reported explicitly."""
     by = defaultdict(list)
     for r in rows:
-        if r['legacy_recording'] or r['pilot'] or not r['trial_id']:
+        if r['legacy_recording'] or is_pilot_row(r) or not r['trial_id']:
             continue
         by[r['trial_id']].append(r)
     trials = []
@@ -942,7 +1011,7 @@ def summary_md(rows, trials, planned_count):
     L += ['', 'Negative approximate clearance is reported as modelled geometric penetration; non-negative '
           'approximate clearance is not proof that no contact occurred. Simulator contact events: unavailable '
           '(no contact sensing).']
-    other = [r for r in rows if r['pilot'] or r['legacy_recording']]
+    other = [r for r in rows if is_pilot_row(r) or r['legacy_recording']]
     L += ['', f'Pilot or legacy executions evaluated but excluded from every rate: {len(other)}.']
     return '\n'.join(L) + '\n'
 

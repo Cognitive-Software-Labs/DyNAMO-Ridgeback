@@ -11,21 +11,25 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 
 | File | Purpose |
 |---|---|
-| `run_eval_mission.sh` | One execution: recorders first, stack, teardown on SIGINT/SIGTERM, crash detection, sim-time and wall limits, extraction, integrity, `result.json` (via `evaluator/finalize_result.py`); `DRY_RUN=1` prints only |
+| `run_eval_mission.sh` | One execution: recorders first, stack, teardown on SIGINT/SIGTERM, crash detection, sim-time and wall limits, extraction, integrity, `result.json` (via `evaluator/finalize_result.py`); `DRY_RUN=1` prints only; `SMOKE_TEST=1` starts manifest and recorders without any simulator or stack (never an execution) |
 | `batch_runner.py` | `plan`, `dry-run`, `status`, `freeze`, `execute`, `review`: trial state rebuilt from disk; replacement limit across sessions; ledger once per execution; revalidation of the frozen configuration before every execution |
 | `reproducibility.py` | Resolved commit (tags accepted), relevant working-tree hashes, installed config/launch/program hashes, protocol, start-pose, scenario and tooling identity |
 | `protocol/final_eval_protocol_draft.yaml` | Draft protocol (`approved: false`) |
-| `protocol/final_eval_pilot_01.yaml` | First instrumentation pilot (approved: one Gazebo `standard` execution, start pose 1, no retries) |
+| `protocol/final_eval_pilot_01.yaml` | First instrumentation pilot (approved: one Gazebo `standard` execution, start pose 1, no retries; failed before launch, exhausted) |
+| `protocol/final_eval_pilot_02.yaml` | Second instrumentation pilot (same settings, own tag and output directory) |
 | `protocol/start_poses_draft.csv` | 10 start poses, seed 20261205, footprint-validated (`start_poses.py`) |
 | `protocol/topics.yaml`, `protocol/qos_overrides.yaml` | Recorded topics (verified names, types, QoS) |
 | `scenarios/parking_scenarios_final_eval_draft.yaml` | Draft scenarios (not merged, not loaded by anything) |
 | `validate_scenarios.py`, `scene_geometry.py` | Static geometry checks; signed (approximate) clearance, vectorized |
-| `gz_truth_logger.py`, `sim_watch.py`, `localization_frame_saver.py`, `write_manifest.py` | Recorders and provenance |
+| `gz_truth_logger.py`, `sim_watch.py`, `localization_frame_saver.py`, `write_manifest.py` | Recorders and provenance; the manifest keeps the complete protocol entry and refuses disagreeing identifiers |
+| `ros_env.sh` | Sourced by every ROS subprocess (recorders, parameter dumps, manifest, extraction): workspace setup with nounset suspended only while sourcing, then the communication settings of `start_parking_demo.sh` |
+| `record_env.py` | Effective RMW / domain / CycloneDDS / Gazebo-partition settings of each recorder and stack process (`/proc/PID/environ`) into `effective_environment.json`, never overwritten |
+| `process_check.py` | This user's ROS 2 daemons before an execution; after teardown, processes left in the execution directory or stack session (integrity problem) and new daemons (warning); records only, never signals |
 | `evaluator/extract_run.py` | Bag → plain files, including the exact planning-grid snapshots (ROS needed) |
 | `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
 | `evaluator/frames.py`, `evaluator/loaders.py` | Frames, fixed pre-motion alignment, model-origin offset, freshness and reset checks; readers |
 | `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity; result classification |
-| `tests/` | 97 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
+| `tests/` | 124 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 
 ```bash
 source install/setup.bash
