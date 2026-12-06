@@ -326,3 +326,29 @@ def test_smoke_test_results_are_excluded(tmp_path):
     res.update(termination='smoke_test', infrastructure_failure=None)
     json.dump(res, open(run / 'result.json', 'w'))
     assert ev.Run(run).excluded_reason == 'smoke_test'
+
+
+def test_a_completed_leg_without_an_arrival_record_is_not_called_incomplete(tmp_path):
+    """Pilot-02: Nav2-completed reobservation turns have no `arrival` event; their stage rows said
+    'no arrival (leg not completed)'. Only a leg without a successful terminal is incomplete."""
+    run, ext, _ = synthetic.build(tmp_path / 'runs')
+    events = [json.loads(line) for line in open(ext / 'diagnostics.jsonl')]
+    base = {'planning_round': 0, 'route_batch': 0, 'attempt': 0, 'wall_ns': 0, 'monotonic_s': 0.0}
+    extra = [{**base, 'event': 'navigation_goal', 'stamp_ns': 200_000_000, 'generation': 90, 'purpose': 'reobservation',
+              'goal_map': [0.0, 0.0, 0.3]},
+             {**base, 'event': 'navigation_terminal', 'stamp_ns': 250_000_000, 'generation': 90, 'ok': True,
+              'cancelled': False, 'detail': 'status=4'},
+             {**base, 'event': 'navigation_goal', 'stamp_ns': 260_000_000, 'generation': 91, 'purpose': 'reobservation',
+              'goal_map': [0.0, 0.0, 0.6]},
+             {**base, 'event': 'navigation_terminal', 'stamp_ns': 280_000_000, 'generation': 91, 'ok': False,
+              'cancelled': True, 'detail': 'status=5'}]
+    events = sorted(events + extra, key=lambda x: x['stamp_ns'])
+    for i, x in enumerate(events, 1):
+        x['seq'] = i
+    (ext / 'diagnostics.jsonl').write_text(''.join(json.dumps(x) + '\n' for x in events))
+    out = tmp_path / 'out'
+    assert ev.main([str(out), str(run)]) == 0
+    stages = {r['generation']: r for r in csv.DictReader(open(out / 'stages.csv'))}
+    assert stages['90']['independent_reason'].startswith('no arrival record')
+    assert stages['91']['independent_reason'] == 'no arrival (leg not completed)'
+    assert stages['90']['xy_verdict'] == 'not required'

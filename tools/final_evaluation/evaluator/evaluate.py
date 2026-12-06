@@ -354,7 +354,12 @@ def stage_rows(run):
                'logged_error_yaw_rad': None if arr is None else arr.get('reported_error_yaw_rad'),
                'tolerance_xy_m': tol_xy, 'tolerance_yaw_rad': tol_yaw}
         actual = run.truth_at(arr['stamp_ns']) if arr else None
-        why = ('no arrival (leg not completed)' if arr is None else A.status if goal_w is None
+        # The mission records `arrival` only for pre-parking, final, departure and return legs; a leg
+        # that Nav2 completed without such a record (reobservation turns) is not an incomplete leg.
+        no_arrival = ('no arrival record (the mission records arrivals only for pre-parking, final, departure '
+                      'and return legs)' if (term or {}).get('ok') and not (term or {}).get('cancelled')
+                      else 'no arrival (leg not completed)')
+        why = (no_arrival if arr is None else A.status if goal_w is None
                else 'no ground truth at arrival' if actual is None else None)
         exy = None if why else math.hypot(actual[0] - goal_w[0], actual[1] - goal_w[1])
         eyaw = None if why else abs(wrap(actual[2] - goal_w[2]))

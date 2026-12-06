@@ -29,7 +29,7 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
 | `evaluator/frames.py`, `evaluator/loaders.py` | Frames, fixed pre-motion alignment, model-origin offset, freshness and reset checks; readers |
 | `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity; result classification |
-| `tests/` | 124 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
+| `tests/` | 125 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 
 ```bash
 source install/setup.bash
