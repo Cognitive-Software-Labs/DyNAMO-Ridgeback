@@ -132,6 +132,11 @@ ALIGN = {
     'truth_still_xy_m': 0.002, 'truth_still_yaw_rad': 0.002,           # truth stationary inside the window
     'sync_ns': 50_000_000, 'min_pairs': 5,
     'max_spread_m': 0.01, 'max_spread_rad': 0.01,       # acceptance limits (unchanged)
+    # Statistic the limits apply to. Owner decision 2026-12-06 after Isaac pilot 1: 'median' (median
+    # absolute pair deviation from the median transform). In Isaac, slam_toolbox's map->odom alternates by
+    # one 1 cm map cell while the robot stands still, so the maximum deviation equals the cell size (10.005 mm)
+    # although the transform is right; the maximum and p95 stay reported as alignment uncertainty.
+    'accept_statistic': 'median',
     'max_map_odom_age_ns': 500_000_000,                 # freshness (unchanged, map_pose_series)
     'cross_check_xy_m': 0.05, 'cross_check_yaw_rad': 0.05,   # gross-error check against the expected transform
 }
@@ -236,8 +241,9 @@ def initial_alignment(truth, map_series, *, expected_T=None, expected_spawn=None
 
     Window: the longest interval before (first true motion - guard) in which map->odom is unchanged, at least
     ALIGN['min_stable_ns'] long ('stable_window'); without such an interval, all pairs before the guard
-    ('full_pre_motion'). Acceptance (unchanged): max pair deviation from the median <= max_spread_m and
-    max_spread_rad, truth stationary inside the window, at least min_pairs synchronized pairs, and, if given,
+    ('full_pre_motion'). Acceptance: the median pair deviation from the median transform (ALIGN['accept_statistic'];
+    'max' for the earlier maximum) <= max_spread_m and max_spread_rad (unchanged limits), the maximum
+    reported as spread_xy_m/spread_yaw_rad, truth stationary inside the window, at least min_pairs synchronized pairs, and, if given,
     agreement with ``expected_T`` (the transform implied by the backend's frame conventions and the commanded
     spawn) and of the first true pose with ``expected_spawn`` within the gross-error cross-check limits.
     The transform is never re-estimated later; drift is reported separately (drift_diagnostics)."""
@@ -283,10 +289,15 @@ def initial_alignment(truth, map_series, *, expected_T=None, expected_spawn=None
         d = relative(T, Tf)
         sensitivity = {'all_pre_motion_pairs': len(full), 'shift_xy_m': math.hypot(d[0], d[1]), 'shift_yaw_rad': d[2]}
     problems = []
-    if spread > c['max_spread_m']:
-        problems.append(f"translational spread {spread:.4f} m > {c['max_spread_m']}")
-    if spread_yaw > c['max_spread_rad']:
-        problems.append(f"rotational spread {spread_yaw:.4f} rad > {c['max_spread_rad']}")
+    if c['accept_statistic'] == 'median':
+        acc_xy, acc_yaw, kind = robust['mad_xy_m'], robust['mad_yaw_rad'], ' (median deviation)'
+    else:
+        acc_xy, acc_yaw, kind = spread, spread_yaw, ''
+    robust['accept_statistic'] = c['accept_statistic']
+    if acc_xy > c['max_spread_m']:
+        problems.append(f"translational spread{kind} {acc_xy:.4f} m > {c['max_spread_m']}")
+    if acc_yaw > c['max_spread_rad']:
+        problems.append(f"rotational spread{kind} {acc_yaw:.4f} rad > {c['max_spread_rad']}")
     if robust.get('truth_motion_in_window_xy_m', 0.0) > c['truth_still_xy_m'] or \
             robust.get('truth_motion_in_window_yaw_rad', 0.0) > c['truth_still_yaw_rad']:
         problems.append('ground truth not stationary inside the alignment window')

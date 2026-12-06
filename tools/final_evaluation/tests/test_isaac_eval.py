@@ -59,7 +59,7 @@ def test_without_a_two_second_stable_window_all_pre_motion_pairs_are_used_with_u
     assert a.method == 'full_pre_motion' and a.status == 'ok'
     rows = [(t, p, c, 3 * x, y, yaw) for t, p, c, x, y, yaw in rows]   # 12 mm changes now break the 10 mm limit
     rows = [(t, p, c, x if p == 'map' else 0.0, y, yaw) for t, p, c, x, y, yaw in rows]
-    b = fr.initial_alignment(truth, fr.map_pose_series(rows))
+    b = fr.initial_alignment(truth, fr.map_pose_series(rows), criteria={'accept_statistic': 'max'})
     assert b.method == 'full_pre_motion' and 'translational spread' in b.status and b.T_world_map is None
 
 
@@ -187,3 +187,42 @@ def test_rest_onset_is_the_first_1_mm_1_s_rest_after_arrival():
     t = fr.rest_onset(truth, 0, 8_000_000_000)
     assert t is not None and 3_000_000_000 <= t <= 3_600_000_000
     assert fr.rest_onset(truth, 0, 1_500_000_000) is None
+
+
+def test_isaac_one_cell_slam_dither_is_accepted_on_the_median_deviation_and_reported():
+    """Isaac pilot 1: map->odom alternates by one 1 cm cell while stationary; the maximum deviation is the
+    cell size, the median deviation ~0. Owner decision 2026-12-06: accept on the median (limits unchanged)."""
+    T = (0.0, 0.0, 0.0)
+    truth = Series([(t * 1_000_000,) + T for t in range(0, 6001, 25)])
+    rows = []
+    for t in range(1000, 6001, 20):
+        dx = -0.010005 if (t // 200) % 5 in (1, 3) else 0.0      # 40 % of the time one cell off
+        rows += [(t * 1_000_000, 'map', 'odom', dx, 0.0, 0.0), (t * 1_000_000, 'odom', 'base_link', 0.0, 0.0, 0.0)]
+    a = fr.initial_alignment(truth, fr.map_pose_series(rows), expected_T=(0.0, 0.0, 0.0))
+    assert a.method == 'full_pre_motion' and a.status == 'ok'
+    assert a.spread_xy_m == pytest.approx(0.010005, abs=1e-6)        # maximum still reported
+    assert a.robust['accept_statistic'] == 'median' and a.robust['mad_xy_m'] < 1e-6
+    assert a.T_world_map[:2] == pytest.approx((0.0, 0.0), abs=1e-9)
+    legacy = fr.initial_alignment(truth, fr.map_pose_series(rows), criteria={'accept_statistic': 'max'})
+    assert legacy.T_world_map is None and 'translational spread' in legacy.status
+    assert fr.ALIGN['max_spread_m'] == 0.01 and fr.ALIGN['max_spread_rad'] == 0.01     # limits unchanged
+
+
+def test_stop_file_ends_the_campaign_between_executions(tmp_path):
+    p = br.load_protocol(PILOTS)
+    trials = br.plan_trials(p, pilot=True)
+    (tmp_path / 'STOP').write_text('')
+    calls, logs = [], []
+    rc = br.run_trials(p, PILOTS, trials, tmp_path, revalidate=lambda n: [], run=lambda *a, **k: calls.append(a), log=logs.append)
+    assert rc == 2 and not calls and 'stop requested' in logs[-1]
+
+
+def test_owner_approved_rerun_has_no_further_replacement():
+    p = br.load_protocol(TOOL / 'protocol/final_eval_isaac_pilots_r2.yaml')
+    assert br.retries_for(p, 'pilot_roomA_S1_open_space_s00_r1') == 0
+    assert br.retries_for(p, 'pilot_roomB_S1_open_space_s00_r1') == 1
+    assert p['output_root'] == br.load_protocol(PILOTS)['output_root'] and p['tag'] != br.load_protocol(PILOTS)['tag']
+    bench = br.load_protocol(ISAAC)
+    for k in ('scenarios', 'blocks', 'order_seed', 'limits', 'block_order', 'pilot'):
+        assert p[k] == br.load_protocol(PILOTS)[k], k
+    assert len(br.plan_trials(p, pilot=True)) == 8 and len(br.plan_trials(bench)) == 40

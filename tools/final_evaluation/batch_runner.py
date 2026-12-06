@@ -23,6 +23,10 @@ truth), so limits hold across resumed sessions:
                 interrupted: no further execution; the trial is reported unresolved.
   pending       otherwise; the next execution gets the next free __xNN directory.
 
+A campaign stops gracefully before the next execution when <root>/STOP exists (never signal the batch
+runner: its process group includes the running execution). infrastructure_retries_by_trial overrides the
+replacement limit of named trials (an owner-approved extra execution).
+
 Every execution is written to ledger.csv exactly once (keyed by execution ID). Execution is
 refused unless the protocol is approved, --i-have-approval is given, freeze.json exists, and the
 frozen configuration is revalidated before EVERY execution together with disk space for the
@@ -233,6 +237,10 @@ def command(protocol, protocol_path, trial, d):
     return env, ['bash', script, trial['simulator'], trial['scenario'], str(d)]
 
 
+def retries_for(protocol, trial_id):
+    return int((protocol.get('infrastructure_retries_by_trial') or {}).get(trial_id, protocol.get('infrastructure_retries', 1)))
+
+
 def run_trials(protocol, protocol_path, trials, root, *, revalidate, run=subprocess.run, log=print):
     """Execute pending trials (the execution loop; unit-tested with a fake run script).
 
@@ -240,16 +248,18 @@ def run_trials(protocol, protocol_path, trials, root, *, revalidate, run=subproc
     the next execution."""
     root.mkdir(parents=True, exist_ok=True)
     ledger = root / 'ledger.csv'
-    retries = int(protocol.get('infrastructure_retries', 1))
     for trial in trials:
         while True:
-            state, selected, rows = trial_state(root, trial['trial_id'], retries)
+            state, selected, rows = trial_state(root, trial['trial_id'], retries_for(protocol, trial['trial_id']))
             for _, d, s in rows:                       # every execution is recorded exactly once
                 ledger_record(ledger, trial, d, s, execution_status(d)[1])
             if state != 'pending':
                 break
-            remaining = sum(trial_state(root, t['trial_id'], retries)[0] == 'pending' for t in trials)
+            remaining = sum(trial_state(root, t['trial_id'], retries_for(protocol, t['trial_id']))[0] == 'pending' for t in trials)
             problems = revalidate(remaining)
+            if (root / 'STOP').exists():
+                # graceful stop between executions (touch <root>/STOP); never interrupts a running one
+                problems.append(f'stop requested ({root / "STOP"})')
             if problems:
                 log('campaign stopped before the next execution: ' + '; '.join(problems))
                 return 2
@@ -264,10 +274,10 @@ def run_trials(protocol, protocol_path, trials, root, *, revalidate, run=subproc
     return 0
 
 
-def summary(trials, root, retries):
+def summary(trials, root, retries, protocol=None):
     counts, lines = {}, []
     for t in trials:
-        state, sel, rows = trial_state(root, t['trial_id'], retries)
+        state, sel, rows = trial_state(root, t['trial_id'], retries_for(protocol, t['trial_id']) if protocol else retries)
         counts[state] = counts.get(state, 0) + 1
         lines.append(f"{t['trial_id']:<58s} {state:<12s} executions {len(rows)}"
                      + (f' selected {sel.name}' if sel else ''))
@@ -315,11 +325,11 @@ def main(argv=None):
         print(f'frozen: {freeze_path}')
         return 0
     if args.mode in ('plan', 'dry-run', 'status'):
-        counts, lines = summary(trials, root, retries)
+        counts, lines = summary(trials, root, retries, protocol)
         for i, (t, line) in enumerate(zip(trials, lines)):
             print(f'{i + 1:3d} {line}')
             if args.mode == 'dry-run':
-                _, _, rows = trial_state(root, t['trial_id'], retries)
+                _, _, rows = trial_state(root, t['trial_id'], retries_for(protocol, t['trial_id']))
                 d = root / f"{t['trial_id']}__x{max((i for i, _, _ in rows), default=0) + 1:02d}"
                 env, cmd = command(protocol, protocol_path, t, d)
                 print('      ' + ' '.join(f'{k}={json.dumps(v) if k == "PROTOCOL_ENTRY" else v}' for k, v in env.items())

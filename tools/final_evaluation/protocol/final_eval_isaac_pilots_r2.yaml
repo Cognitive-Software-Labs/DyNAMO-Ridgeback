@@ -1,0 +1,68 @@
+# REVISION 2 (2026-12-06, owner decisions after pilot 1 of final-eval-isaac-pilots, which stays recorded in its
+# own output directory): alignment accepted on the median pair deviation (frames.ALIGN, limits unchanged);
+# pilot 1 (room A, S1) gets exactly one further execution (its replacement x02 was interrupted by the operator),
+# so its replacement limit here is 0; pilots 2-8 keep one replacement each. Batch stop: touch <root>/STOP.
+# Scenario-validation pilots of the Isaac evaluation: the same matrix, start poses and settings as
+# final_eval_isaac.yaml, 8 pilots (room A S1-S4, room B S1-S4), own output root and tag. Pilot
+# executions are labelled pilot_ and never benchmark-eligible. A genuine mission failure is not
+# repeated; one replacement per pilot for an infrastructure-only failure.
+# --- the benchmark protocol's header follows for reference ---
+# Final systematic thesis evaluation in NVIDIA Isaac Sim (hospital, rooms A and B).
+# Authorized by the project owner on 2026-12-06 ("Final Systematic Bachelor Thesis Evaluation"):
+# 40 benchmark trials = S1-S4 x 2 rooms x 5 start poses; executed only after the 8 scenario
+# pilots (final_eval_isaac_pilots.yaml) passed the readiness gate and on the dedicated local
+# benchmark commit/tag below. The matrix, start poses and criteria were frozen BEFORE the pilots
+# and are never changed after a mission result. Algorithm, navigation and safety thresholds
+# unchanged. G1 stationary (fixed-base, forearms forward). Pilots, historical runs and
+# replacements never count as benchmark trials.
+schema: final_eval_protocol/1
+approved: true
+tag: final-eval-isaac-pilots-r2
+revision: final-eval-isaac-pilots-r2         # local tag on the commit that contains this file
+disk_per_execution_gb: 1.0
+output_root: artifacts/benchmarks/final_eval_isaac_pilots
+limits:
+  sim_limit_s: 900          # simulation-time mission limit (sim_watch.py), as in the Gazebo pilots
+  wall_limit_s: 2700        # Isaac smoke test 2026-12-06: 150 s simulation in 332 s wall (RTF 0.45); the 900 s
+                            # simulation limit must bind first (900 / 0.45 = 2000 s). Infrastructure limit only.
+  wait_free_s: 600
+infrastructure_retries: 1   # at most one replacement per trial, for infrastructure-only failures
+infrastructure_retries_by_trial:
+  pilot_roomA_S1_open_space_s00_r1: 0   # the owner-approved single rerun (r1: x01 alignment refusal, x02 operator interrupt)
+order_seed: 20261206        # fixes the scenario rotation; recorded, not tuned
+block_order: interleaved    # room A and room B alternate trial by trial
+start_poses: protocol/start_poses_isaac_room_a.csv
+scenarios:                  # keys shared by both rooms; room B overrides S3 (its own wall)
+  S1: open_space
+  S2: standard_table_clear
+  S3: wall_adjacent_a
+  S4: right_blocked_clutter
+blocks:
+  - name: roomA
+    enabled: true
+    simulator: isaac
+    world: parking_demo                      # south-west ward
+    start_variation: spawn_pose              # x:=, y:=, yaw:= -> Isaac runner --spawn
+    start_poses: protocol/start_poses_isaac_room_a.csv   # seed 20261206, 5 of 5 draws accepted
+    repetitions: 1
+  - name: roomB
+    enabled: true
+    simulator: isaac
+    world: parking_demo_s2                   # south-east ward (same stage)
+    start_variation: spawn_pose
+    start_poses: protocol/start_poses_isaac_room_b.csv   # seed 20261207, 5 of 5 draws accepted
+    repetitions: 1
+    scenarios:
+      S1: open_space
+      S2: standard_table_clear
+      S3: wall_adjacent_b
+      S4: right_blocked_clutter
+pilot:                                       # fixed before the pilots; S_k at start k-1 in both rooms
+  - {block: roomA, scenario: S1, start: 0}
+  - {block: roomB, scenario: S1, start: 0}
+  - {block: roomA, scenario: S2, start: 1}
+  - {block: roomB, scenario: S2, start: 1}
+  - {block: roomA, scenario: S3, start: 2}
+  - {block: roomB, scenario: S3, start: 2}
+  - {block: roomA, scenario: S4, start: 3}
+  - {block: roomB, scenario: S4, start: 3}
