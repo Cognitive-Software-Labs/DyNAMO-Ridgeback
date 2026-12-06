@@ -243,3 +243,18 @@ def test_revision_3_runs_only_the_pilots_without_an_outcome_with_the_remaining_r
     assert r3['tag'] == 'final-eval-isaac-pilots-r3' and r3['output_root'] == r2['output_root']
     for k in ('scenarios', 'blocks', 'order_seed', 'limits', 'block_order', 'infrastructure_retries'):
         assert r3[k] == r2[k], k
+
+
+def test_analysis_script_imports_from_the_repository_and_its_statistics_are_sound():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('analyze_isaac_eval', TOOL / 'analyze_isaac_eval.py')
+    an = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(an)
+    assert an.TOOL == TOOL
+    lo, hi = an.wilson(0, 5)
+    assert lo == 0.0 and 0.4 < hi < 0.45                 # Wilson 95 %: 0/5 -> [0, 0.434]
+    lo, hi = an.wilson(5, 5)
+    assert hi == 1.0 and 0.55 < lo < 0.6
+    assert an.wilson(0, 0) == (None, None)               # no denominator: no interval
+    d = an.describe([1.0, 2.0, None, 4.0])
+    assert d['n'] == 3 and d['missing'] == 1 and d['median'] == 2.0

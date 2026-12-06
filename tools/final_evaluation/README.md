@@ -17,7 +17,7 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `protocol/final_eval_protocol_draft.yaml` | Draft protocol (`approved: false`) |
 | `protocol/final_eval_pilot_01.yaml` | First instrumentation pilot (approved: one Gazebo `standard` execution, start pose 1, no retries; failed before launch, exhausted) |
 | `protocol/final_eval_pilot_02.yaml` | Second instrumentation pilot (same settings, own tag and output directory) |
-| `protocol/final_eval_isaac.yaml`, `protocol/final_eval_isaac_pilots.yaml` | Isaac evaluation (2026-12-06): 40 trials, rooms A (`parking_demo`) and B (`parking_demo_s2`) interleaved, S1-S4, 5 start poses per room (`start_poses_isaac_room_{a,b}.csv`, seeds 20261206/20261207); 8 scenario pilots with their own output root |
+| `protocol/final_eval_isaac.yaml`, `protocol/final_eval_isaac_pilots*.yaml` | Isaac evaluation (2026-12-06): 40 trials, rooms A (`parking_demo`) and B (`parking_demo_s2`) interleaved, S1-S4, 5 start poses per room (`start_poses_isaac_room_{a,b}.csv`, seeds 20261206/20261207); 8 scenario pilots with their own output root (revisions r2/r3 run only the pilots without a genuine outcome yet) |
 | `protocol/start_poses_draft.csv` | 10 start poses, seed 20261205, footprint-validated (`start_poses.py`) |
 | `protocol/topics.yaml`, `protocol/qos_overrides.yaml` | Recorded topics (verified names, types, QoS) |
 | `scenarios/parking_scenarios_final_eval_draft.yaml` | Draft scenarios (not merged, not loaded by anything) |
@@ -29,6 +29,7 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `evaluator/extract_run.py` | Bag → plain files, including the exact planning-grid snapshots (ROS needed) |
 | `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
 | `evaluator/frames.py`, `evaluator/loaders.py` | Frames; fixed pre-motion alignment from the longest stable `map->odom` window ending 0.2 s before first motion (criteria `frames.ALIGN`, unchanged 10 mm / 10 mrad limits applied to the median pair deviation by owner decision 2026-12-06 because Isaac SLAM dithers `map->odom` by one 1 cm cell; maximum and p95 reported, cross-checks against the commanded spawn and the backend's expected transform); model-origin offset; rest onset (1 mm for 1 s); readers, including the Isaac G1 stage pose |
+| `analyze_isaac_eval.py` | Isaac evaluation statistics, tables and figures from an `evaluate.py` output: selected execution per planned trial, Wilson 95 % intervals, median/IQR, within-room paired descriptions by start pose, fig01-fig22 (PDF, PNG, CSV) plus a supplementary final-error decomposition (fig23, descriptive only); `--pilots` describes pilot executions and never reports benchmark rates |
 | `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity (empty or failed parameter dumps are warnings); result classification: `mission_outcome` (the execution produced a usable mission result) is separate from `benchmark_eligible` (a mission outcome of a non-pilot protocol); pilots are never benchmark-eligible, and the ledger records both columns |
 | `tests/` | 129 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 
