@@ -425,9 +425,10 @@ def save(fig, out, name, data_rows=None):
 
 
 def strip(ax, recs, key, *, threshold=None, band=None, ylabel='', title=''):
-    """Individual observations per scenario, rooms side by side; missing values counted below the axis."""
+    """Individual observations per scenario, rooms side by side; missing values per room ("n/a A1 B2") below the axis."""
     rows = []
     for j, k in enumerate(KEYS):
+        miss = {}
         for dx, room in ((-0.15, 'roomA'), (0.15, 'roomB')):
             vals = [(r[key], r['start_index']) for r in recs if r['scenario_key'] == k and r['room'] == room]
             ok = [v for v, _ in vals if v is not None]
@@ -436,11 +437,12 @@ def strip(ax, recs, key, *, threshold=None, band=None, ylabel='', title=''):
                        label=ROOMS[room] if j == 0 else None)
             if ok:
                 ax.hlines(statistics.median(ok), j + dx - 0.1, j + dx + 0.1, color=C_TEXT, linewidth=1.2, zorder=4)
-            miss = sum(v is None for v, _ in vals)
-            if miss:
-                ax.annotate(f'{miss} n/a', (j + dx, 0), xycoords=('data', 'axes fraction'), xytext=(0, -26),
-                            textcoords='offset points', ha='center', fontsize=7, color=C_TEXT2)
+            miss[room] = sum(v is None for v, _ in vals)
             rows += [{'scenario_key': k, 'room': room, 'start_index': i, key: v} for v, i in vals]
+        if any(miss.values()):   # one label per scenario, so narrow panels do not collide
+            ax.annotate('n/a ' + ' '.join(f"{'AB'[n]}{miss[rm]}" for n, rm in enumerate(('roomA', 'roomB'))),
+                        (j, 0), xycoords=('data', 'axes fraction'), xytext=(0, -40),
+                        textcoords='offset points', ha='center', fontsize=7, color=C_TEXT2)
     if threshold is not None:
         ax.axhline(threshold, color=C_BAD, linestyle='--', linewidth=1)
         ax.annotate(f'limit {threshold:g}', (1.0, threshold), xycoords=('axes fraction', 'data'), xytext=(2, 2),
@@ -511,8 +513,8 @@ def figures(recs, out, *, setup=None, screenshots=None, world_boxes=None, layout
     ax.set_xticks(range(len(order)), [f"{k}\n{'A' if room == 'roomA' else 'B'}" for room, k in order])
     ax.set_ylabel('Trials')
     ax.set_ylim(0, 5.5)
-    ax.legend(fontsize=7, ncol=3, loc='upper left', bbox_to_anchor=(0, 1.25))
-    ax.set_title('Outcome category per scenario and room (selected executions)', loc='left', fontsize=10, pad=40)
+    ax.legend(fontsize=7, ncol=len(cats), loc='upper center', bbox_to_anchor=(0.5, -0.2), frameon=False)
+    ax.set_title('Outcome category per scenario and room (selected executions)', loc='left', fontsize=10)
     F('fig03_outcomes', fig, rows)
 
     # 04 verified indicators by room
@@ -688,7 +690,7 @@ def figures(recs, out, *, setup=None, screenshots=None, world_boxes=None, layout
             ax.scatter([g[0]], [g[1]], marker='^', color=C_TEXT, s=30, zorder=5)
         ax.set_aspect('equal'); ax.set_xlim(-6.5, 16.5); ax.set_ylim(-8.5, 2.5)
         ax.set_title(f'{ROOMS[room]}: true robot trajectories (G1 = triangles)', loc='left', fontsize=10)
-        ax.legend(fontsize=7, loc='upper right')
+    axs[0].legend(fontsize=8, ncol=4, loc='upper left', bbox_to_anchor=(0, -0.12), frameon=False)   # below, off the paths
     F('fig15_trajectories', fig)
 
     # 16 drift and alignment
@@ -716,7 +718,7 @@ def figures(recs, out, *, setup=None, screenshots=None, world_boxes=None, layout
     # 19 clearance, vetoes and recovery
     fig, axs = plt.subplots(1, 2, figsize=(10, 3.4))
     r1 = strip(axs[0], recs, 'approx_min_clearance_whole_run_m', threshold=0.0, ylabel='m',
-               title='Approximate minimum clearance (whole mission; no contact sensing)')
+               title='Approx. min. clearance, whole mission\n(planar estimate; no contact sensing)')
     r2 = strip(axs[1], recs, 'vetoes_total', ylabel='count', title='Motion vetoes per mission')
     F('fig19_clearance_and_vetoes', fig, r1 + r2)
 
@@ -790,15 +792,13 @@ def fr_figure(frows, out):
                 ax.annotate(str(r[b]), (left + r[b] / 2, i), ha='center', va='center', fontsize=7,
                             color='white' if b in ('pass', 'fail', 'measured') else C_TEXT)
                 left += r[b]
-    for b, c in cols.items():
-        ax.barh([], [], color=c, label=b)
-    handles, labels = ax.get_legend_handles_labels()
-    uniq = dict(zip(labels, handles))
-    ax.legend(uniq.values(), uniq.keys(), fontsize=7, ncol=5, loc='upper left', bbox_to_anchor=(0, 1.18))
+    from matplotlib.patches import Patch   # explicit handles: one swatch per bucket, in its own colour
+    ax.legend([Patch(color=c) for c in cols.values()], list(cols), fontsize=7, ncol=5, loc='upper center',
+              bbox_to_anchor=(0.5, -0.2), frameon=False)
     ax.set_yticks(range(len(frows)), [r['fr'] for r in frows])
     ax.invert_yaxis()
     ax.set_xlabel('Individual FR checks (all selected trials; a trial can contribute several checks)')
-    ax.set_title('FR-01..FR-09 check outcomes', loc='left', fontsize=10, pad=24)
+    ax.set_title('FR-01..FR-09 check outcomes', loc='left', fontsize=10)
     save(fig, out, 'fig21_functional_requirements', frows)
 
 
