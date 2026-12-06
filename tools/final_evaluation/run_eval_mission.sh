@@ -1,0 +1,159 @@
+#!/bin/bash
+# One final-evaluation EXECUTION: run_eval_mission.sh gz|isaac SCENARIO EXECUTION_DIR
+#
+#  * the execution directory must not exist (never overwritten); execution.json is written
+#    first, so even a hard kill leaves a persistent record of the execution;
+#  * recorders start BEFORE the robot stack (bag, Gazebo truth over gz-transport, sim watch,
+#    localization frames) and stop AFTER it; their crashes are detected while the mission runs;
+#  * limits: simulation time (SIM_LIMIT_S, sim_watch.py exit 3) and wall clock (WALL_LIMIT_S);
+#  * SIGINT/SIGTERM: the same teardown runs and result.json records termination=interrupted;
+#  * after teardown the bag is extracted (EXECUTION_DIR/extracted) and integrity.py judges the
+#    recording relative to the stages that occurred; result.json combines both.
+# result.json classification: infrastructure_failure true (recording/orchestration failed:
+# workstation busy, manifest or snapshot failed, recorder/truth/sim-watch crash, extraction or
+# integrity problems), false (mission terminal state or timeout with a complete recording), or
+# null with needs_review (the stack exited without a terminal state: simulator crash or software
+# crash cannot be told apart automatically). Interrupted executions are never eligible.
+# Ground truth only goes to files read by the offline evaluator; no robot node subscribes to it.
+#
+# Environment: EXECUTION_ID, TRIAL_ID, PROTOCOL (yaml path), PROTOCOL_ENTRY (JSON), WORLD,
+#   START_X/START_Y/START_YAW (Gazebo), NOISE_SEED (Isaac), SIM_LIMIT_S (900), WALL_LIMIT_S (1800),
+#   WAIT_FREE_S (600), SAVE_LOCALIZATION_FRAMES (1), DRY_RUN=1, RIDGEBACK_PERCEPTION_VENV, DISPLAY.
+# Synthetic tests only: EVAL_TEST_STUBS=1 with TEST_BAG_CMD, TEST_TRUTH_CMD, TEST_WATCH_CMD,
+#   TEST_LAUNCH_CMD, TEST_MANIFEST_CMD, TEST_POST_CMD replacing the simulator-facing commands.
+set -u
+B=${1:?gz|isaac}; SC=${2:?scenario}; D=$(realpath -m "${3:?execution dir}")
+P=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$P/../.." && pwd)
+EXECUTION_ID=${EXECUTION_ID:-$(basename "$D")}; TRIAL_ID=${TRIAL_ID:-$EXECUTION_ID}; WORLD=${WORLD:-parking_demo}
+SIM_LIMIT_S=${SIM_LIMIT_S:-900}; WALL_LIMIT_S=${WALL_LIMIT_S:-1800}; WAIT_FREE_S=${WAIT_FREE_S:-600}
+STUB=${EVAL_TEST_STUBS:-0}
+case "$B" in gz|isaac) ;; *) echo "backend must be gz or isaac" >&2; exit 2 ;; esac
+LAUNCH_ARGS=("demo_scenario:=$SC" "world:=$WORLD")
+if [ "$B" = gz ] && [ -n "${START_X:-}" ]; then LAUNCH_ARGS+=("x:=$START_X" "y:=${START_Y:?}" "yaw:=${START_YAW:?}"); fi
+if [ "$B" = isaac ] && [ -n "${START_X:-}" ]; then
+  echo "Isaac start poses are not exposed by backend.launch.py (no --spawn passthrough): refused" >&2; exit 2; fi
+if [ "$B" = isaac ] && [ -n "${NOISE_SEED:-}" ]; then LAUNCH_ARGS+=("noise_seed:=$NOISE_SEED"); fi
+for a in "${LAUNCH_ARGS[@]}"; do case "$a" in --parallel*) echo "--parallel refused" >&2; exit 2 ;; esac; done
+mapfile -t TOPICS < <(python3 -B -c "
+import yaml
+d=yaml.safe_load(open('$P/protocol/topics.yaml'))
+print('\n'.join(t['topic'] for t in d['common'] + (d['isaac_only'] if '$B'=='isaac' else [])))")
+ROS_ENV="source '$ROOT/install/setup.bash'; export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=83 ROS_LOCALHOST_ONLY=1 CYCLONEDDS_URI='file://$ROOT/install/ridgeback_autonomy/share/ridgeback_autonomy/config/parking_demo_cyclonedds.xml'"
+GZ_ENV="export GZ_PARTITION=ridgeback-parking-$(id -u)-83 GZ_IP=127.0.0.1"
+BAG_CMD="ros2 bag record -s mcap -o '$D/bag' --qos-profile-overrides-path '$P/protocol/qos_overrides.yaml' --topics ${TOPICS[*]}"
+TRUTH_CMD="python3 -B $P/gz_truth_logger.py '$D/gz_truth.csv' --world $WORLD"
+WATCH_CMD="python3 -B $P/sim_watch.py '$D/sim_watch.json' --sim-limit-s $SIM_LIMIT_S"
+FRAMES_CMD="python3 -B $P/localization_frame_saver.py '$D/localization_frames'"
+LAUNCH_CMD="bash start_parking_demo.sh $B ${LAUNCH_ARGS[*]}"
+MANIFEST_CMD="python3 -B $P/write_manifest.py '$D/manifest.json' --execution-id '$EXECUTION_ID' --simulator $B --scenario $SC ${PROTOCOL:+--protocol '$PROTOCOL'} --launch-args ${LAUNCH_ARGS[*]}"
+POST_CMD="$ROS_ENV; python3 -B -s $P/evaluator/extract_run.py '$D/bag' '$D/extracted'"
+if [ "$STUB" = 1 ]; then
+  BAG_CMD=${TEST_BAG_CMD:?}; TRUTH_CMD=${TEST_TRUTH_CMD:?}; WATCH_CMD=${TEST_WATCH_CMD:?}; LAUNCH_CMD=${TEST_LAUNCH_CMD:?}
+  MANIFEST_CMD=${TEST_MANIFEST_CMD:?}; POST_CMD=${TEST_POST_CMD:-true}; ROS_ENV=true; GZ_ENV=true
+  SAVE_LOCALIZATION_FRAMES=0; WAIT_FREE_S=0
+fi
+if [ "${DRY_RUN:-0}" = 1 ]; then
+  echo "[dry-run] $EXECUTION_ID (trial $TRIAL_ID): would create $D (refused if it exists)"
+  echo "[dry-run]   wait <= ${WAIT_FREE_S}s for no simulator and the demo lock; manifest: $MANIFEST_CMD"
+  echo "[dry-run]   recorder: $BAG_CMD"
+  [ "$B" = gz ] && echo "[dry-run]   truth: ($GZ_ENV; $TRUTH_CMD)"
+  echo "[dry-run]   sim watch: $WATCH_CMD"
+  [ "${SAVE_LOCALIZATION_FRAMES:-1}" = 1 ] && echo "[dry-run]   frames: $FRAMES_CMD"
+  echo "[dry-run]   launch (after recorders are listening): setsid $LAUNCH_CMD"
+  echo "[dry-run]   limits: simulation ${SIM_LIMIT_S}s, wall ${WALL_LIMIT_S}s; SIGINT/SIGTERM -> teardown + interrupted"
+  echo "[dry-run]   after teardown: $POST_CMD; integrity.py; result.json"
+  exit 0
+fi
+if [ "$STUB" != 1 ]; then : "${RIDGEBACK_PERCEPTION_VENV:?set RIDGEBACK_PERCEPTION_VENV}"; export DISPLAY="${DISPLAY:?a display is needed}"; fi
+if [ -e "$D" ]; then echo "execution directory exists, refusing to overwrite: $D" >&2; exit 4; fi
+mkdir -p "$D"; cd "$ROOT"
+T0=$(date +%s.%N)
+python3 -B -c "import json,sys,time; json.dump({'execution_id':sys.argv[1],'trial_id':sys.argv[2],'simulator':sys.argv[3],'scenario':sys.argv[4],'started_wall_s':time.time()}, open(sys.argv[5],'w'), indent=1)" \
+  "$EXECUTION_ID" "$TRIAL_ID" "$B" "$SC" "$D/execution.json"
+
+PIDS=(); RPID=; TPID=; WPID=; FPID=; LPID=; TORN=0; FINAL=0
+CRASH_RECORDER=0; CRASH_TRUTH=0; CRASH_WATCH=0; WATCH_CODE=
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+teardown() {   # idempotent: the stack first (its end is recorded), then the recorders
+  [ $TORN = 1 ] && return; TORN=1
+  if [ -n "$LPID" ]; then
+    kill -TERM -- -"$LPID" 2>/dev/null
+    for k in $(seq 60); do ps -eo sid= | awk -v g="$LPID" '$1==g' | grep -q . || break; timeout 1 tail -n0 -f /dev/null; done
+    ps -eo sid= | awk -v g="$LPID" '$1==g' | grep -q . && kill -KILL -- -"$LPID" 2>/dev/null
+  fi
+  for p in "${PIDS[@]}"; do kill -TERM "$p" 2>/dev/null; pkill -TERM -P "$p" 2>/dev/null; done
+  for p in "${PIDS[@]}"; do timeout 30 tail --pid="$p" -f /dev/null; done
+}
+finalize() {   # termination detail -> post-processing, integrity, result.json (exactly once)
+  [ $FINAL = 1 ] && return; FINAL=1
+  local term=$1 detail=$2 post_rc=skipped integ_rc=skipped
+  if [ -d "$D/bag" ] || [ "$STUB" = 1 ]; then
+    if [ "$term" != interrupted ]; then
+      bash -c "$POST_CMD" > "$D/post.log" 2>&1; post_rc=$?
+      python3 -B "$P/evaluator/integrity.py" "$D" > "$D/integrity.log" 2>&1; integ_rc=$?
+    fi
+  fi
+  python3 -B "$P/evaluator/finalize_result.py" "$D" --termination "$term" --detail "$detail" --t0 "$T0" \
+    --post-rc "$post_rc" --integrity-rc "$integ_rc" --crash-recorder $CRASH_RECORDER --crash-truth $CRASH_TRUTH \
+    --crash-watch $CRASH_WATCH --watch-code "${WATCH_CODE:-none}" --execution-id "$EXECUTION_ID" --trial-id "$TRIAL_ID" \
+    --simulator "$B" --scenario "$SC"
+}
+on_signal() { teardown; finalize interrupted "signal received by run_eval_mission.sh"; exit 130; }
+trap on_signal INT TERM
+
+# 1. Free workstation (no simulator, demo lock free), bounded.
+if [ "$STUB" != 1 ]; then
+  LOCK="${XDG_RUNTIME_DIR:-/tmp}/ridgeback-parking-$(id -u).lock"; waited=0
+  while pgrep -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null || ! flock -n "$LOCK" true 2>/dev/null; do
+    [ $waited -ge "$WAIT_FREE_S" ] && { finalize workstation_busy "simulator or demo lock still held after ${WAIT_FREE_S}s"; exit 5; }
+    timeout 2 tail -n0 -f /dev/null; waited=$((waited + 2)); done
+fi
+# 2. Provenance: manifest and scenario snapshot must succeed before anything is launched.
+if ! bash -c "$MANIFEST_CMD" > "$D/manifest.log" 2>&1 || ! python3 -B -c "import json,sys; json.load(open(sys.argv[1]))" "$D/manifest.json" 2>/dev/null; then
+  finalize manifest_failed "write_manifest.py failed or wrote no valid manifest"; exit 6; fi
+SRC_SCEN=install/ridgeback_autonomy/share/ridgeback_autonomy/config/parking_scenarios.yaml
+[ "$STUB" = 1 ] && SRC_SCEN="$P/scenarios/parking_scenarios_final_eval_draft.yaml"
+if ! cp "$SRC_SCEN" "$D/scenarios.yaml" || ! cmp -s "$SRC_SCEN" "$D/scenarios.yaml"; then
+  finalize snapshot_failed "scenario file snapshot failed"; exit 6; fi
+echo "$WORLD" > "$D/world.txt"
+# 3. Recorders first.
+( eval "$ROS_ENV"; exec bash -c "$BAG_CMD" ) > "$D/bag_record.log" 2>&1 & RPID=$!; PIDS+=($RPID)
+if [ "$B" = gz ]; then ( eval "$GZ_ENV"; exec bash -c "$TRUTH_CMD" ) > "$D/gz_truth.log" 2>&1 & TPID=$!; PIDS+=($TPID); fi
+( eval "$ROS_ENV"; exec bash -c "$WATCH_CMD" ) > "$D/sim_watch.log" 2>&1 & WPID=$!; PIDS+=($WPID)
+if [ "${SAVE_LOCALIZATION_FRAMES:-1}" = 1 ]; then
+  ( eval "$ROS_ENV"; exec bash -c "$FRAMES_CMD" ) > "$D/frames.log" 2>&1 & FPID=$!; PIDS+=($FPID); fi
+for i in $(seq 30); do grep -qiE 'listening for topics|subscribed to topic|recording' "$D/bag_record.log" 2>/dev/null && break
+  alive $RPID || break; timeout 1 tail -n0 -f /dev/null; done
+if ! alive $RPID || ! grep -qiE 'listening for topics|subscribed to topic|recording' "$D/bag_record.log"; then
+  CRASH_RECORDER=1; teardown; finalize recorder_failed "rosbag2 recorder not listening"; exit 6; fi
+timeout 2 tail -n0 -f /dev/null
+if [ "$B" = gz ] && ! alive $TPID; then CRASH_TRUTH=1; teardown; finalize truth_logger_failed "truth logger exited at start"; exit 6; fi
+if ! alive $WPID; then CRASH_WATCH=1; teardown; finalize sim_watch_failed "sim watch exited at start"; exit 6; fi
+# 4. The stack, in its own session.
+setsid bash -c "$LAUNCH_CMD" > "$D/console.log" 2>&1 & LPID=$!
+if [ "$STUB" != 1 ]; then
+  ( for i in $(seq 120); do grep -q 'Mission state transition' "$D/console.log" 2>/dev/null && break; timeout 1 tail -n0 -f /dev/null; done
+    eval "$ROS_ENV"; mkdir -p "$D/params"
+    for n in mission_manager_node controller_server planner_server velocity_smoother collision_monitor bt_navigator; do
+      timeout 30 ros2 param dump "/r100_0001/$n" > "$D/params/$n.yaml" 2>&1; done ) & PIDS+=($!)
+fi
+# 5. Wait: terminal state, simulation-time limit, wall limit, launch exit or a recorder crash.
+term=wall_limit; detail="wall-clock limit ${WALL_LIMIT_S}s"; end=$((SECONDS + WALL_LIMIT_S))
+while [ $SECONDS -lt $end ]; do
+  if ! alive $WPID; then wait $WPID; WATCH_CODE=$?
+    case $WATCH_CODE in
+      0) term=terminal_state; detail="sim_watch: terminal mission state" ;;
+      3) term=sim_limit; detail="simulation-time limit ${SIM_LIMIT_S}s" ;;
+      *) CRASH_WATCH=1; term=sim_watch_crashed; detail="sim_watch.py exited with code $WATCH_CODE" ;;
+    esac; break; fi
+  r=$(grep -oE -- "-> (MISSION_COMPLETE|MISSION_FAILED|PARKING_PLANNING_FAILED|PARKING_EXECUTION_FAILED|MOTION_SETTLEMENT_FAILED)" "$D/console.log" 2>/dev/null | tail -1)
+  [ -n "$r" ] && { term=terminal_state; detail="console ${r#-> }"; break; }
+  if ! alive $RPID; then wait $RPID; CRASH_RECORDER=1; term=recorder_crashed; detail="rosbag2 recorder exited during the mission"; break; fi
+  if [ "$B" = gz ] && ! alive $TPID; then CRASH_TRUTH=1; term=truth_logger_crashed; detail="truth logger exited during the mission"; break; fi
+  alive $LPID || { term=launch_exited; detail="launch process exited without a terminal mission state"; break; }
+  timeout 2 tail -n0 -f /dev/null
+done
+timeout 3 tail -n0 -f /dev/null
+teardown
+finalize "$term" "$detail"
+echo "$EXECUTION_ID $SC $B $term"

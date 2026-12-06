@@ -1,0 +1,49 @@
+# Topics recorded by run_eval_mission.sh. Every name, type and QoS below was read from the
+# implementation on 2026-12-05 (sources in `source`); `pilot_check` marks what could only be
+# confirmed with a running simulator. Namespace r100_0001 (clearpath/robot.yaml).
+# QoS: R = reliable, BE = best effort, V = volatile, TL = transient local.
+schema: final_eval_topics/1
+common:
+  - {topic: /clock, type: rosgraph_msgs/msg/Clock, qos: R V,
+     source: "gz: gazebo.launch.py:205-209 clock_bridge; isaac: ros_io.py:141 (global by contract)"}
+  - {topic: /r100_0001/tf, type: tf2_msgs/msg/TFMessage, qos: R V depth 100,
+     source: "nav2.launch.py remappings ('/tf','tf'); map->odom slam_toolbox, odom->base_link EKF"}
+  - {topic: /r100_0001/tf_static, type: tf2_msgs/msg/TFMessage, qos: R TL,
+     source: robot_state_publisher (static joints incl. sensor frames); override file forces TL}
+  - {topic: /r100_0001/map, type: nav_msgs/msg/OccupancyGrid, qos: "R TL depth 1",
+     source: "slam_toolbox_common.cpp:447"}
+  - {topic: /r100_0001/platform/odom, type: nav_msgs/msg/Odometry, qos: R V, source: "raw wheel odometry (gz plugin / isaac ros_io.py:144)"}
+  - {topic: /r100_0001/platform/odom/filtered, type: nav_msgs/msg/Odometry, qos: R V, source: "EKF (mission odometry_topic default, mission_manager_node.py)"}
+  - {topic: /r100_0001/cmd_vel_nav, type: geometry_msgs/msg/TwistStamped, qos: R V,
+     source: "nav2.launch.py: controller_server and behavior_server remap cmd_vel->cmd_vel_nav; enable_stamped_cmd_vel true"}
+  - {topic: /r100_0001/cmd_vel_smoothed, type: geometry_msgs/msg/TwistStamped, qos: R V,
+     source: "velocity_smoother output (default name); collision_monitor cmd_vel_in_topic, nav2_params.yaml:347"}
+  - {topic: /r100_0001/cmd_vel, type: geometry_msgs/msg/TwistStamped, qos: R V,
+     source: "collision_monitor cmd_vel_out_topic (nav2_params.yaml:348); consumed by gz (gazebo.launch.py:64) and isaac (ros_io.py:164)"}
+  - {topic: /r100_0001/collision_monitor_state, type: nav2_msgs/msg/CollisionMonitorState, qos: R V,
+     source: "nav2_params.yaml:349 state_topic", pilot_check: "published only on action changes"}
+  - {topic: /r100_0001/parking_mission/state, type: std_msgs/msg/String, qos: "R TL depth 1",
+     source: "mission_manager_node.py state_publisher (JSON payload)"}
+  - {topic: /r100_0001/parking_mission/diagnostics, type: std_msgs/msg/String, qos: "R V depth 1000",
+     source: "mission_manager_node.py DIAGNOSTICS_TOPIC (added 2026-12-05, diagnostic only)",
+     pilot_check: "present only after colcon build installs the edited mission_manager_node.py"}
+  - {topic: /r100_0001/parking_mission/planning_grid, type: nav_msgs/msg/OccupancyGrid, qos: "R V depth 10",
+     source: "mission_manager_node.py PLANNING_GRID_TOPIC (added 2026-12-06, diagnostic only): the exact planning grid per round"}
+  - {topic: /r100_0001/parking/visualization, type: visualization_msgs/msg/MarkerArray, qos: R V, source: "mission parking_visualization_topic"}
+  - {topic: /r100_0001/plan, type: nav_msgs/msg/Path, qos: R V, source: "planner_server (all ComputePathToPose results, validation and execution alike)"}
+  - {topic: /r100_0001/navigate_to_pose/_action/status, type: action_msgs/msg/GoalStatusArray, qos: "R TL", source: "Nav2 action server"}
+  - {topic: /r100_0001/compute_path_to_pose/_action/status, type: action_msgs/msg/GoalStatusArray, qos: "R TL", source: "Nav2 action server"}
+  - {topic: /r100_0001/behavior_tree_log, type: nav2_msgs/msg/BehaviorTreeLog, qos: R V,
+     source: "bt_navigator", pilot_check: "confirm the topic exists in this Nav2 1.3.14 configuration"}
+  - {topic: /r100_0001/sensors/lidar2d_0/scan, type: sensor_msgs/msg/LaserScan, qos: R V, source: "mission parking_lidar_topics"}
+  - {topic: /r100_0001/sensors/lidar2d_1/scan, type: sensor_msgs/msg/LaserScan, qos: R V, source: "mission parking_lidar_topics"}
+  - {topic: /r100_0001/sensors/camera_0/color/camera_info, type: sensor_msgs/msg/CameraInfo, qos: BE/R, source: "mission target_camera_info_topic"}
+  - {topic: /r100_0001/detections/target/raw, type: ridgeback_interfaces/msg/TargetDetections, qos: R V, source: "run_scenario.sh bag list"}
+  - {topic: /r100_0001/measurements/target/mask, type: ridgeback_interfaces/msg/TargetMeasurements, qos: R V, source: "run_scenario.sh bag list"}
+isaac_only:
+  - {topic: /r100_0001/ground_truth/pose, type: geometry_msgs/msg/PoseStamped, qos: "R V depth 10",
+     source: "ros_io.py:148-149, 286-297; isaac_runner.py:466-467; frame world, simulation-time stamp, every sensor frame (sensor_hz 40)"}
+not_recorded_in_bag:
+  - {what: "camera_0 depth images", why: "about 0.6 MB per frame; saved only during LOCALIZE_G1 by localization_frame_saver.py"}
+  - {what: "Gazebo model poses", why: "gz-transport only; gz_truth_logger.py writes gz_truth.csv (never published to ROS)"}
+  - {what: "simulator contacts", why: "no contact system or contact sensor in any world or robot description (searched 2026-12-05)"}

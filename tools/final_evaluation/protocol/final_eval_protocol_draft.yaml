@@ -1,0 +1,42 @@
+# DRAFT final-evaluation protocol (2026-12-05), pending supervisor approval. The batch runner
+# refuses execution mode while `approved` is false. Scenario names must exist in the INSTALLED
+# default scenario file at execution time (the draft scenarios are not merged yet).
+schema: final_eval_protocol/1
+approved: false
+tag: final-eval-draft
+revision: 072a976fcb6890d70a55e3f0deca2a0dbc28a65f   # tag, branch or commit; resolved to its commit ID (rev^{commit}).
+                                                     # Must become the tagged commit that contains the diagnostics.
+disk_per_execution_gb: 0.6                           # used for the remaining-campaign disk check
+output_root: artifacts/benchmarks/final_eval          # relative to the repository root
+limits:
+  sim_limit_s: 900          # simulation-time mission limit (sim_watch.py)
+  wall_limit_s: 1800        # wall-clock limit per run (Isaac runs at 0.4-0.9 of real time)
+  wait_free_s: 600
+infrastructure_retries: 1   # replacements per trial for infrastructure failures or interruptions, counted
+                            # across resumed sessions; a mission failure is never repeated
+order_seed: 20261205        # fixes the interleaving; recorded, not tuned
+start_poses: protocol/start_poses_draft.csv   # seed 20261205, 10 accepted of 10 draws
+scenarios:                  # S1..S4 as proposed in FINAL_EVALUATION_PLAN_V2.md (names subject to approval)
+  S1: open_space
+  S2: standard
+  S3: wall_left_short
+  S4: right_blocked_clutter_b
+blocks:
+  - name: gz
+    enabled: true
+    simulator: gz
+    world: parking_demo
+    start_variation: spawn_pose          # x:=, y:=, yaw:= from start_poses
+    repetitions: 1                       # per (scenario, start pose)
+  - name: isaac
+    enabled: false                       # optional 40 runs; needs approval and, for start poses, an Isaac launch change
+    simulator: isaac
+    world: parking_demo
+    start_variation: noise_seed          # backend.launch.py passes no --spawn: fixed start, noise_seed 1..10
+    noise_seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    repetitions: 1
+pilot:                                   # labelled pilot_, excluded from results
+  - {block: gz, scenario: S1, start: 0}
+  - {block: gz, scenario: S2, start: 1}
+  - {block: gz, scenario: S3, start: 2}
+  - {block: gz, scenario: S4, start: 3}

@@ -167,6 +167,35 @@ _OBSERVATION_STOP_ALLOWANCE = (0.01, 0.02)
 # Localization noise allowed on G1's gap when a step back may not bring the robot nearer G1.
 _STEP_BACK_GAP_TOLERANCE_M = 0.02
 
+# Evaluation diagnostics: relative to the node namespace, read only by offline evaluation.
+DIAGNOSTICS_TOPIC = 'parking_mission/diagnostics'
+# The exact grid each planning round planned on (SLAM map + overhead mask + camera overhead
+# points), as published for offline FR-05 checks; identified by the MD5 of its int8 cell bytes.
+PLANNING_GRID_TOPIC = 'parking_mission/planning_grid'
+
+
+def _diag_json(value):
+    """JSON fallback for diagnostic records (numpy scalars and arrays, tuples, enums)."""
+    if hasattr(value, 'tolist'):
+        return value.tolist()
+    if isinstance(value, Enum):
+        return value.name
+    return str(value)
+
+
+def _diag_route(path):
+    """[x, y, yaw] per pose of a nav_msgs Path or of a sequence of (x, y, yaw) poses."""
+    poses = getattr(path, 'poses', path)
+    out = []
+    for p in poses or ():
+        if hasattr(p, 'pose'):
+            q = p.pose.orientation
+            out.append([round(p.pose.position.x, 4), round(p.pose.position.y, 4),
+                        round(math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), 4)])
+        else:
+            out.append([round(float(v), 4) for v in tuple(p)[:3]])
+    return out
+
 # Longest gap between the explorer's repeated "exploration_complete" reports (s) that still
 # counts as one continuous report; it repeats them every 0.5 s while it stays without a goal.
 _SEARCH_COMPLETE_GAP_S = 2.0
@@ -595,6 +624,24 @@ class MissionManagerNode(Node):
             self.state_topic,
             status_qos,
         )
+        # Evaluation diagnostics (parking_mission/diagnostics): one JSON record per event,
+        # written for offline evaluation only. Nothing in the mission reads them back, and
+        # recording them changes no decision, threshold, goal, command or retry (_diag).
+        self.diagnostics_publisher = self.create_publisher(
+            String, DIAGNOSTICS_TOPIC, QoSProfile(depth=1000))
+        self.planning_grid_publisher = self.create_publisher(
+            OccupancyGrid, PLANNING_GRID_TOPIC, QoSProfile(depth=10))
+        self._diag_inflight = None
+        self._diag_batch_open = None
+        self._diag_released_generation = None
+        self._diag_seq = 0
+        self._diag_round = 0
+        self._diag_batch = 0
+        self._diag_ids = {}
+        self._diag_path_t0 = {}
+        self._diag_last_revalidation = None
+        self._diag_scan_age_s = None
+        self._diag_failed = False
         # Read-only RViz view of the state machine, redrawn when the state changes.
         self.state_diagram_publisher = self.create_publisher(
             OverlayText, str(self.get_parameter('state_diagram_topic').value), status_qos)
@@ -1039,6 +1086,7 @@ class MissionManagerNode(Node):
                 if self.motion.ready(self.get_clock().now().nanoseconds, now_s):
                     self._motion_deadline_s = None
                     self._path_batch_deadline = now_s + self.parking_path_batch_timeout_s
+                    self._diag_route_deadline('renewed: post-planning motion settled')
                     self._mark_motion_evidence()
                     self._transition(MissionState.EVALUATING_PARKING_PATHS,
                                      'fresh post-planning odometry confirms motion settled')
@@ -1049,6 +1097,7 @@ class MissionManagerNode(Node):
                 return
             if self.state in (MissionState.EVALUATING_PARKING_PATHS, MissionState.PARKING_PATH_FEASIBLE):
                 reason = self._plan_invalid_reason()
+                self._diag_revalidation('control_loop', reason)
                 if reason:
                     self._fail_planning('parking_plan_invalidated', reason)
                 elif self.state == MissionState.PARKING_PATH_FEASIBLE:
@@ -1280,6 +1329,7 @@ class MissionManagerNode(Node):
                 self.target_position = known
                 self.localization_adapter.reset()
                 self._record_recoverable('target_position_unverified', unverified)
+                self._diag('target_unverified', lambda: {'reason': unverified})
                 return
             self._target_map_odom = self._map_odom(Time.from_msg(msg.header.stamp))
             self._localization_deadline_s = None
@@ -1537,6 +1587,9 @@ class MissionManagerNode(Node):
             f'frame={self.map_frame}, x={pose.pose.position.x:.3f}, '
             f'y={pose.pose.position.y:.3f}'
         )
+        self._diag('start_pose_saved', lambda: {
+            'frame': self.map_frame, 'pose_map': _diag_route([pose])[0],
+            'stamp_ns': Time.from_msg(pose.header.stamp).nanoseconds})
         self.detection_adapter.reset()
         return self._transition(
             MissionState.SEARCH_G1,
@@ -1915,6 +1968,7 @@ class MissionManagerNode(Node):
         if reason is None:
             return False
         self.get_logger().error(f'Step back LiDAR veto: {reason}')
+        self._diag_veto('step_back', reason, result if isinstance(result, ClearanceResult) else None)
         self._cancel_navigation_goal()
         self._finish_step_back(False, f'lidar_clearance: {reason}')
         return True
@@ -2101,6 +2155,8 @@ class MissionManagerNode(Node):
             f'reason={reason}'
         )
         self._publish_state(reason)
+        self._diag('transition', lambda: {'previous': previous.name, 'current': new_state.name,
+                                          'reason': reason})
         return True
 
     def _record_recoverable(self, code: str, reason: str) -> None:
@@ -2214,6 +2270,235 @@ class MissionManagerNode(Node):
         }
         self.state_publisher.publish(String(data=json.dumps(payload, sort_keys=True)))
 
+    def _diag(self, event: str, build=None, **fields) -> None:
+        """Publish one evaluation record; diagnostic only.
+
+        It only reads mission state and writes its own ``_diag_*`` counters, which no
+        decision reads; any failure is swallowed so that recording can never change or
+        stop the mission. Call sites pass anything that could fail to evaluate as
+        ``build``, a callable returning a dict, evaluated here inside that protection.
+        ``stamp_ns`` is the node clock (simulation time with use_sim_time), ``wall_ns``
+        the host clock, so the two can be told apart."""
+        try:
+            if build is not None:
+                fields = {**build(), **fields}
+            self._diag_seq = getattr(self, '_diag_seq', 0) + 1
+            state = getattr(self, 'state', None)
+            record = {'event': event, 'seq': self._diag_seq,
+                      'stamp_ns': self.get_clock().now().nanoseconds, 'wall_ns': time.time_ns(),
+                      'monotonic_s': self._monotonic(),
+                      'state': None if state is None else state.name,
+                      'planning_round': getattr(self, '_diag_round', 0),
+                      'route_batch': getattr(self, '_diag_batch', 0),
+                      'attempt': getattr(self, '_parking_attempts', 0)}
+            record.update(fields)
+            self.diagnostics_publisher.publish(
+                String(data=json.dumps(record, default=_diag_json, sort_keys=True)))
+        except Exception as exc:   # never let evaluation recording affect the mission
+            if not getattr(self, '_diag_failed', True):
+                self._diag_failed = True
+                try:
+                    self.get_logger().warning(f'Evaluation diagnostic record dropped: {exc}')
+                except Exception:
+                    pass
+
+    def _diag_new_round(self, plan, grid, robot, counts):
+        """Number a new planning round and record every candidate's geometric decision and
+        the map snapshot it was made on (stamp, geometry and a hash of the cell values)."""
+        try:
+            self._diag_round += 1
+            self._diag_batch = 0
+            self._diag_batch_open = None
+            self._diag_inflight = None
+            self._diag_ids = {id(c): i for i, c in enumerate(plan.candidates)}
+            self._diag_path_t0 = {}
+            self._diag_last_revalidation = None
+        except Exception:
+            return
+        snapshot = self._diag_publish_grid(grid)
+        self._diag('planning_round', lambda: {
+            'target_map': [plan.target.x, plan.target.y], 'target_reference': plan.target.reference,
+            'target_source': plan.target.source, 'facing_yaw_rad': plan.target.facing_yaw_rad,
+            'keepout_radius_m': plan.keepout_radius_m, 'robot_map': list(robot[:3]),
+            'map': {'frame_id': grid.frame_id, 'stamp_ns': grid.stamp_ns, 'resolution': grid.resolution,
+                    'width': grid.width, 'height': grid.height,
+                    'origin': [grid.origin_x, grid.origin_y, grid.origin_yaw],
+                    'snapshot': snapshot},
+            'counts': counts, 'ok': plan.ok, 'failure_reason': plan.failure_reason,
+            'candidates': [{'id': f'{self._diag_round}:{i}', 'task': [c.task_x, c.task_y],
+                            'base': [c.base_x, c.base_y, c.yaw], 'status': c.status, 'reason': c.reason,
+                            'reach_m': c.reach_m, 'clearance_m': c.clearance_m,
+                            'preference': c.preference_label}
+                           for i, c in enumerate(plan.candidates)]})
+
+    def _diag_publish_grid(self, grid):
+        """Publish the exact planning grid of this round; returns its identity (or why not).
+
+        Cost: one int8 copy of the cells, one MD5 and one publish (no per-cell Python loop);
+        measured offline in the infrastructure report."""
+        try:
+            import array
+            import hashlib
+            raw = np.ascontiguousarray(grid.data, dtype=np.int8).tobytes()
+            digest = hashlib.md5(raw).hexdigest()
+            msg = OccupancyGrid()
+            msg.header.frame_id = grid.frame_id
+            msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(int(grid.stamp_ns), 1_000_000_000)
+            now = self.get_clock().now().nanoseconds
+            msg.info.map_load_time.sec, msg.info.map_load_time.nanosec = divmod(int(now), 1_000_000_000)
+            msg.info.resolution = float(grid.resolution)
+            msg.info.width, msg.info.height = int(grid.width), int(grid.height)
+            msg.info.origin.position.x, msg.info.origin.position.y = float(grid.origin_x), float(grid.origin_y)
+            msg.info.origin.orientation.z = math.sin(grid.origin_yaw / 2.0)
+            msg.info.origin.orientation.w = math.cos(grid.origin_yaw / 2.0)
+            msg.data = array.array('b', raw)
+            self.planning_grid_publisher.publish(msg)
+            return {'published': True, 'md5_int8': digest, 'planning_stamp_ns': now,
+                    'topic': PLANNING_GRID_TOPIC}
+        except Exception as exc:
+            return {'published': False, 'error': str(exc)}
+
+    def _diag_new_batch(self, queue):
+        self._diag_end_batch('next_batch')
+        try:
+            self._diag_batch += 1
+            self._diag_batch_open = (self._diag_batch, self._monotonic(), self.get_clock().now().nanoseconds)
+        except Exception:
+            return
+        self._diag('route_batch', lambda: {
+            'candidate_ids': [self._diag_candidate(c) for c in queue], 'size': len(queue),
+            'preference': queue[0].preference_label if queue else None,
+            'start_monotonic_s': self._diag_batch_open[1]})
+
+    def _diag_end_batch(self, reason):
+        """Close the open route batch (if any) with its duration in monotonic and node time."""
+        try:
+            opened, self._diag_batch_open = self._diag_batch_open, None
+        except Exception:
+            return
+        if opened is None:
+            return
+        self._diag('route_batch_end', lambda: {
+            'batch': opened[0], 'reason': reason, 'start_monotonic_s': opened[1],
+            'duration_monotonic_s': self._monotonic() - opened[1],
+            'duration_sim_s': (self.get_clock().now().nanoseconds - opened[2]) * 1e-9})
+
+    def _diag_route_deadline(self, context):
+        self._diag('route_evaluation_deadline', lambda: {
+            'context': context, 'timeout_s': self.parking_path_batch_timeout_s,
+            'deadline_monotonic_s': self._path_batch_deadline,
+            'note': 'one shared deadline for the route evaluation of this planning round: the planning '
+                    'call time + timeout_s, renewed once if post-planning motion settlement was awaited; '
+                    'not renewed per batch or per class'})
+
+    def _diag_route_request(self, candidate, robot):
+        """Start of one route check: its candidate, goal, start and both clocks."""
+        try:
+            self._diag_path_t0[id(candidate)] = (self.get_clock().now().nanoseconds,
+                                                 self._monotonic())
+            self._diag_inflight = candidate
+        except Exception:
+            pass
+        self._diag('route_check_request', lambda: {
+            'candidate_id': self._diag_candidate(candidate), 'preference': candidate.preference_label,
+            'check_index': self.parking_plan.paths_checked,
+            'request_deadline_monotonic_s': self._path_request_deadline,
+            'request_timeout_s': self.parking_path_timeout_s,
+            'start_map': list(robot[:3]),
+            'preparking_goal_map': list(preparking_pose(
+                candidate.base_x, candidate.base_y, candidate.yaw,
+                self.execution.limits.preparking_offset_m)),
+            'final_pose_map': [candidate.base_x, candidate.base_y, candidate.yaw]})
+
+    def _diag_route_result(self, candidate, outcome, reason, route=None):
+        """End of one route check: outcome and duration in simulation and monotonic time.
+        outcome: valid | rejected | goal_rejected | cancelled | late_discarded | timeout_enforced |
+        abandoned_stale | acceptance_unknown | result_unknown | result_unavailable | transport_failed."""
+        try:
+            if self._diag_inflight is candidate:
+                self._diag_inflight = None
+        except Exception:
+            pass
+
+        def build():
+            t0 = self._diag_path_t0.get(id(candidate))
+            return {'candidate_id': self._diag_candidate(candidate), 'outcome': outcome,
+                    'reason': reason,
+                    'duration_sim_s': None if t0 is None else
+                    (self.get_clock().now().nanoseconds - t0[0]) * 1e-9,
+                    'duration_monotonic_s': None if t0 is None else self._monotonic() - t0[1],
+                    'path_length_m': candidate.path_length_m,
+                    'route_map': None if route is None else _diag_route(route)}
+        self._diag('route_check_result', build)
+
+    def _diag_revalidation(self, context, reason):
+        """Record a periodic route revalidation only when its result or state changes."""
+        try:
+            sel = None if self.parking_plan is None else self.parking_plan.selected
+            key = (self.state, self._diag_candidate(sel), reason)
+            if key == self._diag_last_revalidation:
+                return
+            self._diag_last_revalidation = key
+        except Exception:
+            return
+        self._diag('route_revalidation', lambda: {
+            'context': context, 'candidate_id': key[1], 'result': reason or 'valid'})
+
+    def _diag_veto(self, context, reason, result):
+        """A motion veto at its decision time, with the inputs of the check that made it.
+
+        scan_age_s and odometry_twist are the values of the latest clearance check
+        (_lidar_clearance); when the veto reason is a missing or stale input they may
+        belong to an earlier check and are flagged by inputs_from_this_check=False."""
+        def build():
+            fresh = isinstance(result, ClearanceResult)
+            robot = self._current_robot_pose()
+            return {'context': context, 'reason': reason, 'generation': self._nav_goal_generation,
+                    'inputs_from_this_check': fresh,
+                    'nearest_return_m': result.nearest_m if fresh else None,
+                    'g1_gap_m': result.g1_gap_m if fresh else None,
+                    'points': result.points if fresh else None,
+                    'vetoing_return_base': (list(result.vetoed_by[0:2]) if fresh and result.vetoed_by
+                                            else None),
+                    'vetoing_route_pose_map': (None if not fresh or not result.vetoed_by
+                                               or result.vetoed_by[2] is None
+                                               else list(result.vetoed_by[2])),
+                    'scan_age_s': getattr(self, '_diag_scan_age_s', None),
+                    'odometry_twist': list(getattr(self, '_diag_twist', ()) or ()) or None,
+                    'robot_map': None if robot is None else list(robot[:3]),
+                    'candidate_id': self._diag_candidate(
+                        None if self.parking_plan is None else self.parking_plan.selected)}
+        self._diag('motion_veto', build)
+
+    def _diag_goal_purpose(self, passage_leg):
+        """What a navigation goal is for, from the mission's own state (read only)."""
+        if passage_leg:
+            return 'passage_leg'
+        if self.state == MissionState.NAVIGATING_TO_PREPARKING:
+            return 'preparking'
+        if self.state == MissionState.NAVIGATING_TO_PARKING:
+            return 'final'
+        if self._departure_route is not None:
+            after_parking = (self.state == MissionState.RETURNING_TO_START and self._parking_failure is None
+                             and self.search_recovery is None)
+            return 'departure_after_parking' if after_parking else 'departure_recovery'
+        if self._step_back_route is not None:
+            return 'step_back'
+        if self.state == MissionState.RETURNING_TO_OBSERVATION:
+            return 'reobservation'
+        if self.state == MissionState.RETURNING_TO_START:
+            return ('return_after_interaction' if self._parking_failure is None and self.search_recovery is None
+                    else 'guarded_return')
+        return self.state.name.lower()
+
+    def _diag_candidate(self, candidate):
+        """A stable identifier '<planning round>:<index in the plan>' for a candidate, or None."""
+        try:
+            index = getattr(self, '_diag_ids', {}).get(id(candidate))
+            return None if index is None else f'{self._diag_round}:{index}'
+        except Exception:
+            return None
+
     @staticmethod
     def _valid_guard_status(payload) -> bool:
         if not isinstance(payload, dict):
@@ -2288,6 +2573,7 @@ class MissionManagerNode(Node):
                 (round(c.task_x / grid.resolution), round(c.task_y / grid.resolution))
                 for c in plan.candidates if c.status in ('valid', 'selected')}
             counts = plan.counts()
+            self._diag_new_round(plan, grid, robot, counts)
             if not plan.ok:
                 self._fail_planning(plan.failure_reason, f'no feasible parking pose: {counts}')
                 return
@@ -2312,6 +2598,7 @@ class MissionManagerNode(Node):
             self._path_valid = []
             self._paths = {}
             self._path_batch_deadline = now_s + self.parking_path_batch_timeout_s
+            self._diag_route_deadline('geometric candidates ready')
             self._clear_recoverable_issue()
             self.get_logger().info(f'Geometric parking candidates ready: {counts}')
             self.get_logger().info('Valid parking poses by class, in checking order: ' + (', '.join(
@@ -2332,6 +2619,18 @@ class MissionManagerNode(Node):
             self._next_path(now_ns=now_ns)
 
     def _fail_planning(self, code: str, reason: str) -> None:
+        # Recorded before the existing handling decides between more exploration, recovery
+        # after an incomplete search, a return without parking, or terminal failure.
+        if getattr(self, '_diag_inflight', None) is not None:
+            self._diag_route_result(self._diag_inflight,
+                                    'timeout_enforced' if code == 'planner_timeout' else 'abandoned_planning_failed',
+                                    f'{code}: {reason}')
+        self._diag_end_batch(f'planning_failure:{code}')
+        self._diag('planning_failure', lambda: {
+            'code': code, 'reason': reason,
+            'incomplete_search': code in _INCOMPLETE_SEARCH_FAILURES,
+            'explorable': code in _EXPLORABLE_PLANNING_FAILURES,
+            'paths_checked': None if self.parking_plan is None else self.parking_plan.paths_checked})
         if code in _EXPLORABLE_PLANNING_FAILURES and self._maybe_explore_around_g1(
                 f'{code}: {reason}'):
             return
@@ -2898,14 +3197,34 @@ class MissionManagerNode(Node):
         if not self._path_queue or budget_spent or late:
             if self._path_valid:
                 # Every higher class was checked in full; this is the best class with a route.
+                self._diag_end_batch('selection' if not (budget_spent or late) else
+                                     'selection_budget_spent' if budget_spent else 'selection_deadline_near')
                 selected = select_path_candidate(self._path_valid, self.parking_plan.resolution_m)
                 plan = self.parking_plan
                 plan.selected, plan.selected_path, plan.ok = selected, self._paths[id(selected)], True
                 selected.status = 'selected'
                 reason = self._plan_invalid_reason(now_ns)
+                self._diag('route_revalidation', lambda: {
+                    'context': 'selection', 'candidate_id': self._diag_candidate(selected),
+                    'result': reason or 'valid'})
                 if reason:
                     self._fail_planning('parking_plan_invalidated', reason)
                     return
+                self._diag('candidate_selected', lambda: {
+                    'candidate_id': self._diag_candidate(selected),
+                    'preference': selected.preference_label,
+                    'final_pose_map': [selected.base_x, selected.base_y, selected.yaw],
+                    'task_map': [selected.task_x, selected.task_y],
+                    'preparking_pose_map': list(preparking_pose(
+                        selected.base_x, selected.base_y, selected.yaw,
+                        self.execution.limits.preparking_offset_m)),
+                    'planned_reach_m': selected.reach_m, 'clearance_m': selected.clearance_m,
+                    'path_length_m': selected.path_length_m,
+                    'feasible_ids': [self._diag_candidate(c) for c in self._path_valid],
+                    'route_search': route_search_summary(plan, self._path_approach),
+                    'validated_route_map': _diag_route(plan.selected_path),
+                    'validated_route_note': ('ComputePathToPose path to the pre-parking pose with '
+                                             'the straight final connector appended (_path_result)')})
                 self._publish_parking_markers()
                 self.get_logger().info(
                     f'Path-feasible parking pose selected: x={selected.base_x:.3f}, '
@@ -2931,15 +3250,18 @@ class MissionManagerNode(Node):
             if budget_spent:
                 # A class with goals left unchecked is not shown blocked, and lower
                 # classes were never compared with it: no pose is selected.
+                self._diag_end_batch('route_budget_exhausted')
                 self._fail_planning('route_budget_exhausted',
                     f'route check budget of {self.path_check_budget} spent before any safe '
                     f'route; untested poses remain: {self._route_search_text()}')
                 return
             if not self._path_groups:
+                self._diag_end_batch('bounded_search_exhausted')
                 self._fail_planning('bounded_search_exhausted',
                     f'no safe route to any valid pose: {self._route_search_text()}')
                 return
             self._path_queue = list(self._path_groups.pop(0))
+            self._diag_new_batch(self._path_queue)
             label = self._path_queue[0].preference_label
             if label != self._path_class:
                 if self._path_class is not None:
@@ -2966,10 +3288,12 @@ class MissionManagerNode(Node):
         self.get_logger().info(f'Checking parking path {self.parking_plan.paths_checked} '
                                f'({candidate.preference_label}): '
                                f'x={candidate.base_x:.3f}, y={candidate.base_y:.3f}')
+        self._diag_route_request(candidate, robot)
         try:
             future = self.compute_path_client.send_goal_async(request)
         except Exception as exc:
             self._path_busy = False
+            self._diag_route_result(candidate, 'transport_failed', str(exc))
             self._fail_planning('planner_transport', str(exc))
             return
         future.add_done_callback(lambda f: self._path_goal_response(f, generation, candidate, robot))
@@ -3004,6 +3328,7 @@ class MissionManagerNode(Node):
                 handle = future.result()
             except Exception as exc:
                 # Acceptance is unknown: retain unresolved ownership, do not send another request.
+                self._diag_route_result(candidate, 'acceptance_unknown', str(exc))
                 if generation == self._path_generation:
                     self._fail_planning('planner_acceptance_unknown', str(exc))
                 return
@@ -3011,6 +3336,7 @@ class MissionManagerNode(Node):
                 self._path_busy = False
                 if generation == self._path_generation:
                     candidate.path_status, candidate.path_reason = 'rejected', 'goal_rejected'
+                    self._diag_route_result(candidate, 'rejected', 'goal_rejected')
                     self._publish_parking_markers()
                 return
             self._path_handle = handle
@@ -3019,6 +3345,7 @@ class MissionManagerNode(Node):
                 result_future.add_done_callback(
                     lambda f: self._path_result(f, generation, candidate, robot, handle))
             except Exception as exc:
+                self._diag_route_result(candidate, 'result_unavailable', str(exc))
                 if generation == self._path_generation:
                     self._fail_planning('planner_result_unavailable', str(exc))
                 return
@@ -3035,15 +3362,19 @@ class MissionManagerNode(Node):
                                            GoalStatus.STATUS_CANCELED):
                     raise ValueError('nonterminal path result')
             except Exception as exc:
+                self._diag_route_result(candidate, 'result_unknown', str(exc))
                 if generation == self._path_generation:
                     self._fail_planning('planner_result_unknown', str(exc))
                 return
             self._path_handle = None
             self._path_busy = self._path_cancel_requested = False
             if generation != self._path_generation or self.state != MissionState.EVALUATING_PARKING_PATHS:
+                self._diag_route_result(candidate, 'cancelled' if wrapped.status == GoalStatus.STATUS_CANCELED
+                                        else 'abandoned_stale', f'status {wrapped.status}; superseded request')
                 return
             if (self._monotonic() >= self._path_request_deadline or
                     self._monotonic() >= self._path_batch_deadline):
+                self._diag_route_result(candidate, 'late_discarded', 'result after its deadline')
                 self._fail_planning('planner_timeout', 'late ComputePathToPose result discarded')
                 return
             reason = self._plan_invalid_reason()
@@ -3080,11 +3411,15 @@ class MissionManagerNode(Node):
                 candidate.path_length_m = path_length(route)
                 self._path_valid.append(candidate)
                 self._paths[id(candidate)] = route
+            self._diag_route_result(candidate, 'cancelled' if wrapped.status == GoalStatus.STATUS_CANCELED
+                                    else 'rejected' if reason else 'valid', reason, route)
             self._publish_parking_markers()
             # The existing control timer sends the next request: no callback recursion.
 
     def _cancel_path_request(self):
         if self._path_handle is not None and not self._path_cancel_requested:
+            self._diag('route_check_cancel_request', lambda: {
+                'candidate_id': self._diag_candidate(self._diag_inflight)})
             self._path_cancel_requested = True
             try:
                 self._path_handle.cancel_goal_async()
@@ -3283,6 +3618,16 @@ class MissionManagerNode(Node):
         self._nav_passage_leg, self._nav_cancel_by_passage = passage_leg, False
         self._nav_deadline_s = deadline_s
         self.get_logger().info(f'{self.state.name}: {label}')
+        self._diag('navigation_goal', lambda: {
+            'generation': generation, 'label': label, 'passage_leg': passage_leg,
+            'purpose': self._diag_goal_purpose(passage_leg),
+            'action': type(goal).__module__ + '.' + type(goal).__name__,
+            'goal_map': (_diag_route([goal.pose])[0] if hasattr(goal, 'pose') else None),
+            'path_map': (_diag_route(goal.path) if hasattr(goal, 'path') else None),
+            'candidate_id': self._diag_candidate(
+                None if self.parking_plan is None else self.parking_plan.selected),
+            'departure_route_map': (None if self._departure_route is None
+                                    else _diag_route(self._departure_route))})
         try:
             future = client.send_goal_async(goal)
         except Exception as exc:
@@ -3376,6 +3721,10 @@ class MissionManagerNode(Node):
         """Nav2 no longer owns the goal; a cancelled goal's outcome is never reported as the leg's."""
         canceling = self._nav_canceling
         passage_leg, by_passage = self._nav_passage_leg, self._nav_cancel_by_passage
+        self._diag_released_generation = self._nav_goal_generation   # diagnostic copy (arrival records)
+        self._diag('navigation_terminal', lambda: {
+            'generation': self._nav_goal_generation, 'detail': detail, 'ok': ok,
+            'cancelled': canceling, 'passage_leg': passage_leg})
         self._nav_goal_generation = self._nav_handle = self._nav_cancel_deadline_s = None
         self._nav_canceling = False
         self._nav_passage_leg = self._nav_cancel_by_passage = False
@@ -3468,6 +3817,9 @@ class MissionManagerNode(Node):
             self._record_arrival('preparking', preparking_pose(
                 sel.base_x, sel.base_y, sel.yaw, self.execution.limits.preparking_offset_m))
             reason = self._final_pose_reason()
+            self._diag('route_revalidation', lambda: {
+                'context': 'before_final_leg', 'candidate_id': self._diag_candidate(sel),
+                'result': reason or 'valid'})
             if reason:
                 self._parking_navigation_failed(f'final_pose_invalid: {reason}')
                 return
@@ -3554,11 +3906,17 @@ class MissionManagerNode(Node):
                 # timeout to complete, as after planning.
                 if self.motion.ready(now_ns, now_s):
                     self._departure_wait_deadline_s = None
+                    self._diag('wait_end', lambda: {
+                        'stop_evidence_at_end': True, 'parked_settled_ns': self._parked_settled_ns,
+                        'waited_sim_s': (now_ns - self._parked_settled_ns) * 1e-9})
                     self._start_departure()
                 elif self._departure_wait_deadline_s is None:
                     self._departure_wait_deadline_s = now_s + self.motion_settlement_timeout_s
                 elif now_s >= self._departure_wait_deadline_s:
                     self._departure_wait_deadline_s = None
+                    self._diag('wait_end', lambda: {
+                        'stop_evidence_at_end': False, 'parked_settled_ns': self._parked_settled_ns,
+                        'waited_sim_s': (now_ns - self._parked_settled_ns) * 1e-9})
                     self._start_departure()      # fails it: the stop is not confirmed
             return
         if self.state == MissionState.PARKED and self.motion.ready(
@@ -3567,6 +3925,11 @@ class MissionManagerNode(Node):
             self._nav_deadline_s = None
             self.get_logger().info(f'Parked and stopped; waiting {self.parking_wait_s:.1f} s')
             self._publish_state('parked and stopped', event='parking_wait')
+            self._diag('stop_confirmed', lambda: {
+                'context': 'parked', 'robot_map': list(self._current_robot_pose()[:3]),
+                'motion': self.motion.diagnostics()})
+            self._diag('wait_start', lambda: {'configured_wait_s': self.parking_wait_s,
+                                              'parked_settled_ns': self._parked_settled_ns})
             return
         if self._nav_deadline_s is None or now_s < self._nav_deadline_s:
             return
@@ -3586,6 +3949,11 @@ class MissionManagerNode(Node):
             self._parking_navigation_failed(detail)
 
     def _parking_navigation_failed(self, reason, *, stop_first=False):
+        self._diag('attempt_failed', lambda: {
+            'reason': reason, 'leg': self.state.name, 'stop_first': stop_first,
+            'max_attempts': self.parking_max_attempts,
+            'candidate_id': self._diag_candidate(
+                None if self.parking_plan is None else self.parking_plan.selected)})
         # A failed final leg leaves the robot near G1: once it has stopped, the departure
         # takes it straight back out to the pre-parking pose before the retry or return.
         self._depart_after_stop = self.state == MissionState.NAVIGATING_TO_PARKING
@@ -3636,6 +4004,9 @@ class MissionManagerNode(Node):
         if self._nav_goal_generation is not None:
             return   # the cancelled leg has not been released by Nav2 yet
         if self.motion.ready(self.get_clock().now().nanoseconds, now_s):
+            self._diag('stop_confirmed', lambda: {
+                'context': 'after_failed_attempt', 'robot_map': list(self._current_robot_pose()[:3]),
+                'motion': self.motion.diagnostics(), 'depart_first': self._depart_after_stop})
             self._retry_after_stop = False
             self._nav_deadline_s = None
             then, self._after_stop = self._after_stop or self._send_retry_observation, None
@@ -3844,6 +4215,11 @@ class MissionManagerNode(Node):
                              f'departure from G1 not safe: {problem}; remaining stopped')
             return
         distance = math.hypot(goal[0] - robot[0], goal[1] - robot[1])
+        self._diag('departure_connector', lambda: {
+            'after': 'parking_wait' if then is None else 'failed_or_vetoed_attempt',
+            'start_map': list(robot[:3]), 'goal_map': list(goal[:3]), 'distance_m': distance,
+            'route_map': _diag_route(route), 'live_g1_gap_limit_m': live_gap,
+            'candidate_id': self._diag_candidate(sel)})
         self._departure_route, self._departure_goal, self._departure_g1_gap_m = route, goal, live_gap
         self.departure = {'outcome': None, 'distance_m': round(distance, 2)}
         if then is None:
@@ -3893,6 +4269,7 @@ class MissionManagerNode(Node):
         if problem is None:
             return False
         self.get_logger().error(f'Departure veto: {problem}')
+        self._diag_veto('departure', problem, result if isinstance(result, ClearanceResult) else None)
         self._cancel_navigation_goal()
         self._end_departure(False, problem)
         return True
@@ -3978,6 +4355,7 @@ class MissionManagerNode(Node):
             f' (nearest return {result.nearest_m if result.nearest_m is None else round(result.nearest_m, 3)} m,'
             f' G1 gap {result.g1_gap_m if result.g1_gap_m is None else round(result.g1_gap_m, 3)} m)')
         self.get_logger().error(f'Parking LiDAR veto in {self.state.name}: {reason}{detail}')
+        self._diag_veto('parking_leg', reason, result)
         robot = self._current_robot_pose()
         self._last_veto_xy = None
         if result is not None and result.vetoed_by is not None and robot is not None:
@@ -4027,6 +4405,9 @@ class MissionManagerNode(Node):
         if odometry is None or now_s - self._execution_odom_received_s > 2.0 * limit:
             return 'odometry_stale'
         t = odometry.twist.twist
+        # Diagnostic copies of this check's inputs, read only by _diag_veto.
+        self._diag_scan_age_s = age
+        self._diag_twist = (t.linear.x, t.linear.y, t.angular.z)
         return clearance_reason(
             (np.concatenate(xs), np.concatenate(ys)), self.planner_config.footprint,
             (t.linear.x, t.linear.y, t.angular.z), age, robot, route_from(robot),
@@ -4062,6 +4443,8 @@ class MissionManagerNode(Node):
 
     def _request_navigation_cancel(self):
         handle, generation = self._nav_handle, self._nav_goal_generation
+        self._diag('navigation_cancel_request', lambda: {
+            'generation': generation, 'handle_known': handle is not None})
         if handle is None:
             return
         try:
@@ -4085,6 +4468,8 @@ class MissionManagerNode(Node):
             # Neither answer releases ownership: only the goal's terminal result does.
             log = self.get_logger().info if accepted else self.get_logger().warning
             log(f'NavigateToPose {note}; awaiting the terminal result')
+            self._diag('navigation_cancel_response', lambda: {
+                'generation': generation, 'accepted': accepted, 'note': note})
 
     def _navigation_ownership_unresolved(self, detail):
         """Fail explicitly while keeping the handle, so a late result is still recognised."""
@@ -4145,6 +4530,13 @@ class MissionManagerNode(Node):
         yaw = abs(math.atan2(math.sin(robot[2] - goal[2]), math.cos(robot[2] - goal[2])))
         self._arrival_errors[label] = {'xy_m': round(xy, 3), 'yaw_rad': round(yaw, 3)}
         self.get_logger().info(f'Arrived at {label}: error xy={xy:.3f} m, yaw={yaw:.3f} rad')
+        self._diag('arrival', lambda: {
+            'leg': label, 'generation': getattr(self, '_diag_released_generation', None),
+            'goal_map': list(goal[:3]), 'robot_map': list(robot[:3]),
+            'reported_error_xy_m': xy, 'reported_error_yaw_rad': yaw,
+            'candidate_id': self._diag_candidate(
+                None if self.parking_plan is None else self.parking_plan.selected),
+            'note': 'mission map-frame estimate after Nav2 success; not independent'})
 
     # G1-centred mapping: the shared explorer, focused on G1 through explore/focus.
 
@@ -4600,6 +4992,22 @@ class MissionManagerNode(Node):
                 f'G1 heading {math.degrees(self.target_heading.yaw_rad):.1f} deg from depth: '
                 f'{self.target_heading.support_points} points, inliers '
                 f'{self.target_heading.inlier_fraction}')
+        self._diag('target_observed', lambda: {
+            'position_map': [position[0], position[1]], 'surface_map': [surface[0], surface[1]],
+            'position_source': ('body_axis' if axis is not None and position[0] == axis[0]
+                                and position[1] == axis[1] else 'surface_or_head_seed'),
+            'body_axis_map': None if axis is None else [axis[0], axis[1]],
+            'axis_shift_m': shift, 'camera_map': [camera_xy[0], camera_xy[1]],
+            'camera_range_m': camera_range, 'depth_frames': len(frames),
+            'head_range_m': None if head is None else head.range_m, 'head_not_g1': head_not_g1,
+            'target_reference': self.target_position.reference,
+            'target_estimation_source': self.target_position.source,
+            'heading_status': quality.status, 'heading_detail': quality.detail,
+            'heading_yaw_rad': None if self.target_heading is None else self.target_heading.yaw_rad,
+            'heading_support_points': (None if self.target_heading is None
+                                       else self.target_heading.support_points),
+            'heading_inlier_fraction': (None if self.target_heading is None
+                                        else self.target_heading.inlier_fraction)})
         return None
 
     def _camera_to_map(self):

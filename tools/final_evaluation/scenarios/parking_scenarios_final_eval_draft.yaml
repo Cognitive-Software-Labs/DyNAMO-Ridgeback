@@ -1,0 +1,188 @@
+# DRAFT for the final evaluation (2026-12-05). NOT the default scenario file and not read by
+# any launch or node: simulation_startup.py and ridgeback_mission.launch.py always load
+# share/ridgeback_autonomy/config/parking_scenarios.yaml. It is a verbatim copy of that file
+# (workstations, robot_start and every existing scenario unchanged) with the proposed
+# evaluation scenarios appended below, pending supervisor approval. Geometry checks:
+# tools/final_evaluation/validate_scenarios.py. `expected` fields stay documentation only.
+# Parking demo scenes (launch argument demo_scenario), spawned by
+# parking_simulation_startup and read by tools/parking_scenarios for evaluation.
+#
+# Every scene is built around a workstation: G1 standing at a worktable, facing
+# it, out of the robot's sight from its start (the backend's default spawn at the
+# world origin, facing +x) in the selected demo world. The robot must explore to
+# find G1. Objects are placed in the workstation frame: `forward` toward the
+# worktable, `left` to G1's left when it faces the table, `yaw_deg` relative to the
+# workstation heading. `g1_turn_deg` turns G1 away from the table. Assets are logical names from each backend's
+# sim/benchmark_assets.yaml, so Gazebo and Isaac spawn the same collision geometry
+# around G1. `expected` and `purpose` document intent; the mission never reads them,
+# and nothing here is passed to the mission.
+schema: ridgeback_parking_scenarios/3
+# One workstation per demo world (launch argument world). floor_z is the top of the
+# world's floor, where G1 and the objects stand. A run folder keeps the scenario file
+# it ran with, so older runs keep their schema-2 workstations per backend.
+workstations:
+  # The hospital ward (initial_test_world without its authored G1), loaded by both
+  # simulators: Gazebo's parking_demo.sdf and Isaac's parking_demo.usda layer share
+  # its walls, rooms and furniture. G1 stands in the south room off the corridor,
+  # entered through the doorway at x 2.7-5.3; the corridor wall hides G1 from the
+  # start (the robot arrives from G1's back-left). The 0.1 m floor slab tops out at 0.05 m.
+  parking_demo: {x: 0.5, y: -4.5, yaw_deg: -90, floor_z: 0.05}
+  # Gazebo's warehouse (Clearpath depot), the Gazebo parking world until 2026-11-17;
+  # world:=depot reproduces those runs. In the lane west of the start, facing west:
+  # behind the camera at the start; the explorer heads down this lane first and meets
+  # G1 from behind. Earlier layouts (2026-11-05/08, see the record): an aisle behind
+  # the long shelf the explorer never entered; the floor north of the start, where G1
+  # was found before the robot left its spawn, so every route began in the unscanned
+  # wedges beside its flanks and was rightly rejected; and the west lane's edge, where
+  # a front-left view scored below the 0.50 localization floor.
+  depot: {x: -4.5, y: -0.6, yaw_deg: 180, floor_z: 0.0}
+  # Gazebo's RoboCup HCC arena (tools/gazebo/build_hcc_arena.py), a flat whose rooms
+  # open off a central hall through doorways widened to about 1.0 m clear (0.10 m each
+  # side of the 0.80 m basket-aware footprint; the robot cannot turn inside them). The
+  # robot starts in the hall at the origin, 1.2 m from anything. G1 stands in the east
+  # room behind the hall's east furniture, out of sight from the start, facing east with
+  # its worktable 0.8 m from the closed east exit; the robot enters through a doorway and
+  # meets G1 from behind. Checked against the collision mesh: G1, table and start clear
+  # it, and the parking planner finds poses on both of G1's sides (2026-11-21). The
+  # mesh's floor top is z 0.0-0.001.
+  robocup_hcc_arena: {x: 4.0, y: 0.0, yaw_deg: 0, floor_z: 0.0}
+robot_start: {x: 0.0, y: 0.0, yaw_deg: 0.0}
+scenarios:
+  standard:
+    description: G1 at its worktable, facing it, in a pick-and-place position
+    purpose: the reference task; open floor on both sides of G1
+    expected: parking on G1's left or right, never under the tabletop
+    g1_turn_deg: 0
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+  right_blocked:
+    description: G1 at its worktable with a 1.7 m panel along its right side
+    purpose: the preferred sides are unequal; one is blocked
+    expected: parking on G1's left
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+  left_blocked:
+    description: G1 at its worktable with a 1.7 m panel along its left side
+    purpose: the mirror of right_blocked
+    expected: parking on G1's right
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: left_panel, asset: privacy_curtain, forward: 0.0, left: 0.8, yaw_deg: 90}
+  both_sides_blocked:
+    description: G1 at its worktable between two panels, open behind it
+    purpose: both preferred sides blocked; the next class (behind G1) must be used
+    expected: parking behind G1
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+      - {name: left_panel, asset: privacy_curtain, forward: 0.0, left: 0.8, yaw_deg: 90}
+  restricted:
+    description: >-
+      G1 at its worktable between two side tables whose tops the base fits under but
+      the mast and basket do not, reached through a 2.1 m passage
+    purpose: obstacles above the LiDAR plane; side poses would put the mast under a tabletop
+    expected: parking behind G1; no pose under a tabletop
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_table, asset: table, forward: 0.0, left: -1.2, yaw_deg: 0}
+      - {name: left_table, asset: table, forward: 0.0, left: 1.2, yaw_deg: 0}
+      - {name: passage_right, asset: privacy_curtain, forward: -1.5, left: -1.1, yaw_deg: 90}
+      - {name: passage_left, asset: privacy_curtain, forward: -1.5, left: 1.1, yaw_deg: 90}
+  no_feasible:
+    description: >-
+      G1 at its worktable inside a pen: panels 0.8 m to each side and a 0.5 m bed
+      behind it, low enough for the camera to see G1 over it
+    purpose: G1 is detectable and localizable, but no robot footprint fits beside it
+    expected: no parking manoeuvre; bounded planning, return to start with no_valid_candidate
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+      - {name: left_panel, asset: privacy_curtain, forward: 0.0, left: 0.8, yaw_deg: 90}
+      # The bed's near edge is 0.5 m behind G1's axis. Until 2026-11-17 it stood 0.3 m
+      # further back, which left a 1.10 m strip to the ward's corridor wall: wider than
+      # the robot (0.80 m) but narrower than it is when turned (1.05 m) plus a margin, so
+      # the explorer routed through it and the robot wedged sideways at its end. Now the
+      # strip is 1.40 m and the gaps to the exam table and chair (0.60, 0.78 m) are closed.
+      - {name: rear_bed, asset: hospital_bed, forward: -0.95, left: 0.0, yaw_deg: 90}
+  heading_90:
+    description: G1 at its worktable but turned 90 deg to its left, the table on its right
+    purpose: G1's sides rotate with it; its right side now faces the table
+    expected: parking on G1's left; poses on its right would be under the tabletop
+    g1_turn_deg: 90
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+  heading_away:
+    description: G1 turned away from its worktable, its back to the table
+    purpose: G1 faces the way the robot arrives; the camera sees its front first
+    expected: parking on G1's left or right; behind G1 is the table
+    g1_turn_deg: 180
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+
+  # ---------------- proposed final-evaluation scenarios (draft) ----------------
+  # Design: S1 open (no added objects); S2 = S1 + worktable (existing `standard`);
+  # S3 = S1 + wall; S4 = `right_blocked` + clutter. The hospital world's fixed furniture
+  # (chair 0.64 m and exam couch 1.08 m from G1's axis at its front-left) cannot be removed
+  # without editing the world, so "open" means "no added objects" (see the report).
+  open_space:
+    description: G1 alone at the workstation, no table and no added objects
+    purpose: S1 baseline; only the world's fixed furniture remains near G1 (front-left)
+    expected: parking on G1's right or left
+    objects: []
+  wall_left:
+    description: >-
+      G1 with a continuous 3-panel wall (5.1 m x 1.6 m) along its left, wall face 0.52 m
+      from G1's axis, no table
+    purpose: S3 as first proposed; REJECTED by the geometry check (the wall crosses the
+      world's chair at G1's front-left) - kept only to document that result
+    expected: parking on G1's right
+    objects:
+      - {name: wall_a, asset: privacy_curtain, forward: -1.7, left: 0.55, yaw_deg: 90}
+      - {name: wall_b, asset: privacy_curtain, forward: 0.0, left: 0.55, yaw_deg: 90}
+      - {name: wall_c, asset: privacy_curtain, forward: 1.7, left: 0.55, yaw_deg: 90}
+  wall_rear:
+    description: >-
+      G1 with its back to a continuous 3-panel wall (5.1 m x 1.6 m), wall face 0.52 m behind
+      G1's axis, no table
+    purpose: S3 alternative; a wall beside G1 without crossing the fixed furniture or sealing
+      the room; rear parking is excluded by the wall
+    expected: parking on G1's right or left
+    objects:
+      - {name: wall_a, asset: privacy_curtain, forward: -0.55, left: -1.7, yaw_deg: 0}
+      - {name: wall_b, asset: privacy_curtain, forward: -0.55, left: 0.0, yaw_deg: 0}
+      - {name: wall_c, asset: privacy_curtain, forward: -0.55, left: 1.7, yaw_deg: 0}
+  right_blocked_clutter:
+    description: >-
+      G1 at its worktable with a 1.7 m panel along its right side (as right_blocked) and two
+      more objects behind it: a cabinet behind-left and an IV pole behind-right
+    purpose: S4; the preferred side is blocked and the remaining directions are cluttered
+    expected: parking on G1's left
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+      - {name: rear_cabinet, asset: cabinet, forward: -1.2, left: 1.1, yaw_deg: 0}
+      - {name: rear_iv_pole, asset: iv_pole, forward: -0.9, left: -0.3, yaw_deg: 0}
+  wall_left_short:
+    description: >-
+      G1 with a 1.7 m x 1.6 m wall panel along its left, wall face 0.52 m from G1's axis,
+      from 0.25 m in front of G1 to 1.45 m behind it, no table
+    purpose: S3 candidate; a wall immediately beside G1 that stops short of the world's chair
+      (front-left) and leaves the room open; the wall face stays just outside the heading
+      estimator's 0.20-0.50 m forearm band
+    expected: parking on G1's right
+    objects:
+      - {name: wall_left, asset: privacy_curtain, forward: -0.6, left: 0.55, yaw_deg: 90}
+  right_blocked_clutter_b:
+    description: >-
+      G1 at its worktable with a 1.7 m panel along its right side (as right_blocked) and two
+      objects behind-right of G1, beyond the panel's end
+    purpose: S4 candidate defined by a rule fixed before checking - clutter only in the
+      quadrant of the blocked side (behind-right), within 1.6 m of G1 - so the scene is
+      cluttered while the next-ranked side (left) keeps its geometry
+    expected: parking on G1's left
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+      - {name: rear_cabinet, asset: cabinet, forward: -1.3, left: -0.9, yaw_deg: 0}
+      - {name: rear_iv_pole, asset: iv_pole, forward: -1.2, left: -0.3, yaw_deg: 0}

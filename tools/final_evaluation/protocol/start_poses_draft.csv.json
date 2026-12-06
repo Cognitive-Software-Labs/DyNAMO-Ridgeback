@@ -1,0 +1,22 @@
+{
+ "seed": 20261205,
+ "count": 10,
+ "x": [
+  -0.3,
+  0.3
+ ],
+ "y": [
+  -0.2,
+  0.2
+ ],
+ "min_clearance": 0.15,
+ "scenarios": "/home/samer/DyNAMO-Ridgeback-merge-test/tools/final_evaluation/scenarios/parking_scenarios_final_eval_draft.yaml",
+ "names": "open_space,standard,wall_left_short,right_blocked_clutter_b",
+ "world": "parking_demo",
+ "out": "protocol/start_poses_draft.csv",
+ "max_draws": 1000,
+ "draws": 10,
+ "accepted": 10,
+ "footprint": "parking footprint (Nav2 outline + basket hull)",
+ "rule": "signed clearance >= 0.15 m to boxes reaching 0-1.2 m; >= 1.0 m to the G1 disc"
+}

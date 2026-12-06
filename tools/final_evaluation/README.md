@@ -1,0 +1,34 @@
+# Final-evaluation tooling (draft; Phase 3 corrections 2026-12-06)
+
+Evaluation and recording infrastructure for the thesis evaluation. Nothing here changes how
+the robot decides or moves; ground truth is only written to files read by the offline
+evaluator. Reports: `/home/samer/eval_infra_2026-12-05/` (Phase 2) and
+`/home/samer/eval_infra_phase3_2026-12-06/EVALUATION_INFRASTRUCTURE_CORRECTNESS_REPORT.md`.
+
+Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or more
+**executions** (`…__x01`, `…__x02` after an infrastructure failure or interruption); parking
+**attempts** are numbered inside a mission. Rates use one selected execution per trial.
+
+| File | Purpose |
+|---|---|
+| `run_eval_mission.sh` | One execution: recorders first, stack, teardown on SIGINT/SIGTERM, crash detection, sim-time and wall limits, extraction, integrity, `result.json` (via `evaluator/finalize_result.py`); `DRY_RUN=1` prints only |
+| `batch_runner.py` | `plan`, `dry-run`, `status`, `freeze`, `execute`, `review`: trial state rebuilt from disk; replacement limit across sessions; ledger once per execution; revalidation of the frozen configuration before every execution |
+| `reproducibility.py` | Resolved commit (tags accepted), relevant working-tree hashes, installed config/launch/program hashes, protocol, start-pose, scenario and tooling identity |
+| `protocol/final_eval_protocol_draft.yaml` | Draft protocol (`approved: false`) |
+| `protocol/final_eval_pilot_01.yaml` | First instrumentation pilot (approved: one Gazebo `standard` execution, start pose 1, no retries) |
+| `protocol/start_poses_draft.csv` | 10 start poses, seed 20261205, footprint-validated (`start_poses.py`) |
+| `protocol/topics.yaml`, `protocol/qos_overrides.yaml` | Recorded topics (verified names, types, QoS) |
+| `scenarios/parking_scenarios_final_eval_draft.yaml` | Draft scenarios (not merged, not loaded by anything) |
+| `validate_scenarios.py`, `scene_geometry.py` | Static geometry checks; signed (approximate) clearance, vectorized |
+| `gz_truth_logger.py`, `sim_watch.py`, `localization_frame_saver.py`, `write_manifest.py` | Recorders and provenance |
+| `evaluator/extract_run.py` | Bag → plain files, including the exact planning-grid snapshots (ROS needed) |
+| `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
+| `evaluator/frames.py`, `evaluator/loaders.py` | Frames, fixed pre-motion alignment, model-origin offset, freshness and reset checks; readers |
+| `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity; result classification |
+| `tests/` | 97 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
+
+```bash
+source install/setup.bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD/src/ridgeback_autonomy:$PYTHONPATH \
+  python3 -m pytest -q -p no:cacheprovider tools/final_evaluation/tests
+```
