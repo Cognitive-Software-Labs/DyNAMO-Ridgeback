@@ -21,7 +21,7 @@ common:
   - {topic: /r100_0001/cmd_vel, type: geometry_msgs/msg/TwistStamped, qos: R V,
      source: "collision_monitor cmd_vel_out_topic (nav2_params.yaml:348); consumed by gz (gazebo.launch.py:64) and isaac (ros_io.py:164)"}
   - {topic: /r100_0001/collision_monitor_state, type: nav2_msgs/msg/CollisionMonitorState, qos: R V,
-     source: "nav2_params.yaml:349 state_topic", pilot_check: "published only on action changes"}
+     source: "nav2_params.yaml:349 state_topic", pilot_check: "event-driven: Nav2 Jazzy publishes only when the active polygon/action changes (collision_monitor_node.cpp notifyActionState); nothing at activation, so an empty topic means no action change was triggered, not a recording fault (pilot-02 offered QoS R V keep_last 1 was recorded)"}
   - {topic: /r100_0001/parking_mission/state, type: std_msgs/msg/String, qos: "R TL depth 1",
      source: "mission_manager_node.py state_publisher (JSON payload)"}
   - {topic: /r100_0001/parking_mission/diagnostics, type: std_msgs/msg/String, qos: "R V depth 1000",

@@ -258,7 +258,7 @@ def test_stub_launch_exit_needs_review(tmp_path):
 def test_stub_sigterm_tears_down_and_records_interruption(tmp_path):
     rc, r, _ = run_script(tmp_path, stub_env(tmp_path), kill_after=6)
     assert rc == 130 and r['termination'] == 'interrupted' and r['interrupted'] is True
-    assert r['eligible_for_benchmark'] is False
+    assert r['mission_outcome'] is False and r['benchmark_eligible'] is False
     time.sleep(1)
     left = subprocess.run(['pgrep', '-f', f'sleep {token(tmp_path)}'], capture_output=True, text=True).stdout.split()
     assert left == []                      # stack and every recorder stub were stopped
@@ -589,3 +589,57 @@ def test_process_check_never_counts_the_callers_of_the_run_script(tmp_path):
         assert str(wrapper.pid) in left and str(child) in left
     finally:
         wrapper.kill(); subprocess.run(['pkill', '-f', f'time.sleep\\(60\\).*{d}']); wrapper.wait()
+
+
+# --- Post-pilot-02: a pilot's "eligible" ledger row could be read as benchmark-eligible -------------
+
+def _finalize(d, pilot):
+    import finalize_result as fr_
+    d.mkdir(parents=True, exist_ok=True)
+    if pilot is not None:
+        json.dump({'pilot': pilot}, open(d / 'manifest.json', 'w'))
+    json.dump({'terminal_state': 'MISSION_COMPLETE'}, open(d / 'sim_watch.json', 'w'))
+    json.dump({'ok': True, 'problems': []}, open(d / 'integrity.json', 'w'))
+    assert fr_.main([str(d), '--termination', 'terminal_state', '--post-rc', '0', '--integrity-rc', '0']) == 0
+    return json.load(open(d / 'result.json'))
+
+
+def test_eligibility_separates_mission_outcome_from_benchmark_eligibility(tmp_path):
+    pilot = _finalize(tmp_path / 'p', True)
+    bench = _finalize(tmp_path / 'b', False)
+    unknown = _finalize(tmp_path / 'u', None)
+    assert pilot['schema'] == 'final_eval_result/3' and 'eligible_for_benchmark' not in pilot
+    assert pilot['mission_outcome'] is True and pilot['benchmark_eligible'] is False and pilot['pilot'] is True
+    assert bench['mission_outcome'] is True and bench['benchmark_eligible'] is True
+    assert unknown['mission_outcome'] is True and unknown['benchmark_eligible'] is False   # pilot flag unknown
+
+
+def test_eligibility_a_pilot_mission_outcome_still_completes_its_trial(tmp_path):
+    """Behaviour-neutral: trial completion (never repeat a genuine mission) is unchanged for pilots,
+    and schema-2 results (eligible_for_benchmark) are read as before."""
+    import batch_runner as br
+    d = tmp_path / 'pilot_gz_S2_standard_s01_r1__x01'
+    _finalize(d, True)
+    assert br.execution_status(d)[0] == 'mission_outcome'
+    assert br.trial_state(tmp_path, 'pilot_gz_S2_standard_s01_r1', 0)[0] == 'done'
+    legacy = tmp_path / 'gz_S2_standard_s01_r1__x01'
+    legacy.mkdir()
+    json.dump({'schema': 'final_eval_result/2', 'eligible_for_benchmark': True, 'infrastructure_failure': False},
+              open(legacy / 'result.json', 'w'))
+    assert br.execution_status(legacy)[0] == 'mission_outcome'
+
+
+def test_eligibility_ledger_columns_and_legacy_header(tmp_path):
+    import batch_runner as br
+    trial = {'trial_id': 'pilot_gz_S2_standard_s01_r1', 'block': 'gz', 'simulator': 'gz', 'scenario_key': 'S2',
+             'scenario': 'standard', 'start_index': 1, 'noise_seed': None, 'pilot': True}
+    d = tmp_path / 'pilot_gz_S2_standard_s01_r1__x01'
+    br.ledger_record(tmp_path / 'ledger.csv', trial, d, 'mission_outcome', {'termination': 'terminal_state'})
+    row = next(csv.DictReader(open(tmp_path / 'ledger.csv')))
+    assert row['mission_outcome'] == 'True' and row['benchmark_eligible'] == 'False' and 'eligible' not in row
+    legacy = tmp_path / 'legacy.csv'
+    legacy.write_text('recorded_wall_s,trial_id,execution_id,execution_index,block,simulator,scenario_key,scenario,'
+                      'start_index,noise_seed,pilot,status,termination,infrastructure_failure,eligible,execution_dir\n')
+    br.ledger_record(legacy, trial, d, 'mission_outcome', {'termination': 'terminal_state'})
+    rows = list(csv.DictReader(open(legacy)))
+    assert len(rows) == 1 and rows[0]['eligible'] == 'True' and None not in rows[0]

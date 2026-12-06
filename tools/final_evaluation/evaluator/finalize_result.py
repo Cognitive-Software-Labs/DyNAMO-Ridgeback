@@ -11,6 +11,14 @@ Classification (see run_eval_mission.sh):
                                       integrity check found recording problems; otherwise false
 A mission failure is never made an infrastructure failure because later stages did not occur:
 integrity.py checks completeness relative to the stages that did occur.
+
+Two separate flags (result schema 3):
+  mission_outcome     a genuine mission outcome (success or failure) with a complete recording: it
+                      completes its trial and is never repeated. True for pilot executions too.
+  benchmark_eligible  mission_outcome AND not a pilot (manifest pilot flag) AND not a smoke test:
+                      only these may enter final benchmark statistics (the evaluator also checks
+                      the pilot identity independently).
+Results of schema 2 carried one ambiguous flag, eligible_for_benchmark, meaning mission_outcome.
 """
 from __future__ import annotations
 
@@ -70,10 +78,15 @@ def main(argv=None):
         integrity = json.load(open(d / 'integrity.json'))
     except (OSError, ValueError):
         integrity = None
+    try:
+        pilot = bool(json.load(open(d / 'manifest.json')).get('pilot'))
+    except (OSError, ValueError, AttributeError):
+        pilot = None   # unknown: never benchmark-eligible
     infra, review, reasons = classify(args.termination, args.post_rc, args.integrity_rc)
     interrupted = args.termination == 'interrupted'
+    mission_outcome = (not interrupted) and infra is False and not review and args.termination != 'smoke_test'
     result = {
-        'schema': 'final_eval_result/2', 'execution_id': args.execution_id, 'trial_id': args.trial_id,
+        'schema': 'final_eval_result/3', 'execution_id': args.execution_id, 'trial_id': args.trial_id,
         'simulator': args.simulator, 'scenario': args.scenario,
         'termination': args.termination, 'detail': args.detail, 'terminal_state': terminal,
         'last_state': watch.get('last_state'), 'timeout': args.termination in TIMEOUT_TERMS,
@@ -87,7 +100,9 @@ def main(argv=None):
         'sim_elapsed_s': (None if watch.get('first_sim_ns') is None else (watch['last_sim_ns'] - watch['first_sim_ns']) * 1e-9),
         'wall_elapsed_s': time.time() - float(args.t0) if args.t0 else None,
         'smoke_test': args.termination == 'smoke_test',
-        'eligible_for_benchmark': (not interrupted) and infra is False and not review and args.termination != 'smoke_test',
+        'pilot': pilot,
+        'mission_outcome': mission_outcome,
+        'benchmark_eligible': mission_outcome and pilot is False,
         'finalized_wall_s': time.time(),
     }
     tmp = d / 'result.json.tmp'

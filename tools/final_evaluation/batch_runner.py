@@ -13,8 +13,10 @@ is run by one or more EXECUTIONS (<trial>__x01, __x02, ...); parking ATTEMPTS ar
 mission. Trial state is rebuilt from the execution folders on every invocation (the source of
 truth), so limits hold across resumed sessions:
 
-  done          an eligible execution exists (a mission outcome, success or failure). Selected:
-                the first eligible execution. A genuine mission failure is final: never repeated.
+  done          a mission-outcome execution exists (a genuine mission outcome, success or failure).
+                Selected: the first one. A genuine mission failure is final: never repeated. For a
+                pilot protocol this completes the pilot trial; it does NOT make the execution
+                benchmark-eligible (ledger column benchmark_eligible: mission outcome and not pilot).
   needs_review  an execution ended without a terminal mission state and was not reviewed yet
                 (review EXECUTION_ID infrastructure|mission). Blocks the trial.
   exhausted     infrastructure_retries + 1 executions failed for infrastructure reasons or were
@@ -46,7 +48,9 @@ from common import REPO, TOOL_DIR
 
 LEDGER_FIELDS = ['recorded_wall_s', 'trial_id', 'execution_id', 'execution_index', 'block', 'simulator',
                  'scenario_key', 'scenario', 'start_index', 'noise_seed', 'pilot', 'status', 'termination',
-                 'infrastructure_failure', 'eligible', 'execution_dir']
+                 'infrastructure_failure', 'mission_outcome', 'benchmark_eligible', 'execution_dir']
+# Ledgers written before 2026-12-06 (pilot-01, pilot-02) have one column 'eligible' meaning
+# mission_outcome; rows appended to such a ledger keep its header.
 
 
 def load_protocol(path):
@@ -124,16 +128,17 @@ def execution_status(d):
     if result.get('needs_review'):
         if review is None:
             return 'needs_review', result
-        return ('eligible_reviewed_mission' if review.get('classification') == 'mission'
+        return ('mission_outcome_reviewed' if review.get('classification') == 'mission'
                 else 'infrastructure_reviewed'), result
     if result.get('infrastructure_failure'):
         return 'infrastructure_failure', result
-    if result.get('eligible_for_benchmark'):
-        return 'eligible', result
+    # schema 3: mission_outcome; schema 2 called the same flag eligible_for_benchmark
+    if result.get('mission_outcome', result.get('eligible_for_benchmark')):
+        return 'mission_outcome', result
     return 'unclassified', result
 
 
-ELIGIBLE = ('eligible', 'eligible_reviewed_mission')
+MISSION_OUTCOME = ('mission_outcome', 'mission_outcome_reviewed')
 REPLACEABLE = ('infrastructure_failure', 'infrastructure_reviewed', 'interrupted', 'interrupted_unrecorded', 'empty')
 
 
@@ -141,7 +146,7 @@ def trial_state(root, trial_id, retries):
     """(state, selected_dir, [(index, dir, status)]) - rebuilt from disk (pure; unit-tested)."""
     rows = [(i, d, execution_status(d)[0]) for i, d in executions(root, trial_id)]
     for i, d, s in rows:
-        if s in ELIGIBLE:
+        if s in MISSION_OUTCOME:
             return 'done', d, rows
     if any(s == 'needs_review' for _, _, s in rows):
         return 'needs_review', None, rows
@@ -164,21 +169,25 @@ def ledger_ids(path):
 
 
 def ledger_record(path, trial, d, status, result):
-    """Append one row per execution, never twice."""
+    """Append one row per execution, never twice. An existing ledger keeps its own header."""
     if d.name in ledger_ids(path):
         return False
     new = not Path(path).exists()
+    fields = LEDGER_FIELDS if new else next(csv.reader(open(path)))
+    outcome = status in MISSION_OUTCOME
+    row = {'recorded_wall_s': time.time(), 'trial_id': trial['trial_id'], 'execution_id': d.name,
+           'execution_index': d.name.rsplit('__x', 1)[1], 'status': status,
+           'termination': (result or {}).get('termination'),
+           'infrastructure_failure': (result or {}).get('infrastructure_failure'),
+           'mission_outcome': outcome, 'benchmark_eligible': outcome and not trial['pilot'],
+           'eligible': outcome, 'execution_dir': str(d),
+           **{k: trial[k] for k in ('block', 'simulator', 'scenario_key', 'scenario', 'start_index',
+                                    'noise_seed', 'pilot')}}
     with open(path, 'a', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=LEDGER_FIELDS)
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
         if new:
             w.writeheader()
-        w.writerow({'recorded_wall_s': time.time(), 'trial_id': trial['trial_id'], 'execution_id': d.name,
-                    'execution_index': d.name.rsplit('__x', 1)[1], 'status': status,
-                    'termination': (result or {}).get('termination'),
-                    'infrastructure_failure': (result or {}).get('infrastructure_failure'),
-                    'eligible': status in ELIGIBLE, 'execution_dir': str(d),
-                    **{k: trial[k] for k in ('block', 'simulator', 'scenario_key', 'scenario', 'start_index',
-                                             'noise_seed', 'pilot')}})
+        w.writerow(row)
     return True
 
 

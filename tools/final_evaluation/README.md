@@ -28,8 +28,8 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `evaluator/extract_run.py` | Bag → plain files, including the exact planning-grid snapshots (ROS needed) |
 | `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
 | `evaluator/frames.py`, `evaluator/loaders.py` | Frames, fixed pre-motion alignment, model-origin offset, freshness and reset checks; readers |
-| `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity; result classification |
-| `tests/` | 125 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
+| `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity; result classification: `mission_outcome` (the execution produced a usable mission result) is separate from `benchmark_eligible` (a mission outcome of a non-pilot protocol); pilots are never benchmark-eligible, and the ledger records both columns |
+| `tests/` | 128 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 
 ```bash
 source install/setup.bash
