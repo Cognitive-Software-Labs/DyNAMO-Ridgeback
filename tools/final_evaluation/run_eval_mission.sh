@@ -14,6 +14,10 @@
 # integrity problems), false (mission terminal state or timeout with a complete recording), or
 # null with needs_review (the stack exited without a terminal state: simulator crash or software
 # crash cannot be told apart automatically). Interrupted executions are never eligible.
+# termination=startup_failed (infrastructure): the launch reported that the parking startup
+# prerequisites failed before any mission state; the stack is torn down at once instead of
+# waiting for the launch to exit (pilot 2026-12-06: a launch hung in its own shutdown after a
+# startup failure and was only ended by the wall limit).
 # Ground truth only goes to files read by the offline evaluator; no robot node subscribes to it.
 #
 # Every ROS subprocess initializes the real workspace through ros_env.sh, which disables nounset
@@ -192,6 +196,10 @@ while [ $SECONDS -lt $end ]; do
     esac; break; fi
   r=$(grep -oE -- "-> (MISSION_COMPLETE|MISSION_FAILED|PARKING_PLANNING_FAILED|PARKING_EXECUTION_FAILED|MOTION_SETTLEMENT_FAILED)" "$D/console.log" 2>/dev/null | tail -1)
   [ -n "$r" ] && { term=terminal_state; detail="console ${r#-> }"; break; }
+  if grep -q 'Parking startup gate failed' "$D/console.log" 2>/dev/null; then
+    term=startup_failed
+    detail="parking startup failed before the mission: $(grep -o 'STARTUP_FAILED: .*' "$D/console.log" | head -1 | cut -c1-240)"
+    break; fi
   if ! alive $RPID; then wait $RPID; CRASH_RECORDER=1; term=recorder_crashed; detail="rosbag2 recorder exited during the mission"; break; fi
   if ! alive $TPID; then CRASH_TRUTH=1; term=truth_logger_crashed; detail="truth logger exited during the mission"; break; fi
   alive $LPID || { term=launch_exited; detail="launch process exited without a terminal mission state"; break; }

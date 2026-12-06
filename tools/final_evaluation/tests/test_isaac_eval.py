@@ -226,3 +226,20 @@ def test_owner_approved_rerun_has_no_further_replacement():
     for k in ('scenarios', 'blocks', 'order_seed', 'limits', 'block_order', 'pilot'):
         assert p[k] == br.load_protocol(PILOTS)[k], k
     assert len(br.plan_trials(p, pilot=True)) == 8 and len(br.plan_trials(bench)) == 40
+
+
+def test_revision_3_runs_only_the_pilots_without_an_outcome_with_the_remaining_replacements():
+    """r3 (spawn fix): r2 pilots 1-2 completed with genuine outcomes and are not repeated; pilots 3-4 used
+    their first execution on the defect, so only their replacement runs; pilots 5-8 keep one replacement."""
+    r2, r3 = (br.load_protocol(TOOL / f'protocol/final_eval_isaac_pilots_{r}.yaml') for r in ('r2', 'r3'))
+    planned = {t['trial_id']: t for t in br.plan_trials(r3, pilot=True)}
+    before = {t['trial_id']: t for t in br.plan_trials(r2, pilot=True)}
+    assert set(planned) == set(before) - {'pilot_roomA_S1_open_space_s00_r1', 'pilot_roomB_S1_open_space_s00_r1'}
+    for tid, t in planned.items():
+        assert t == before[tid], tid              # same start pose, world, scenario
+    assert br.retries_for(r3, 'pilot_roomA_S2_standard_table_clear_s01_r1') == 0
+    assert br.retries_for(r3, 'pilot_roomB_S2_standard_table_clear_s01_r1') == 0
+    assert br.retries_for(r3, 'pilot_roomA_S3_wall_adjacent_a_s02_r1') == 1
+    assert r3['tag'] == 'final-eval-isaac-pilots-r3' and r3['output_root'] == r2['output_root']
+    for k in ('scenarios', 'blocks', 'order_seed', 'limits', 'block_order', 'infrastructure_retries'):
+        assert r3[k] == r2[k], k

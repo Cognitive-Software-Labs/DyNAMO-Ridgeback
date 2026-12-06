@@ -187,6 +187,7 @@ def test_result_classification():
     assert fr_.classify('recorder_crashed', 'skipped', 'skipped')[0] is True
     assert fr_.classify('sim_watch_crashed', '0', '0')[0] is True
     assert fr_.classify('launch_exited', '0', '0')[:2] == (None, True)
+    assert fr_.classify('startup_failed', '0', '1') == (True, False, ['startup_failed'])
     assert fr_.classify('interrupted', 'skipped', 'skipped') == (False, False, ['interrupted'])
 
 
@@ -253,6 +254,19 @@ def test_stub_manifest_failure_launches_nothing(tmp_path):
 def test_stub_launch_exit_needs_review(tmp_path):
     _, r, _ = run_script(tmp_path, stub_env(tmp_path, TEST_LAUNCH_CMD='sleep 3; exit 1'))
     assert r['termination'] == 'launch_exited' and r['infrastructure_failure'] is None and r['needs_review'] is True
+
+
+def test_stub_startup_failure_does_not_wait_for_a_hung_launch(tmp_path):
+    """Pilot 2026-12-06: after STARTUP_FAILED the launch hung in its own shutdown until the wall limit."""
+    t0 = time.monotonic()
+    _, r, _ = run_script(tmp_path, stub_env(tmp_path, TEST_LAUNCH_CMD=(
+        'echo "[ERROR] [r100_0001.parking_startup_prepare]: STARTUP_FAILED: discover scene-control services"; '
+        'echo "[INFO] [launch.user]: Parking startup gate failed (exit 1); shutting down"; '
+        'trap "" TERM INT; sleep 600'), WALL_LIMIT_S='400'))
+    assert r['termination'] == 'startup_failed' and r['infrastructure_failure'] is True
+    assert r['needs_review'] is False and r['mission_outcome'] is False
+    assert 'STARTUP_FAILED: discover scene-control services' in r['detail']
+    assert time.monotonic() - t0 < 150, 'torn down by teardown (TERM, then KILL after 60 s), not the wall limit'
 
 
 def test_stub_sigterm_tears_down_and_records_interruption(tmp_path):

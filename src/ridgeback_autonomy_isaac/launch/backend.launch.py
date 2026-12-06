@@ -130,9 +130,11 @@ def generate_launch_description():
              '--sensor-hz', sensor_hz,
              '--animate-g1', LaunchConfiguration('animate_g1'),
              # Robot spawn pose in the world frame (x, y, yaw in rad), the same
-             # x:=/y:=/yaw:= arguments the Gazebo backend reads.
-             '--spawn', [LaunchConfiguration('x'), ',', LaunchConfiguration('y'), ',',
-                         LaunchConfiguration('yaw')]],
+             # x:=/y:=/yaw:= arguments the Gazebo backend reads. One '--spawn=...'
+             # token: as a separate argument, a negative x ('-0.2,...') is read by
+             # argparse as an option and the runner exits before the stage loads.
+             ['--spawn=', LaunchConfiguration('x'), ',', LaunchConfiguration('y'), ',',
+              LaunchConfiguration('yaw')]],
         name='isaac_runner',
         output='screen',
         additional_env={'OMNI_KIT_ACCEPT_EULA': 'YES'},

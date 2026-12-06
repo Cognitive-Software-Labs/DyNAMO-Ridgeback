@@ -5,6 +5,8 @@ Classification (see run_eval_mission.sh):
   interrupted                      -> interrupted, not an infrastructure failure, never eligible
   smoke_test                       -> SMOKE_TEST=1: nothing was launched; never an execution of a trial
   orchestration/recorder failures  -> infrastructure_failure = true
+  startup_failed                   -> infrastructure_failure = true (startup prerequisites failed
+                                      before any mission state: no mission outcome exists)
   launch_exited (no terminal state)-> infrastructure_failure = null, needs_review = true
   terminal_state / sim_limit / wall_limit
                                    -> infrastructure_failure = true only if extraction failed or the
@@ -32,7 +34,7 @@ from pathlib import Path
 
 INFRASTRUCTURE_TERMS = {'workstation_busy', 'manifest_failed', 'snapshot_failed', 'recorder_failed',
                         'truth_logger_failed', 'sim_watch_failed', 'recorder_crashed', 'truth_logger_crashed',
-                        'sim_watch_crashed'}
+                        'sim_watch_crashed', 'startup_failed'}
 TIMEOUT_TERMS = {'sim_limit', 'wall_limit'}
 TERMINAL = re.compile(r'-> (MISSION_COMPLETE|MISSION_FAILED|PARKING_PLANNING_FAILED|PARKING_EXECUTION_FAILED|'
                       r'MOTION_SETTLEMENT_FAILED)')
