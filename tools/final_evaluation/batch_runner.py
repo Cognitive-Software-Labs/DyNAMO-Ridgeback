@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Batch runner for the final evaluation (40 Gazebo trials, optional 40 Isaac trials, pilots).
+"""Batch runner for the final evaluation (blocks of trials, e.g. rooms or simulators, and pilots).
 
     batch_runner.py PROTOCOL plan    [--pilot]                 trials, state and preflight (read only)
     batch_runner.py PROTOCOL dry-run [--pilot]                 every command (nothing launched)
@@ -60,26 +60,41 @@ def load_protocol(path):
     return p
 
 
-def load_starts(protocol):
-    rows = [r for r in csv.DictReader(open(TOOL_DIR / protocol['start_poses'])) if r['accepted'] == '1']
+def load_starts(protocol, block=None):
+    path = (block or {}).get('start_poses') or protocol['start_poses']
+    rows = [r for r in csv.DictReader(open(TOOL_DIR / path)) if r['accepted'] == '1']
     return {int(r['start_index']): (float(r['x']), float(r['y']), float(r['yaw_rad'])) for r in rows}
 
 
+def block_scenarios(protocol, block):
+    """{scenario key: scenario name} of a block: its own mapping (e.g. a room's S3) or the protocol's."""
+    return block.get('scenarios') or protocol['scenarios']
+
+
 def plan_trials(protocol, *, pilot=False):
-    """The ordered list of planned trials (pure; unit-tested)."""
-    starts = load_starts(protocol)
+    """The ordered list of planned trials (pure; unit-tested).
+
+    Per block: a Latin-square rotation of the scenario keys per start index (keys shuffled once with
+    order_seed). block_order 'interleaved' alternates the blocks trial by trial (round robin);
+    otherwise blocks run one after the other."""
     keys = list(protocol['scenarios'])
     shuffled = keys[:]
     random.Random(protocol['order_seed']).shuffle(shuffled)
     blocks = {b['name']: b for b in protocol['blocks']}
+    starts_by_block = {}
+
+    def starts(block):
+        if block not in starts_by_block:
+            starts_by_block[block] = load_starts(protocol, blocks[block])
+        return starts_by_block[block]
 
     def spec(block, key, index, rep, is_pilot):
         b = blocks[block]
         e = {'block': block, 'simulator': b['simulator'], 'world': b['world'], 'scenario_key': key,
-             'scenario': protocol['scenarios'][key], 'repetition': rep, 'pilot': is_pilot,
+             'scenario': block_scenarios(protocol, b)[key], 'repetition': rep, 'pilot': is_pilot,
              'start_index': None, 'noise_seed': None, 'start_pose': None}
         if b['start_variation'] == 'spawn_pose':
-            e['start_index'], e['start_pose'] = index, starts[index]
+            e['start_index'], e['start_pose'] = index, starts(block)[index]
             tag = f's{index:02d}'
         else:
             e['noise_seed'] = b['noise_seeds'][index]
@@ -91,16 +106,25 @@ def plan_trials(protocol, *, pilot=False):
     if pilot:
         trials = [spec(p['block'], p['scenario'], p['start'], 1, True) for p in protocol['pilot']]
     else:
-        trials = []
+        per_block = []
         for b in protocol['blocks']:
             if not b.get('enabled'):
                 continue
-            n = len(starts) if b['start_variation'] == 'spawn_pose' else len(b['noise_seeds'])
+            if set(block_scenarios(protocol, b)) != set(keys):
+                raise ValueError(f"block {b['name']}: scenario keys differ from the protocol's {keys}")
+            out = []
+            n = len(starts(b['name'])) if b['start_variation'] == 'spawn_pose' else len(b['noise_seeds'])
             for rep in range(1, int(b.get('repetitions', 1)) + 1):
                 for i in range(n):
                     k = i % len(shuffled)
                     for key in shuffled[k:] + shuffled[:k]:      # Latin-square rotation per start index
-                        trials.append(spec(b['name'], key, i, rep, False))
+                        out.append(spec(b['name'], key, i, rep, False))
+            per_block.append(out)
+        if protocol.get('block_order') == 'interleaved':
+            trials = [t for i in range(max(map(len, per_block), default=0)) for blk in per_block if i < len(blk)
+                      for t in [blk[i]]]
+        else:
+            trials = [t for blk in per_block for t in blk]
     ids = [t['trial_id'] for t in trials]
     assert len(ids) == len(set(ids)), 'trial identifiers must be unique'
     return trials

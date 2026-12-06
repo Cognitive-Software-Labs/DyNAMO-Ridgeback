@@ -139,8 +139,15 @@ def snapshot(protocol=None, protocol_path=None):
         snap['protocol_revision'] = protocol['revision']
         snap['protocol_revision_commit'] = resolved
         snap['protocol_sha256'] = sha256_file(protocol_path) if protocol_path else digest(protocol)
-        snap['start_poses_sha256'] = sha256_file(TOOL_DIR / protocol['start_poses'])
-        snap['scenario_identity'] = scenario_identity(sorted(set(protocol['scenarios'].values())))
+        files = sorted({b.get('start_poses') or protocol.get('start_poses') for b in protocol.get('blocks', [])
+                        if b.get('start_variation') == 'spawn_pose'} | ({protocol['start_poses']} if protocol.get('start_poses') else set()))
+        files = [f for f in files if f]
+        snap['start_poses_sha256'] = (sha256_file(TOOL_DIR / files[0]) if len(files) == 1
+                                      else {f: sha256_file(TOOL_DIR / f) for f in files})
+        names = set(protocol['scenarios'].values())
+        for b in protocol.get('blocks', []):
+            names |= set((b.get('scenarios') or {}).values())
+        snap['scenario_identity'] = scenario_identity(sorted(names))
     return snap
 
 

@@ -176,7 +176,10 @@ class Run:
         self.odom = ld.odom(self.x)
         self.cmds = ld.commands(self.x)
         if self.truth_timebase == 'sim':
-            self.alignment = fr.initial_alignment(self.truth, self.map_pose, model_origin=self.model_origin)
+            spawn = ld.commanded_spawn(self.manifest)
+            self.alignment = fr.initial_alignment(self.truth, self.map_pose, model_origin=self.model_origin,
+                                                  expected_spawn=spawn,
+                                                  expected_T=fr.expected_T_world_map(self.simulator, spawn))
         else:
             self.alignment = fr.Alignment('unavailable: ground truth not in simulation time' if len(self.truth)
                                           else 'unavailable: no ground truth', model_origin=self.model_origin)
@@ -386,6 +389,24 @@ def stage_rows(run):
             row.update(settled_ns=None if settle is None else settle['stamp_ns'], settled_error_xy_m=sxy,
                        settled_error_yaw_rad=syaw, settled_xy_verdict=verdict(sxy, sxy is not None and sxy <= tol_xy, swhy),
                        settled_yaw_verdict=verdict(syaw, syaw is not None and syaw <= tol_yaw, swhy))
+        # at-rest accuracy (secondary; the arrival event is primary): first rest onset after arrival,
+        # before the next goal, 1 mm for >= 1 s (frames.rest_onset)
+        rest_t = fr.rest_onset(run.truth, arr['stamp_ns'], nxt if nxt is not math.inf else run.truth.t[-1]) \
+            if (arr and run.truth_timebase == 'sim' and len(run.truth)) else None
+        rest = run.truth_at(rest_t) if rest_t is not None else None
+        row['rest_ns'] = rest_t
+        row['rest_delay_s'] = None if rest_t is None else (rest_t - arr['stamp_ns']) * 1e-9
+        if purpose in ('return_after_interaction', 'guarded_return'):
+            row['rest_error_to_true_start_m'] = (None if rest is None or start is None
+                                                 else math.hypot(rest[0] - start[0], rest[1] - start[1]))
+            row['rest_reason'] = ('no arrival' if arr is None else 'no rest onset before the next goal or the end'
+                                  if rest is None else None)
+        else:
+            rwhy = ('no arrival' if arr is None else A.status if goal_w is None
+                    else 'no rest onset before the next goal or the end' if rest is None else None)
+            row['rest_error_xy_m'] = None if rwhy else math.hypot(rest[0] - goal_w[0], rest[1] - goal_w[1])
+            row['rest_error_yaw_rad'] = None if rwhy else abs(wrap(rest[2] - goal_w[2]))
+            row['rest_reason'] = rwhy
         # deviation from the reference segment of THIS leg only
         ref, ref_kind = None, None
         sel = next((s for s in reversed(selected) if s['stamp_ns'] <= g['stamp_ns']), None)
@@ -607,7 +628,10 @@ def evaluate(run):
         'approx_clearance_whole_run_pair': whole_pair, 'whole_mission_window_ns': list(whole_window),
         'whole_mission_modelled_penetration': penetration_text(whole_clear, whole_pair, whole_scope),
         'contact_events': 'unavailable (no simulator contact sensing)',
+        'basket_pose_source': 'derived: true base_link pose + planner task point (-0.28, 0) in base_link',
         'alignment_status': run.alignment.status, 'alignment_T_world_map': run.alignment.T_world_map,
+        'alignment_method': run.alignment.method, 'alignment_robust': run.alignment.robust,
+        'alignment_cross_check': run.alignment.cross_check, 'alignment_sensitivity': run.alignment.sensitivity,
         'alignment_spread_xy_m': run.alignment.spread_xy_m, 'alignment_spread_yaw_rad': run.alignment.spread_yaw_rad,
         'model_origin': run.alignment.model_origin,
         'max_drift_xy_m': max((d['delta_xy_m'] for d in run.alignment.drift), default=None),

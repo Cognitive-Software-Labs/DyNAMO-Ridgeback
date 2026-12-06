@@ -61,3 +61,15 @@ def test_simulation_sensor_frames_match_the_committed_usd(tmp_path):
         actual = np.asarray(UsdGeom.Xformable(prims[0]).ComputeLocalToWorldTransform(
             Usd.TimeCode.Default())).T
         assert actual == pytest.approx(urdf_transform(joints, frame), abs=1e-7)
+
+
+def test_room_b_world_is_the_parking_demo_stage_unchanged():
+    """parking_demo_s2 (thesis evaluation room B) only names another workstation: same prims, same transforms."""
+    a = Usd.Stage.Open(str(USD/'worlds/parking_demo.usda'))
+    b = Usd.Stage.Open(str(USD/'worlds/parking_demo_s2.usda'))
+    assert b.GetDefaultPrim().GetPath() == a.GetDefaultPrim().GetPath()
+    xa = {str(p.GetPath()): (p.IsActive(), UsdGeom.Xformable(p).ComputeLocalToWorldTransform(0)
+                             if p.IsA(UsdGeom.Xformable) else None) for p in a.Traverse()}
+    xb = {str(p.GetPath()): (p.IsActive(), UsdGeom.Xformable(p).ComputeLocalToWorldTransform(0)
+                             if p.IsA(UsdGeom.Xformable) else None) for p in b.Traverse()}
+    assert xa == xb

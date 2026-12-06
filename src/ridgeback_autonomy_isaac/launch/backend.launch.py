@@ -128,7 +128,11 @@ def generate_launch_description():
              '--renderer', renderer,
              '--anti-aliasing', anti_aliasing,
              '--sensor-hz', sensor_hz,
-             '--animate-g1', LaunchConfiguration('animate_g1')],
+             '--animate-g1', LaunchConfiguration('animate_g1'),
+             # Robot spawn pose in the world frame (x, y, yaw in rad), the same
+             # x:=/y:=/yaw:= arguments the Gazebo backend reads.
+             '--spawn', [LaunchConfiguration('x'), ',', LaunchConfiguration('y'), ',',
+                         LaunchConfiguration('yaw')]],
         name='isaac_runner',
         output='screen',
         additional_env={'OMNI_KIT_ACCEPT_EULA': 'YES'},
@@ -179,6 +183,12 @@ def generate_launch_description():
                                           'temporal modes depend on frame history'),
         DeclareLaunchArgument('sensor_hz', default_value='40.0',
                               description='lidar rate = deterministic fixed dt'),
+        DeclareLaunchArgument('x', default_value='0.0',
+                              description='robot spawn x in the world frame [m]'),
+        DeclareLaunchArgument('y', default_value='0.0',
+                              description='robot spawn y in the world frame [m]'),
+        DeclareLaunchArgument('yaw', default_value='0.0',
+                              description='robot spawn yaw in the world frame [rad]'),
         DeclareLaunchArgument('animate_g1', default_value='false',
                               description='demo idle for world-authored G1 '
                                           'figures; keep off for benchmarks'),

@@ -27,7 +27,11 @@ BACKENDS = ('gz', 'isaac')
 # authored G1. Gazebo's depot (Clearpath's warehouse) reproduces the earlier
 # Gazebo runs and is selected explicitly with world:=depot. Gazebo's RoboCup HCC arena
 # (world:=robocup_hcc_arena) is a flat with ~1.0 m doorways and no humanoid of its own.
-DEMO_WORLDS = {'gz': ('parking_demo', 'depot', 'robocup_hcc_arena'), 'isaac': ('parking_demo',)}
+# Isaac's parking_demo_s2 is the same hospital stage as parking_demo (a USD layer that only
+# sublayers it); it exists so that the ward's south-east room (the *_s2 furniture) has a
+# workstation of its own: a world names a room's workstation, not a different building.
+DEMO_WORLDS = {'gz': ('parking_demo', 'depot', 'robocup_hcc_arena'),
+               'isaac': ('parking_demo', 'parking_demo_s2')}
 # The floor top of a schema-2 recorded run, by backend (schema 3 records it per world).
 LEGACY_FLOOR_Z = {'gz': 0.0, 'isaac': 0.05}
 
@@ -44,7 +48,9 @@ def _check(data):
             raise ValueError(f'parking scenarios define no workstation for {missing}')
     if data['schema'] == SCHEMA_V3:
         stations = data.get('workstations') or {}
-        missing = sorted({w for worlds in DEMO_WORLDS.values() for w in worlds} - set(stations))
+        # every backend's default world is required; a further world (added later, e.g.
+        # parking_demo_s2) is required only when selected, so recorded files keep loading
+        missing = sorted({worlds[0] for worlds in DEMO_WORLDS.values()} - set(stations))
         if missing:
             raise ValueError(f'parking scenarios define no workstation for {missing}')
         unfloored = [w for w, station in stations.items() if 'floor_z' not in station]
@@ -70,6 +76,8 @@ def workstation(data, backend, world=None):
     if world not in DEMO_WORLDS[backend]:
         raise ValueError(f'{backend} parking demo supports world {", ".join(DEMO_WORLDS[backend])}, '
                          f'not {world!r}')
+    if world not in data['workstations']:
+        raise ValueError(f'parking scenarios define no workstation for {[world]}')
     return dict(data['workstations'][world])
 
 
@@ -114,7 +122,14 @@ def world_layout(data, name, backend, world=None):
                 'objects': [dict(o) for o in scene.get('objects') or []],
                 'workstation': None}
     station = workstation(data, backend, world)
-    gx, gy, gyaw = _place(station, 0.0, 0.0, float(scene.get('g1_turn_deg', 0.0)))
+    allowed = scene.get('worlds')
+    if allowed is not None and (world or default_world(backend)) not in allowed:
+        raise ValueError(f'demo scenario {name!r} is defined for world {", ".join(allowed)} only, '
+                         f'not {world or default_world(backend)!r}')
+    # G1 normally stands at the workstation; g1_forward/g1_left (workstation frame, metres)
+    # move it, e.g. beside one of the room's walls. Objects stay in the workstation frame.
+    gx, gy, gyaw = _place(station, float(scene.get('g1_forward', 0.0)),
+                          float(scene.get('g1_left', 0.0)), float(scene.get('g1_turn_deg', 0.0)))
     objects = []
     for item in scene.get('objects') or []:
         x, y, yaw = _place(station, float(item['forward']), float(item['left']),

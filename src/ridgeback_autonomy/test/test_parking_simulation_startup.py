@@ -67,7 +67,7 @@ def test_the_warehouse_stays_an_explicit_gazebo_demo_world():
     assert defaults(backend='gz', demo_scene_enabled='true',
                     world='depot').launch_configurations['world'] == 'depot'
     assert demo_worlds('gz') == ('parking_demo', 'depot', 'robocup_hcc_arena')
-    assert demo_worlds('isaac') == ('parking_demo',)
+    assert demo_worlds('isaac') == ('parking_demo', 'parking_demo_s2')
 
 
 @pytest.mark.parametrize('backend', ['gz', 'isaac'])
@@ -200,11 +200,18 @@ def test_every_scenario_spawns_catalog_assets_in_both_simulators():
     from ridgeback_autonomy.mission.simulation_startup import load_scenarios
     names = load_scenarios(share=lambda package: str(ROOT/'src'/package))['scenarios']
     assert set(names) == {'standard', 'right_blocked', 'left_blocked', 'both_sides_blocked',
-                          'restricted', 'no_feasible', 'heading_90', 'heading_away'}
-    for backend, world in (('gz', 'parking_demo'), ('gz', 'depot'), ('isaac', 'parking_demo')):
+                          'restricted', 'no_feasible', 'heading_90', 'heading_away',
+                          'open_space', 'standard_table_clear', 'wall_adjacent_a', 'wall_adjacent_b',
+                          'right_blocked_clutter'}
+    for backend, world in (('gz', 'parking_demo'), ('gz', 'depot'), ('isaac', 'parking_demo'),
+                           ('isaac', 'parking_demo_s2')):
         for name in names:
             if backend not in names[name].get('backends', ('gz', 'isaac')):
                 with pytest.raises(ValueError, match='does not fit'):
+                    demo_specs(backend, name, world, share=lambda package: str(ROOT/'src'/package))
+                continue
+            if world not in names[name].get('worlds', (world,)):
+                with pytest.raises(ValueError, match='is defined for world'):
                     demo_specs(backend, name, world, share=lambda package: str(ROOT/'src'/package))
                 continue
             spawned = demo_specs(backend, name, world, share=lambda package: str(ROOT/'src'/package))
@@ -506,3 +513,28 @@ def test_the_arena_is_a_gazebo_parking_world_only():
         module._configure_simulation(defaults(backend='isaac', demo_scene_enabled='true',
             mission_management_enabled='true', world='robocup_hcc_arena'))
     assert (ARENA / 'robocup_hcc_arena.sdf').is_file()        # gazebo.launch's world search dir
+
+
+@pytest.mark.parametrize('name,world,wall_x', [('wall_adjacent_a', 'parking_demo', 6.9),
+                                               ('wall_adjacent_b', 'parking_demo_s2', 7.1)])
+def test_wall_adjacent_g1_stands_0_52_m_from_the_room_divider_on_its_left(name, world, wall_x):
+    from ridgeback_autonomy.mission import parking_scenarios as ps
+    layout = ps.world_layout(ps.load(str(ROOT/'src/ridgeback_autonomy/config/parking_scenarios.yaml')),
+                             name, 'isaac', world)
+    g1 = layout['g1']
+    yaw = math.radians(g1['yaw_deg'])
+    left = (-math.sin(yaw), math.cos(yaw))
+    assert abs(wall_x - g1['x']) == pytest.approx(0.52, abs=1e-6)
+    assert (wall_x - g1['x']) * left[0] > 0           # the wall is on G1's left
+    assert layout['objects'] == []
+    other = 'parking_demo_s2' if world == 'parking_demo' else 'parking_demo'
+    with pytest.raises(ValueError, match='is defined for world'):
+        ps.world_layout(ps.load(str(ROOT/'src/ridgeback_autonomy/config/parking_scenarios.yaml')), name, 'isaac', other)
+
+
+def test_evaluation_s2_and_s4_share_the_worktable_pose():
+    from ridgeback_autonomy.mission import parking_scenarios as ps
+    data = ps.load(str(ROOT/'src/ridgeback_autonomy/config/parking_scenarios.yaml'))
+    table = lambda n: next(o for o in data['scenarios'][n]['objects'] if o['name'] == 'worktable')
+    assert table('standard_table_clear') == table('right_blocked_clutter')
+    assert table('standard_table_clear')['left'] == -0.15

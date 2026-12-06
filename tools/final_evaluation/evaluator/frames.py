@@ -117,9 +117,24 @@ def map_pose_series(tf_rows, *, map_frame='map', odom_frame='odom', base_frame='
         out.append((t,) + compose(m[1], pose))
     s = Series(out)
     s.stale_map_odom = stale
+    s.map_odom = m2o
     s.resets = m2o.resets + o2b.resets
     s.dropped_nonfinite = m2o.dropped_nonfinite + o2b.dropped_nonfinite
     return s
+
+
+# Predefined alignment criteria (fixed before the Isaac scenario pilots, 2026-12-06; POST_PILOT_ANALYSIS §4.3).
+ALIGN = {
+    'motion_xy_m': 0.01, 'motion_yaw_rad': 0.01,        # first true motion (unchanged)
+    'guard_ns': 200_000_000,                            # window ends 0.2 s before first true motion
+    'stable_map_odom_xy_m': 0.001, 'stable_map_odom_yaw_rad': 0.001,   # map->odom "unchanged"
+    'min_stable_ns': 2_000_000_000,                     # stable window at least 2 s
+    'truth_still_xy_m': 0.002, 'truth_still_yaw_rad': 0.002,           # truth stationary inside the window
+    'sync_ns': 50_000_000, 'min_pairs': 5,
+    'max_spread_m': 0.01, 'max_spread_rad': 0.01,       # acceptance limits (unchanged)
+    'max_map_odom_age_ns': 500_000_000,                 # freshness (unchanged, map_pose_series)
+    'cross_check_xy_m': 0.05, 'cross_check_yaw_rad': 0.05,   # gross-error check against the expected transform
+}
 
 
 @dataclass
@@ -132,9 +147,19 @@ class Alignment:
     spread_yaw_rad: float | None = None
     model_origin: str = 'identity (assumed; not verified by the alignment)'
     drift: list = field(default_factory=list)
+    method: str | None = None        # 'stable_window' | 'full_pre_motion' (no stable window of the minimum length)
+    robust: dict = field(default_factory=dict)        # p95 / MAD of the pair deviations
+    cross_check: dict = field(default_factory=dict)   # against the expected transform and the commanded spawn
+    sensitivity: dict = field(default_factory=dict)   # shift to the all-pre-motion median (uncertainty indicator)
 
     def to_world(self, pose):
         return None if self.T_world_map is None or pose is None else compose(self.T_world_map, pose)
+
+    def summary(self):
+        return {'status': self.status, 'method': self.method, 'T_world_map': self.T_world_map, 'pairs': self.pairs,
+                'window_ns': self.window_ns, 'spread_xy_m': self.spread_xy_m, 'spread_yaw_rad': self.spread_yaw_rad,
+                'robust': self.robust, 'cross_check': self.cross_check, 'sensitivity': self.sensitivity,
+                'model_origin': self.model_origin}
 
 
 def base_from_model(truth, offset=(0.0, 0.0, 0.0)):
@@ -157,9 +182,69 @@ def first_motion_ns(truth, *, xy_m=0.01, yaw_rad=0.01):
     return None
 
 
-def initial_alignment(truth, map_series, *, min_pairs=5, sync_ns=50_000_000, max_spread_m=0.01,
-                      max_spread_rad=0.01, model_origin='identity (assumed; not verified by the alignment)'):
-    """The fixed primary T_world_map from pre-motion pairs (see the module docstring)."""
+def stable_map_odom_window(map_odom, t_end, *, xy_m, yaw_rad, min_ns):
+    """Longest interval [t0, t1] ending at or before t_end in which map->odom stays within xy_m AND yaw_rad of
+    its first sample; (t0, t1) or None if shorter than min_ns. An interval ends at the first changed sample
+    (or at t_end); the last sample before t_end holds until t_end."""
+    if map_odom is None or not len(map_odom):
+        return None
+    idx = [i for i, t in enumerate(map_odom.t) if t < t_end]
+    if not idx:
+        return None
+    best, i = None, 0
+    while i < len(idx):
+        a = map_odom.p[idx[i]]
+        j = i
+        while (j + 1 < len(idx) and math.hypot(map_odom.p[idx[j + 1]][0] - a[0], map_odom.p[idx[j + 1]][1] - a[1]) <= xy_m
+               and abs(wrap(map_odom.p[idx[j + 1]][2] - a[2])) <= yaw_rad):
+            j += 1
+        t0 = map_odom.t[idx[i]]
+        t1 = map_odom.t[idx[j + 1]] if j + 1 < len(idx) else t_end
+        if best is None or t1 - t0 > best[1] - best[0]:
+            best = (t0, t1)
+        i = j + 1
+    return best if best and best[1] - best[0] >= min_ns else None
+
+
+def _pairs(truth, map_series, t0, t1, sync_ns):
+    out = []
+    for t, p in zip(map_series.t, map_series.p):
+        if t < t0:
+            continue
+        if t >= t1:
+            break
+        g = truth.at(t, max_gap_ns=sync_ns)
+        if g is not None:
+            out.append((t, compose(g, inverse(p))))
+    return out
+
+
+def _median_T(pairs):
+    xs, ys, yaws = zip(*(q for _, q in pairs))
+    return (float(np.median(xs)), float(np.median(ys)), circular_median(yaws))
+
+
+def _deviations(pairs, T):
+    dxy = np.array([math.hypot(q[0] - T[0], q[1] - T[1]) for _, q in pairs])
+    dyaw = np.array([abs(wrap(q[2] - T[2])) for _, q in pairs])
+    return dxy, dyaw
+
+
+def initial_alignment(truth, map_series, *, expected_T=None, expected_spawn=None, criteria=None,
+                      model_origin='identity (assumed; not verified by the alignment)', **legacy):
+    """The fixed primary T_world_map from stationary pre-motion pairs (module docstring, ALIGN criteria).
+
+    Window: the longest interval before (first true motion - guard) in which map->odom is unchanged, at least
+    ALIGN['min_stable_ns'] long ('stable_window'); without such an interval, all pairs before the guard
+    ('full_pre_motion'). Acceptance (unchanged): max pair deviation from the median <= max_spread_m and
+    max_spread_rad, truth stationary inside the window, at least min_pairs synchronized pairs, and, if given,
+    agreement with ``expected_T`` (the transform implied by the backend's frame conventions and the commanded
+    spawn) and of the first true pose with ``expected_spawn`` within the gross-error cross-check limits.
+    The transform is never re-estimated later; drift is reported separately (drift_diagnostics)."""
+    c = dict(ALIGN, **(criteria or {}))
+    for k in ('min_pairs', 'sync_ns', 'max_spread_m', 'max_spread_rad'):
+        if k in legacy:
+            c[k] = legacy[k]
     if not len(truth):
         return Alignment('unavailable: no ground truth', model_origin=model_origin)
     if getattr(truth, 'resets', 0):
@@ -169,30 +254,74 @@ def initial_alignment(truth, map_series, *, min_pairs=5, sync_ns=50_000_000, max
                          model_origin=model_origin)
     if getattr(map_series, 'resets', 0):
         return Alignment(f'unavailable: {map_series.resets} TF timestamp reset(s)', model_origin=model_origin)
-    motion = first_motion_ns(truth)
-    end = motion if motion is not None else truth.t[-1]
-    pairs = []
-    for t, p in zip(map_series.t, map_series.p):
-        if t >= end:
-            break
-        g = truth.at(t, max_gap_ns=sync_ns)
-        if g is not None:
-            pairs.append((t, compose(g, inverse(p))))
-    if len(pairs) < min_pairs:
-        return Alignment(f'unavailable: {len(pairs)} synchronized pre-motion pairs (< {min_pairs})',
-                         pairs=len(pairs), model_origin=model_origin)
-    xs, ys, yaws = zip(*(q for _, q in pairs))
-    T = (float(np.median(xs)), float(np.median(ys)), circular_median(yaws))
-    spread = max(math.hypot(x - T[0], y - T[1]) for x, y in zip(xs, ys))
-    spread_yaw = max(abs(wrap(a - T[2])) for a in yaws)
+    motion = first_motion_ns(truth, xy_m=c['motion_xy_m'], yaw_rad=c['motion_yaw_rad'])
+    end = (motion - c['guard_ns']) if motion is not None else truth.t[-1]
+    stable = stable_map_odom_window(getattr(map_series, 'map_odom', None), end, xy_m=c['stable_map_odom_xy_m'],
+                                    yaw_rad=c['stable_map_odom_yaw_rad'], min_ns=c['min_stable_ns'])
+    full = _pairs(truth, map_series, truth.t[0], end, c['sync_ns'])
+    if stable:
+        method, pairs = 'stable_window', _pairs(truth, map_series, stable[0], stable[1], c['sync_ns'])
+    else:
+        method, pairs = 'full_pre_motion', full
+    if len(pairs) < c['min_pairs']:
+        return Alignment(f"unavailable: {len(pairs)} synchronized pre-motion pairs (< {c['min_pairs']})",
+                         pairs=len(pairs), model_origin=model_origin, method=method)
+    T = _median_T(pairs)
+    dxy, dyaw = _deviations(pairs, T)
+    spread, spread_yaw = float(dxy.max()), float(dyaw.max())
+    robust = {'p95_xy_m': float(np.percentile(dxy, 95)), 'p95_yaw_rad': float(np.percentile(dyaw, 95)),
+              'mad_xy_m': float(np.median(dxy)), 'mad_yaw_rad': float(np.median(dyaw)),
+              'window_s': (pairs[-1][0] - pairs[0][0]) * 1e-9, 'first_motion_ns': motion, 'guard_ns': c['guard_ns']}
+    still = truth.window(pairs[0][0], pairs[-1][0])
+    if still:
+        p0 = still[0][1]
+        robust['truth_motion_in_window_xy_m'] = max(math.hypot(p[0] - p0[0], p[1] - p0[1]) for _, p in still)
+        robust['truth_motion_in_window_yaw_rad'] = max(abs(wrap(p[2] - p0[2])) for _, p in still)
+    sensitivity = {}
+    if len(full) >= c['min_pairs']:
+        Tf = _median_T(full)
+        d = relative(T, Tf)
+        sensitivity = {'all_pre_motion_pairs': len(full), 'shift_xy_m': math.hypot(d[0], d[1]), 'shift_yaw_rad': d[2]}
     problems = []
-    if spread > max_spread_m:
-        problems.append(f'translational spread {spread:.4f} m > {max_spread_m}')
-    if spread_yaw > max_spread_rad:
-        problems.append(f'rotational spread {spread_yaw:.4f} rad > {max_spread_rad}')
+    if spread > c['max_spread_m']:
+        problems.append(f"translational spread {spread:.4f} m > {c['max_spread_m']}")
+    if spread_yaw > c['max_spread_rad']:
+        problems.append(f"rotational spread {spread_yaw:.4f} rad > {c['max_spread_rad']}")
+    if robust.get('truth_motion_in_window_xy_m', 0.0) > c['truth_still_xy_m'] or \
+            robust.get('truth_motion_in_window_yaw_rad', 0.0) > c['truth_still_yaw_rad']:
+        problems.append('ground truth not stationary inside the alignment window')
+    cross = {}
+    if expected_T is not None:
+        d = relative(tuple(expected_T), T)
+        cross['expected_T_world_map'] = tuple(expected_T)
+        cross['delta_xy_m'], cross['delta_yaw_rad'] = math.hypot(d[0], d[1]), d[2]
+        if cross['delta_xy_m'] > c['cross_check_xy_m'] or abs(d[2]) > c['cross_check_yaw_rad']:
+            problems.append(f"transform disagrees with the expected one by {cross['delta_xy_m']:.3f} m / {d[2]:.3f} rad")
+    if expected_spawn is not None:
+        d = relative(tuple(expected_spawn), truth.p[0])
+        cross['commanded_spawn'] = tuple(expected_spawn)
+        cross['spawn_delta_xy_m'], cross['spawn_delta_yaw_rad'] = math.hypot(d[0], d[1]), d[2]
+        if cross['spawn_delta_xy_m'] > c['cross_check_xy_m'] or abs(d[2]) > c['cross_check_yaw_rad']:
+            problems.append(f"initial true pose differs from the commanded spawn by {cross['spawn_delta_xy_m']:.3f} m / {d[2]:.3f} rad")
     status = 'ok' if not problems else 'unavailable: ' + '; '.join(problems)
     return Alignment(status, T if not problems else None, len(pairs), (pairs[0][0], pairs[-1][0]),
-                     spread, spread_yaw, model_origin)
+                     spread, spread_yaw, model_origin, method=method, robust=robust, cross_check=cross,
+                     sensitivity=sensitivity)
+
+
+def expected_T_world_map(simulator, spawn):
+    """T_world_map implied by the backend's frame conventions (cross-check only, never used as the alignment).
+
+    Gazebo: odometry starts at zero at the spawn pose and the SLAM map starts at odom, so T = spawn.
+    Isaac: the rig's odometry is seeded with the true spawn pose (odom == world at start; robot_rig.py), and
+    the SLAM map starts at odom, so T = identity."""
+    if spawn is None:
+        return None
+    if simulator == 'gz':
+        return tuple(spawn)
+    if simulator == 'isaac':
+        return (0.0, 0.0, 0.0)
+    return None
 
 
 def stationary_intervals(truth, *, min_ns=1_000_000_000, xy_m=0.002, yaw_rad=0.002, max_gap_ns=200_000_000):
@@ -209,6 +338,24 @@ def stationary_intervals(truth, *, min_ns=1_000_000_000, xy_m=0.002, yaw_rad=0.0
             out.append((truth.t[i], truth.t[j]))
         i = j + 1
     return out
+
+
+def rest_onset(truth, t0, t1, *, xy_m=0.001, yaw_rad=0.001, min_ns=1_000_000_000, max_gap_ns=200_000_000):
+    """First stamp in [t0, t1) from which the true pose stays within xy_m AND yaw_rad for at least min_ns
+    (inside [t0, t1]), with no sample gap above max_gap_ns; None if the robot never came to rest.
+    Definition fixed before the Isaac pilots (POST_PILOT_ANALYSIS: 1 mm for >= 1 s)."""
+    w = truth.window(t0, t1)
+    for i, (ti, pi) in enumerate(w):
+        if t1 - ti < min_ns:
+            return None
+        for j in range(i + 1, len(w)):
+            tj, pj = w[j]
+            if tj - w[j - 1][0] > max_gap_ns or math.hypot(pj[0] - pi[0], pj[1] - pi[1]) > xy_m \
+                    or abs(wrap(pj[2] - pi[2])) > yaw_rad:
+                break
+            if tj - ti >= min_ns:
+                return ti
+    return None
 
 
 def drift_diagnostics(alignment, truth, map_series):

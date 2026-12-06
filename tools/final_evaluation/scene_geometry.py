@@ -63,9 +63,16 @@ def _compose(parent, child):
             parent[2] + child[2], parent[3] + child[3])
 
 
+# Worlds that are the same building as a Gazebo world. Isaac's parking_demo_s2.usda only sublayers
+# parking_demo.usda (it names the south-east room's workstation), and the collision boxes of the Isaac
+# parking_demo stage equal those of Gazebo's parking_demo.sdf (31 of 31 boxes, no x/y difference;
+# verified 2026-12-06 with pxr, isaac_eval_2026-12-06/work/usd_boxes.py).
+WORLD_ALIAS = {'parking_demo_s2': 'parking_demo'}
+
+
 def world_boxes(world: str, *, skip=('floor',)):
     """Oriented collision boxes of a Gazebo world SDF (models -> links -> collisions)."""
-    root = ET.parse(Path(GZ_WORLDS) / f'{world}.sdf').getroot()
+    root = ET.parse(Path(GZ_WORLDS) / f'{WORLD_ALIAS.get(world, world)}.sdf').getroot()
     out = []
     for model in root.iter('model'):
         mp = _pose(model)

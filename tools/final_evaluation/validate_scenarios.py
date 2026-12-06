@@ -14,7 +14,7 @@ furniture the Isaac layer shares):
    have geometrically valid candidates. It is a design check, not a prediction of
    mission outcomes, and must never be used to accept or exclude runs.
 
-Usage: validate_scenarios.py [--scenarios FILE] [--world parking_demo] [--names a,b] [--json OUT]
+Usage: validate_scenarios.py [--scenarios FILE] [--world parking_demo] [--backend gz|isaac] [--names a,b] [--json OUT]
 """
 from __future__ import annotations
 
@@ -73,9 +73,30 @@ def predict(boxes, g1):
                               if valid else None)}
 
 
-def check(data, name, world):
+def segment_hits_box(a, b, box, steps=400):
+    """Whether the segment a-b passes through the box's footprint (sampled every ~1 cm per 4 m)."""
+    c, s = math.cos(box.yaw), math.sin(box.yaw)
+    for i in range(steps + 1):
+        f = i / steps
+        x, y = a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])
+        u, v = c * (x - box.cx) + s * (y - box.cy), -s * (x - box.cx) + c * (y - box.cy)
+        if abs(u) <= box.sx / 2 and abs(v) <= box.sy / 2:
+            return True
+    return False
+
+
+def occluded_from(start, g1, boxes, *, min_top_z=1.5, g1_half_width=0.25):
+    """Whether walls (boxes reaching above min_top_z) block every sight line from the start to G1's
+    centre and both shoulders: a design check that G1 must be searched for, not a visibility model."""
+    yaw = math.radians(g1['yaw_deg'])
+    pts = [(g1['x'] + k * -math.sin(yaw) * g1_half_width, g1['y'] + k * math.cos(yaw) * g1_half_width) for k in (-1, 0, 1)]
+    tall = [b for b in boxes if b.z1 >= min_top_z]
+    return all(any(segment_hits_box(start, p, b) for b in tall) for p in pts)
+
+
+def check(data, name, world, backend='gz'):
     from ridgeback_autonomy.mission import parking_scenarios as ps
-    layout = ps.world_layout(data, name, 'gz', world)
+    layout = ps.world_layout(data, name, backend, world)
     g1 = layout['g1']
     floor = float(layout['workstation']['floor_z'])
     world_b = sg.world_boxes(world)
@@ -100,12 +121,14 @@ def check(data, name, world):
         near_min[key] = min(near_min.get(key, math.inf), n['gap_m'])
     fixed_near_g1 = sorted((round(sg.polygon_disc_signed_distance(w.polygon(), (g1['x'], g1['y']), 0.0), 3), w.name)
                            for w in world_b if w.z0 < 1.2)[:3]
-    return {'scenario': name, 'world': world, 'g1': g1,
+    return {'scenario': name, 'world': world, 'backend': backend, 'g1': g1,
             'objects': [{'name': o.name, 'centre': [round(o.cx, 3), round(o.cy, 3)], 'yaw_deg': round(math.degrees(o.yaw)),
                          'size': [o.sx, o.sy], 'z': [round(o.z0, 3), round(o.z1, 3)]} for o in objs],
             'overlaps': overlaps,
             'narrow_gaps_below_1_05_m': [{'object': k[0], 'world': k[1], 'gap_m': v} for k, v in sorted(near_min.items())],
             'nearest_fixed_world_geometry_to_g1_axis_m': fixed_near_g1,
+            'g1_hidden_from_robot_start_by_walls': occluded_from(
+                (data['robot_start']['x'], data['robot_start']['y']), g1, world_b),
             'idealized_planner': predict(world_b + objs, g1)}
 
 
@@ -113,23 +136,25 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--scenarios', default=str(DRAFT_SCENARIOS))
     ap.add_argument('--world', default='parking_demo')
+    ap.add_argument('--backend', default='gz', choices=('gz', 'isaac'))
+    ap.add_argument('--allow-overlap', default='wall_left', help='comma-separated scenarios kept only as documented rejections')
     ap.add_argument('--names', default='open_space,standard,wall_left,wall_rear,right_blocked,right_blocked_clutter')
     ap.add_argument('--json')
     args = ap.parse_args()
     from ridgeback_autonomy.mission import parking_scenarios as ps
     data = ps.load(args.scenarios)
-    results = [check(data, n, args.world) for n in args.names.split(',')]
+    results = [check(data, n, args.world, args.backend) for n in args.names.split(',')]
     for r in results:
         p = r['idealized_planner']
         print(f"{r['scenario']:22s} overlaps {len(r['overlaps'])}  narrow gaps {len(r['narrow_gaps_below_1_05_m'])}  "
-              f"ideal valid {p['valid_total']:3d} {p['valid_by_class']}")
+              f"ideal valid {p['valid_total']:3d} {p['valid_by_class']}  hidden {r['g1_hidden_from_robot_start_by_walls']}")
         for o in r['overlaps']:
             print(f"    OVERLAP {o['object']} x {o['world']}: {o['signed_m']} m")
         for g in r['narrow_gaps_below_1_05_m']:
             print(f"    gap {g['object']} - {g['world']}: {g['gap_m']} m")
     if args.json:
         json.dump(results, open(args.json, 'w'), indent=1, default=float)
-    return 1 if any(r['overlaps'] for r in results if r['scenario'] != 'wall_left') else 0
+    return 1 if any(r['overlaps'] for r in results if r['scenario'] not in args.allow_overlap.split(',')) else 0
 
 
 if __name__ == '__main__':

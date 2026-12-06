@@ -1,0 +1,23 @@
+{
+ "seed": 20261207,
+ "count": 5,
+ "x": [
+  -0.3,
+  0.3
+ ],
+ "y": [
+  -0.2,
+  0.2
+ ],
+ "min_clearance": 0.15,
+ "scenarios": "../../src/ridgeback_autonomy/config/parking_scenarios.yaml",
+ "names": "open_space,standard_table_clear,wall_adjacent_b,right_blocked_clutter",
+ "world": "parking_demo_s2",
+ "backend": "isaac",
+ "out": "protocol/start_poses_isaac_room_b.csv",
+ "max_draws": 1000,
+ "draws": 5,
+ "accepted": 5,
+ "footprint": "parking footprint (Nav2 outline + basket hull)",
+ "rule": "signed clearance >= 0.15 m to boxes reaching 0-1.2 m; >= 1.0 m to the G1 disc"
+}

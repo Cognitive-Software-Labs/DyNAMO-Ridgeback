@@ -17,17 +17,18 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `protocol/final_eval_protocol_draft.yaml` | Draft protocol (`approved: false`) |
 | `protocol/final_eval_pilot_01.yaml` | First instrumentation pilot (approved: one Gazebo `standard` execution, start pose 1, no retries; failed before launch, exhausted) |
 | `protocol/final_eval_pilot_02.yaml` | Second instrumentation pilot (same settings, own tag and output directory) |
+| `protocol/final_eval_isaac.yaml`, `protocol/final_eval_isaac_pilots.yaml` | Isaac evaluation (2026-12-06): 40 trials, rooms A (`parking_demo`) and B (`parking_demo_s2`) interleaved, S1-S4, 5 start poses per room (`start_poses_isaac_room_{a,b}.csv`, seeds 20261206/20261207); 8 scenario pilots with their own output root |
 | `protocol/start_poses_draft.csv` | 10 start poses, seed 20261205, footprint-validated (`start_poses.py`) |
 | `protocol/topics.yaml`, `protocol/qos_overrides.yaml` | Recorded topics (verified names, types, QoS) |
 | `scenarios/parking_scenarios_final_eval_draft.yaml` | Draft scenarios (not merged, not loaded by anything) |
 | `validate_scenarios.py`, `scene_geometry.py` | Static geometry checks; signed (approximate) clearance, vectorized |
-| `gz_truth_logger.py`, `sim_watch.py`, `localization_frame_saver.py`, `write_manifest.py` | Recorders and provenance; the manifest keeps the complete protocol entry and refuses disagreeing identifiers |
+| `gz_truth_logger.py`, `isaac_truth_logger.py`, `sim_watch.py`, `localization_frame_saver.py`, `write_manifest.py` | Recorders and provenance; the manifest keeps the complete protocol entry and refuses disagreeing identifiers |
 | `ros_env.sh` | Sourced by every ROS subprocess (recorders, parameter dumps, manifest, extraction): workspace setup with nounset suspended only while sourcing, then the communication settings of `start_parking_demo.sh` |
 | `record_env.py` | Effective RMW / domain / CycloneDDS / Gazebo-partition settings of each recorder and stack process (`/proc/PID/environ`) into `effective_environment.json`, never overwritten |
 | `process_check.py` | This user's ROS 2 daemons before an execution; after teardown, processes left in the execution directory or stack session (integrity problem) and new daemons (warning); records only, never signals |
 | `evaluator/extract_run.py` | Bag → plain files, including the exact planning-grid snapshots (ROS needed) |
 | `evaluator/evaluate.py` | Executions, stages, parking attempts, localization, planning (FR-04..06), stops, FR assessment, trials, availability (pure Python) |
-| `evaluator/frames.py`, `evaluator/loaders.py` | Frames, fixed pre-motion alignment, model-origin offset, freshness and reset checks; readers |
+| `evaluator/frames.py`, `evaluator/loaders.py` | Frames; fixed pre-motion alignment from the longest stable `map->odom` window ending 0.2 s before first motion (criteria `frames.ALIGN`, unchanged 10 mm / 10 mrad limits, p95/MAD spreads, cross-checks against the commanded spawn and the backend's expected transform); model-origin offset; rest onset (1 mm for 1 s); readers, including the Isaac G1 stage pose |
 | `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity (empty or failed parameter dumps are warnings); result classification: `mission_outcome` (the execution produced a usable mission result) is separate from `benchmark_eligible` (a mission outcome of a non-pilot protocol); pilots are never benchmark-eligible, and the ledger records both columns |
 | `tests/` | 129 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 

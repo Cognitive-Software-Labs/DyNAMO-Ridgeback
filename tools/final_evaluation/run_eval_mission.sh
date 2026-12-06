@@ -26,7 +26,7 @@
 #   and the simulator are never launched (smoke_result.json; never a benchmark execution).
 #
 # Environment: EXECUTION_ID, TRIAL_ID, PROTOCOL (yaml path), PROTOCOL_ENTRY (JSON), WORLD,
-#   START_X/START_Y/START_YAW (Gazebo), NOISE_SEED (Isaac), SIM_LIMIT_S (900), WALL_LIMIT_S (1800),
+#   START_X/START_Y/START_YAW (both backends), NOISE_SEED (Isaac odometry noise), SIM_LIMIT_S (900), WALL_LIMIT_S (1800),
 #   WAIT_FREE_S (600), SAVE_LOCALIZATION_FRAMES (1), DRY_RUN=1, RIDGEBACK_PERCEPTION_VENV, DISPLAY.
 # Synthetic tests only: EVAL_TEST_STUBS=1 with TEST_BAG_CMD, TEST_TRUTH_CMD, TEST_WATCH_CMD,
 #   TEST_LAUNCH_CMD, TEST_MANIFEST_CMD, TEST_POST_CMD replacing the simulator-facing commands.
@@ -40,9 +40,8 @@ EVAL_CALLER_ENV=$(python3 -B -c "import json,os; print(json.dumps({k: os.environ
 export EVAL_CALLER_ENV
 case "$B" in gz|isaac) ;; *) echo "backend must be gz or isaac" >&2; exit 2 ;; esac
 LAUNCH_ARGS=("demo_scenario:=$SC" "world:=$WORLD")
-if [ "$B" = gz ] && [ -n "${START_X:-}" ]; then LAUNCH_ARGS+=("x:=$START_X" "y:=${START_Y:?}" "yaw:=${START_YAW:?}"); fi
-if [ "$B" = isaac ] && [ -n "${START_X:-}" ]; then
-  echo "Isaac start poses are not exposed by backend.launch.py (no --spawn passthrough): refused" >&2; exit 2; fi
+# Both backends read the spawn pose from x:=/y:=/yaw:= (Isaac: backend.launch.py -> runner --spawn).
+if [ -n "${START_X:-}" ]; then LAUNCH_ARGS+=("x:=$START_X" "y:=${START_Y:?}" "yaw:=${START_YAW:?}"); fi
 if [ "$B" = isaac ] && [ -n "${NOISE_SEED:-}" ]; then LAUNCH_ARGS+=("noise_seed:=$NOISE_SEED"); fi
 for a in "${LAUNCH_ARGS[@]}"; do case "$a" in --parallel*) echo "--parallel refused" >&2; exit 2 ;; esac; done
 mapfile -t TOPICS < <(python3 -B -c "
@@ -53,6 +52,9 @@ ROS_ENV="source '$P/ros_env.sh' '$ROOT'"     # real workspace setup; nounset res
 GZ_ENV="export GZ_PARTITION=ridgeback-parking-$(id -u)-83 GZ_IP=127.0.0.1"
 BAG_CMD="ros2 bag record -s mcap -o '$D/bag' --qos-profile-overrides-path '$P/protocol/qos_overrides.yaml' --topics ${TOPICS[*]}"
 TRUTH_CMD="python3 -B $P/gz_truth_logger.py '$D/gz_truth.csv' --world $WORLD"
+TRUTH_LOG=gz_truth.log
+if [ "$B" = isaac ]; then   # G1/object stage poses over the simulator's scene service (ROS, evaluation only)
+  TRUTH_CMD="python3 -B $P/isaac_truth_logger.py '$D/isaac_entities.csv'"; TRUTH_LOG=isaac_truth.log; fi
 WATCH_CMD="python3 -B $P/sim_watch.py '$D/sim_watch.json' --sim-limit-s $SIM_LIMIT_S"
 FRAMES_CMD="python3 -B $P/localization_frame_saver.py '$D/localization_frames'"
 LAUNCH_CMD="bash start_parking_demo.sh $B ${LAUNCH_ARGS[*]}"
@@ -71,6 +73,7 @@ if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "[dry-run]   wait <= ${WAIT_FREE_S}s for no simulator and the demo lock; manifest (in that environment): $MANIFEST_CMD"
   echo "[dry-run]   recorder: $BAG_CMD"
   [ "$B" = gz ] && echo "[dry-run]   truth: ($GZ_ENV; $TRUTH_CMD)"
+  [ "$B" = isaac ] && echo "[dry-run]   truth: ($ROS_ENV; $TRUTH_CMD)"
   echo "[dry-run]   sim watch: $WATCH_CMD"
   [ "${SAVE_LOCALIZATION_FRAMES:-1}" = 1 ] && echo "[dry-run]   frames: $FRAMES_CMD"
   echo "[dry-run]   launch (after recorders are listening): setsid $LAUNCH_CMD"
@@ -134,7 +137,8 @@ if ! cp "$SRC_SCEN" "$D/scenarios.yaml" || ! cmp -s "$SRC_SCEN" "$D/scenarios.ya
 echo "$WORLD" > "$D/world.txt"
 # 3. Recorders first.
 ( eval "$ROS_ENV" || exit 97; exec bash -c "$BAG_CMD" ) > "$D/bag_record.log" 2>&1 & RPID=$!; PIDS+=($RPID)
-if [ "$B" = gz ]; then ( eval "$GZ_ENV"; exec bash -c "$TRUTH_CMD" ) > "$D/gz_truth.log" 2>&1 & TPID=$!; PIDS+=($TPID); fi
+if [ "$B" = gz ]; then ( eval "$GZ_ENV"; exec bash -c "$TRUTH_CMD" ) > "$D/$TRUTH_LOG" 2>&1 & TPID=$!; PIDS+=($TPID)
+else ( eval "$ROS_ENV" || exit 97; exec bash -c "$TRUTH_CMD" ) > "$D/$TRUTH_LOG" 2>&1 & TPID=$!; PIDS+=($TPID); fi
 ( eval "$ROS_ENV" || exit 97; exec bash -c "$WATCH_CMD" ) > "$D/sim_watch.log" 2>&1 & WPID=$!; PIDS+=($WPID)
 if [ "${SAVE_LOCALIZATION_FRAMES:-1}" = 1 ]; then
   ( eval "$ROS_ENV" || exit 97; exec bash -c "$FRAMES_CMD" ) > "$D/frames.log" 2>&1 & FPID=$!; PIDS+=($FPID); fi
@@ -143,7 +147,7 @@ for i in $(seq 30); do grep -qiE 'listening for topics|subscribed to topic|recor
 if ! alive $RPID || ! grep -qiE 'listening for topics|subscribed to topic|recording' "$D/bag_record.log"; then
   CRASH_RECORDER=1; teardown; finalize recorder_failed "rosbag2 recorder not listening"; exit 6; fi
 timeout 2 tail -n0 -f /dev/null
-if [ "$B" = gz ] && ! alive $TPID; then CRASH_TRUTH=1; teardown; finalize truth_logger_failed "truth logger exited at start"; exit 6; fi
+if ! alive $TPID; then CRASH_TRUTH=1; teardown; finalize truth_logger_failed "truth logger exited at start"; exit 6; fi
 if ! alive $WPID; then CRASH_WATCH=1; teardown; finalize sim_watch_failed "sim watch exited at start"; exit 6; fi
 bash -c "$ENV_REC recorder --pid $RPID; $ENV_REC sim_watch --pid $WPID" >> "$D/env_record.log" 2>&1
 [ -n "$TPID" ] && bash -c "$ENV_REC truth_logger --pid $TPID" >> "$D/env_record.log" 2>&1
@@ -189,7 +193,7 @@ while [ $SECONDS -lt $end ]; do
   r=$(grep -oE -- "-> (MISSION_COMPLETE|MISSION_FAILED|PARKING_PLANNING_FAILED|PARKING_EXECUTION_FAILED|MOTION_SETTLEMENT_FAILED)" "$D/console.log" 2>/dev/null | tail -1)
   [ -n "$r" ] && { term=terminal_state; detail="console ${r#-> }"; break; }
   if ! alive $RPID; then wait $RPID; CRASH_RECORDER=1; term=recorder_crashed; detail="rosbag2 recorder exited during the mission"; break; fi
-  if [ "$B" = gz ] && ! alive $TPID; then CRASH_TRUTH=1; term=truth_logger_crashed; detail="truth logger exited during the mission"; break; fi
+  if ! alive $TPID; then CRASH_TRUTH=1; term=truth_logger_crashed; detail="truth logger exited during the mission"; break; fi
   alive $LPID || { term=launch_exited; detail="launch process exited without a terminal mission state"; break; }
   timeout 2 tail -n0 -f /dev/null
 done

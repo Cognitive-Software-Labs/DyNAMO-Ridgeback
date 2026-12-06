@@ -8,7 +8,7 @@ least --min-clearance (default 0.15 m), and to G1's lower-body disc at least 1.0
 performance is never consulted. Every draw, accepted or rejected, is written out.
 
 Usage: start_poses.py --seed 20261205 --count 10 --out start_poses.csv
-       [--x -0.3 0.3] [--y -0.2 0.2] [--scenarios FILE] [--names a,b,...] [--world parking_demo]
+       [--x -0.3 0.3] [--y -0.2 0.2] [--scenarios FILE] [--names a,b,...] [--world parking_demo] [--backend gz|isaac]
 """
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ def main(argv=None):
     ap.add_argument('--scenarios', default=str(DRAFT_SCENARIOS))
     ap.add_argument('--names', default='open_space,standard,wall_left_short,right_blocked_clutter_b')
     ap.add_argument('--world', default='parking_demo')
+    ap.add_argument('--backend', default='gz', choices=('gz', 'isaac'))
     ap.add_argument('--out', required=True)
     ap.add_argument('--max-draws', type=int, default=1000)
     args = ap.parse_args(argv)
@@ -43,7 +44,7 @@ def main(argv=None):
     boxes = sg.world_boxes(args.world)
     g1 = None
     for name in args.names.split(','):
-        layout = ps.world_layout(data, name, 'gz', args.world)
+        layout = ps.world_layout(data, name, args.backend, args.world)
         boxes += sg.object_boxes(layout, float(layout['workstation']['floor_z']))
         g1 = (layout['g1']['x'], layout['g1']['y'])
     fp = sg.parking_footprint()

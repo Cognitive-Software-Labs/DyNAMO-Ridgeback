@@ -1,0 +1,12 @@
+#usda 1.0
+(
+    defaultPrim = "initial_test_world"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [@./parking_demo.usda@]
+)
+
+// Room B of the final evaluation: the identical hospital stage as parking_demo
+// (initial_test_world without its authored G1). It only sublayers parking_demo so
+// that the parking scenarios can give the ward's south-east room (the *_s2
+// furniture) a workstation of its own; nothing in the stage differs.

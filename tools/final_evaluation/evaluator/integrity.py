@@ -36,6 +36,7 @@ import loaders as ld  # noqa: E402
 
 MAX_GAP_S = {'clock': 0.5, 'odom->base_link': 0.5, 'map->odom': 1.0, 'odom_filtered': 0.5}
 TRUTH_MIN_RATE_HZ, TRUTH_MAX_GAP_S = 20.0, 0.2
+G1_MAX_SPREAD_M, G1_MAX_SPREAD_RAD = 0.01, 0.01   # a fixed G1 must not move during an execution
 COVERAGE_EDGE_S = 5.0
 
 
@@ -223,13 +224,31 @@ def check(run_dir, extracted=None):
             P(f"ground-truth gap {tinfo['max_gap_s']:.2f} s (> {TRUTH_MAX_GAP_S})")
         if tinfo['first_s'] > COVERAGE_EDGE_S or tinfo['last_s'] > COVERAGE_EDGE_S:
             P('ground truth does not cover the recorded interval')
-    if sim == 'gz' and g1 is None:
+    if sim == 'gz' and (g1 is None or not g1[3].startswith('measured')):
         P('no Gazebo G1 ground truth')
+    if sim == 'isaac':
+        ent = ld.read_csv(d / 'isaac_entities.csv')
+        names = {r.get('name') for r in ent}
+        tinfo['isaac_entities'] = {'rows': len(ent), 'names': sorted(n for n in names if n)}
+        if not ent:
+            P('no Isaac entity poses (isaac_entities.csv missing or empty)')
+        if g1 is None or not g1[3].startswith('measured'):
+            P('no Isaac G1 stage pose')
+        if ld.GZ_ROBOT_MODEL not in names:
+            Wn('Isaac entity log has no robot rows (the robot truth comes from ground_truth/pose)')
+    spread = ld.g1_spread(d, sim) if sim in ('gz', 'isaac') else None
+    tinfo['g1_spread'] = spread
+    if spread and (spread['max_xy_m'] > G1_MAX_SPREAD_M or spread['max_yaw_rad'] > G1_MAX_SPREAD_RAD):
+        P(f"G1 pose not constant during the execution ({spread['max_xy_m']:.4f} m, {spread['max_yaw_rad']:.4f} rad)")
     res['truth'] = tinfo
     mp = fr.map_pose_series(tf)
-    al = fr.initial_alignment(truth, mp, model_origin=origin) if base == 'sim' else fr.Alignment('unavailable: no simulation-time truth')
-    res['initial_alignment'] = {'status': al.status, 'pairs': al.pairs, 'spread_xy_m': al.spread_xy_m,
-                                'spread_yaw_rad': al.spread_yaw_rad, 'model_origin': origin}
+    spawn = ld.commanded_spawn(manifest)
+    al = (fr.initial_alignment(truth, mp, model_origin=origin, expected_spawn=spawn,
+                               expected_T=fr.expected_T_world_map(sim, spawn))
+          if base == 'sim' else fr.Alignment('unavailable: no simulation-time truth'))
+    res['initial_alignment'] = al.summary()
+    if spawn is None:
+        Wn('no commanded start pose in the manifest: spawn and transform cross-checks skipped')
     if al.status != 'ok':
         P(f'initial map->world alignment {al.status}')
     # stage-relative completeness

@@ -21,6 +21,12 @@ workstations:
   # entered through the doorway at x 2.7-5.3; the corridor wall hides G1 from the
   # start (the robot arrives from G1's back-left). The 0.1 m floor slab tops out at 0.05 m.
   parking_demo: {x: 0.5, y: -4.5, yaw_deg: -90, floor_z: 0.05}
+  # Isaac only: the same hospital stage (parking_demo_s2.usda sublayers parking_demo.usda),
+  # with G1 in the south-east room (room B of the thesis evaluation, the *_s2 furniture),
+  # entered through the doorway at x 8.7-11.2. G1 faces north toward the corridor wall,
+  # 1.9 m away; the room's exam table is 0.97 m behind it. The divider at x 6.9-7.1 and the
+  # corridor wall hide G1 from the start.
+  parking_demo_s2: {x: 13.5, y: -3.6, yaw_deg: 90, floor_z: 0.05}
   # Gazebo's warehouse (Clearpath depot), the Gazebo parking world until 2026-11-17;
   # world:=depot reproduces those runs. In the lane west of the start, facing west:
   # behind the camera at the start; the explorer heads down this lane first and meets
@@ -113,3 +119,59 @@ scenarios:
     g1_turn_deg: 180
     objects:
       - {name: worktable, asset: table, forward: 0.75, left: 0.0, yaw_deg: 90}
+
+  # ---- Thesis evaluation (Isaac, 2026-12-06): S1-S4 in room A (parking_demo, south-west
+  # ward) and room B (parking_demo_s2, south-east ward). Fixed before the scenario pilots;
+  # never changed after a mission result. tools/final_evaluation/protocol/ records the
+  # geometry checks, rejected configurations and reasons.
+  open_space:
+    description: G1 alone at the workstation, no table and no added objects
+    purpose: >-
+      S1 baseline without added obstacles. Room A keeps its fixed furniture at G1's
+      front-left (chair 0.43 m, exam table 0.89 m to the left of G1's axis), so it is not
+      fully open; room B has the room's exam table 0.97 m behind G1
+    expected: parking on G1's right or left
+    objects: []
+  standard_table_clear:
+    description: G1 at its worktable (as standard), the table 0.15 m to G1's right
+    purpose: >-
+      S2; standard's worktable intersects room A's fixed chair, so the table is moved
+      0.15 m to G1's right in both rooms; G1 still stands at the table's long side
+    expected: parking on G1's left or right, never under the tabletop
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: -0.15, yaw_deg: 90}
+  wall_adjacent_a:
+    description: >-
+      Room A: G1 beside the room's east divider wall, wall face 0.52 m to G1's left, G1
+      keeping the room's heading, no table
+    purpose: >-
+      S3 with a real wall; the 0.52 m distance is fixed a priori (just outside the heading
+      estimator's 0.20-0.50 m forearm band), not tuned
+    expected: parking on G1's right
+    worlds: [parking_demo]
+    g1_left: 5.88
+    objects: []
+  wall_adjacent_b:
+    description: >-
+      Room B: G1 beside the room's west divider wall, wall face 0.52 m to G1's left, G1
+      keeping the room's heading, no table
+    purpose: S3 with a real wall, the same rule as wall_adjacent_a
+    expected: parking on G1's right
+    worlds: [parking_demo_s2]
+    g1_left: 5.88
+    objects: []
+  right_blocked_clutter:
+    description: >-
+      G1 at its worktable with a 1.7 m panel along its right side and two hospital assets
+      behind-right of it (cabinet, IV pole)
+    purpose: >-
+      S4; the preferred (right) side is blocked and the blocked side's rear quadrant is
+      cluttered (rule fixed before checking: clutter only behind-right, within 1.6 m of G1);
+      the worktable stands as in standard_table_clear (S2), so S4 differs from S2 only by
+      the added objects
+    expected: parking on G1's left
+    objects:
+      - {name: worktable, asset: table, forward: 0.75, left: -0.15, yaw_deg: 90}
+      - {name: right_panel, asset: privacy_curtain, forward: 0.0, left: -0.8, yaw_deg: 90}
+      - {name: rear_cabinet, asset: cabinet, forward: -1.3, left: -0.9, yaw_deg: 0}
+      - {name: rear_iv_pole, asset: iv_pole, forward: -1.2, left: -0.3, yaw_deg: 0}

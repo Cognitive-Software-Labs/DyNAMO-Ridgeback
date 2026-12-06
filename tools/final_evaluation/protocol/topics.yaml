@@ -42,8 +42,9 @@ common:
   - {topic: /r100_0001/measurements/target/mask, type: ridgeback_interfaces/msg/TargetMeasurements, qos: R V, source: "run_scenario.sh bag list"}
 isaac_only:
   - {topic: /r100_0001/ground_truth/pose, type: geometry_msgs/msg/PoseStamped, qos: "R V depth 10",
-     source: "ros_io.py:148-149, 286-297; isaac_runner.py:466-467; frame world, simulation-time stamp, every sensor frame (sensor_hz 40)"}
+     source: "ros_io.py:148-149, 286-297; isaac_runner.py:466-467; frame world, simulation-time stamp; measured 60 Hz in the Isaac smoke test of 2026-12-06 (9111 samples in 150 s, max gap 16.7 ms)"}
 not_recorded_in_bag:
   - {what: "camera_0 depth images", why: "about 0.6 MB per frame; saved only during LOCALIZE_G1 by localization_frame_saver.py"}
   - {what: "Gazebo model poses", why: "gz-transport only; gz_truth_logger.py writes gz_truth.csv (never published to ROS)"}
+  - {what: "Isaac entity poses (G1, scenario objects, robot rig)", why: "service /isaac_sim/get_entities_states, polled at 1 Hz by isaac_truth_logger.py into isaac_entities.csv (simulation-time stamps; G1 = stage pose of the fixed-base prim, labelled measured)"}
   - {what: "simulator contacts", why: "no contact system or contact sensor in any world or robot description (searched 2026-12-05)"}
