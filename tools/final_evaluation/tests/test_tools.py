@@ -563,6 +563,29 @@ def test_process_check_records_leftovers_and_new_daemons_without_signalling(tmp_
     assert integrity.process_problems(d, {'schema': 'final_eval_manifest/3'})[0][0].startswith('process_check.json missing')
 
 
+def test_integrity_warns_on_empty_or_failed_parameter_dumps(tmp_path):
+    """pilot-02: collision_monitor's dump was `ros__parameters: {}` with exit code 0 (its
+    GetParameters failed on an uninitialized parameter). Recorded as a warning, never a problem."""
+    import integrity
+    d = tmp_path / 'x'
+    (d / 'params').mkdir(parents=True)
+    assert integrity.parameter_dump_warnings(tmp_path / 'none') == []
+    good = '[WARN] noise\n/r100_0001/a:\n  ros__parameters:\n    use_sim_time: true\n'
+    cases = {'a': (good, '0'),
+             'collision_monitor': ('[WARN] noise\n/r100_0001/collision_monitor:\n  ros__parameters: {}\n', '0'),
+             'c': ('Node not found\n', '0'),
+             'd': (good, '124')}
+    for n, (text, rc) in cases.items():
+        (d / 'params' / f'{n}.yaml').write_text(text)
+        (d / 'params' / f'{n}.rc').write_text(rc + '\n')
+    w = integrity.parameter_dump_warnings(d)
+    assert len(w) == 3
+    assert any(m.startswith('parameter dump collision_monitor: node returned no parameters') for m in w)
+    assert any(m.startswith('parameter dump c: no parameters captured') for m in w)
+    assert any(m == 'parameter dump d: exit code 124' for m in w)
+    assert not any(m.startswith('parameter dump a:') for m in w)
+
+
 def test_process_check_runs_after_every_stub_teardown(tmp_path):
     _, r, _ = run_script(tmp_path, stub_env(tmp_path, TEST_LAUNCH_CMD='echo "-> MISSION_COMPLETE"; sleep 60'))
     res = json.load(open(tmp_path / 'D' / 'process_check.json'))

@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -98,6 +99,31 @@ def process_problems(d, manifest):
     return problems, warnings
 
 
+def parameter_dump_warnings(d):
+    """Parameter dumps (params/NODE.yaml, exit code in NODE.rc) that did not capture a node's
+    parameters. The ROS 2 CLI parameter dump exits 0 and writes `ros__parameters: {}` when the node's
+    GetParameters service fails as a whole, as Nav2's collision_monitor does while it holds a
+    declared-but-uninitialized parameter (pilot-02: 'FootprintApproach.max_points' is not
+    initialized). The dumps are provenance only (the installed configuration files are
+    fingerprinted in the manifest), so these are warnings. Pure on files."""
+    pdir = d / 'params'
+    if not pdir.is_dir():
+        return []
+    warnings = []
+    for f in sorted(pdir.glob('*.yaml')):
+        rc_file = f.with_suffix('.rc')
+        rc = rc_file.read_text().strip() if rc_file.exists() else None
+        text = f.read_text(errors='replace')
+        if rc not in (None, '0'):
+            warnings.append(f'parameter dump {f.stem}: exit code {rc}')
+        elif 'ros__parameters:' not in text:
+            warnings.append(f'parameter dump {f.stem}: no parameters captured (node not reached?)')
+        elif re.search(r'ros__parameters:\s*\{\s*\}', text):
+            warnings.append(f'parameter dump {f.stem}: node returned no parameters (empty dump; '
+                            'see the node log for a GetParameters failure)')
+    return warnings
+
+
 def check(run_dir, extracted=None):
     d = Path(run_dir)
     x = Path(extracted) if extracted else d / 'extracted'
@@ -124,6 +150,9 @@ def check(run_dir, extracted=None):
     for m in proc_w:
         Wn(m)
     res['process_check'] = ld.load_json(d / 'process_check.json')
+    res['parameter_dump_warnings'] = parameter_dump_warnings(d)
+    for m in res['parameter_dump_warnings']:
+        Wn(m)
     if ld.load_json(d / 'sim_watch.json') is None:
         P('sim_watch.json missing or unreadable')
     summary = ld.load_json(x / 'extract_summary.json')
