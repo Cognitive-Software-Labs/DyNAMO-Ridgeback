@@ -253,3 +253,27 @@ def test_localization_budget_is_simulated_time(manager_factory):
     assert m.state == MissionState.MISSION_FAILED
     assert m.last_issue.code == 'target_localization_timeout'
     assert 'simulation_clock' not in m.last_issue.reason
+
+
+def test_motion_evidence_restart_allowance_is_simulated_time(manager_factory, monkeypatch):
+    """Benchmark roomA_S4_s01 lost its plan to this allowance on host time (10 s, a few
+    simulated seconds at its RTF); the stationary interval it waits for accumulates in
+    simulated time. Odometry keeps arriving, each sample after a callback gap that restarts
+    the interval, and TF stays fresh, as in that run."""
+    from test_parking_mission_navigation import _delayed_sample
+    m, _ = feasible(simulated(manager_factory), monkeypatch, enabled=False)
+    # Map and target updates are not modelled here; their own node-time ages are not under test.
+    m.parking_max_target_age_s = m.parking_max_map_age_s = 1e6
+    sim0, wall0 = m.test_ros_ns, m._monotonic()
+    while m.state == MissionState.PARKING_PATH_FEASIBLE and m._monotonic() - wall0 < 90.0:
+        _delayed_sample(m)                     # +0.1 simulated s, +0.7 host s, restarted
+        m.tf_buffer.stamp_ns = m.test_ros_ns
+        m._phase_clock.now()
+        m.tick()
+        if m._monotonic() - wall0 <= 10.5:     # the old host allowance would have ended here
+            assert m.state == MissionState.PARKING_PATH_FEASIBLE
+    assert m.state == MissionState.PARKING_PLANNING_FAILED
+    assert m.last_issue.reason.startswith(
+        'motion_evidence_lost: restart allowance of 10.0 s expired without motion')
+    assert 'simulation_clock' not in m.last_issue.reason
+    assert (m.test_ros_ns - sim0) * 1e-9 == pytest.approx(10.0, abs=0.25)

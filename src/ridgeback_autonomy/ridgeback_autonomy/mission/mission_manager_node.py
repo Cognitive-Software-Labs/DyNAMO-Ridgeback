@@ -3214,12 +3214,14 @@ class MissionManagerNode(Node):
             # Synchronous path checks can delay odometry callbacks past the
             # evidence window; the interval then restarts without any motion.
             # Wait a bounded time for it to complete instead of discarding the plan.
+            # The interval accumulates in simulated time, so the allowance is a
+            # settlement budget on phase time like every other one (P2).
             if self._motion_restart_s is None:
-                self._motion_restart_s = wall_s
-            elif wall_s - self._motion_restart_s > self.motion_settlement_timeout_s:
+                self._motion_restart_s = self._phase_deadline(self.motion_settlement_timeout_s)
+            elif self._deadline_expired(self._motion_restart_s, 'motion evidence restart'):
                 return (f'motion_evidence_lost: restart allowance of '
                         f'{self.motion_settlement_timeout_s:.1f} s expired without motion; '
-                        f'now {self.motion.explain()}')
+                        f'now {self.motion.explain()}{self._phase_note()}')
         plan = self.parking_plan
         if plan is None:
             return 'plan_unavailable'
