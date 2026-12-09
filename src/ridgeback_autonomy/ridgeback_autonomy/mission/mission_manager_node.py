@@ -200,6 +200,14 @@ def _diag_route(path):
 # Longest gap between the explorer's repeated "exploration_complete" reports (s) that still
 # counts as one continuous report; it repeats them every 0.5 s while it stays without a goal.
 _SEARCH_COMPLETE_GAP_S = 2.0
+# P7: a closer-view search blocks the single-threaded executor; scans queued meanwhile are
+# only delivered after it. A staleness verdict right after the search is re-judged on later
+# ticks, against the same candidates and fresh scans, within these bounds (host clock: this
+# is sensor freshness, not mission-phase time).
+_CLOSER_VIEW_FRESH_MIN_POLLS = 2
+_CLOSER_VIEW_FRESH_MAX_POLLS = 10
+_CLOSER_VIEW_STALE_REASONS = ('lidar_stale', 'odometry_stale')
+_CLOSER_VIEW_POSE_TOLERANCE = (0.03, 0.03)   # m, rad: the robot stood still meanwhile
 
 # Planning failures that more mapping around G1 can resolve.
 _EXPLORABLE_PLANNING_FAILURES = ('no_free_donut_cells', 'no_valid_candidate',
@@ -742,6 +750,7 @@ class MissionManagerNode(Node):
             setattr(self, name, value)
         self.g1_viewpoint_max_moves = int(self.get_parameter('g1_viewpoint_max_moves').value)
         self._viewpoint_moves = 0
+        self._closer_view_pending = None   # P7: a closer view waiting for fresh scans
         if self.g1_reobservation_camera_range_m < self.g1_reobservation_trigger_range_m:
             raise ValueError('g1_reobservation_camera_range_m must not be below the trigger range')
         self.facing_sectors_rad = tuple(math.radians(float(self.get_parameter(name).value)) for name in (
@@ -1076,6 +1085,9 @@ class MissionManagerNode(Node):
             # The steady-clock tick keeps the step back's LiDAR check running if scans stop.
             if (self.state == MissionState.RETURNING_TO_OBSERVATION
                     and self._step_back_route is not None and self._check_step_back_clearance()):
+                return
+            if self.state == MissionState.RETURNING_TO_OBSERVATION and self._closer_view_pending:
+                self._poll_closer_view(now_s)
                 return
             if self.state == MissionState.RETURNING_TO_OBSERVATION:
                 if self._deadline_expired(self._nav_deadline_s, 'observation return'):
@@ -1460,6 +1472,7 @@ class MissionManagerNode(Node):
             self._depth_frames.clear()
             self._observation_pose = self._observation_goal = None
             self._observation_reliable, self._last_view, self._after_stop = False, None, None
+            self._closer_view_pending = None
             self._observation_view = (False, None)
             self._observation_fallback = False
             self._observation_check_pending = False
@@ -2168,6 +2181,7 @@ class MissionManagerNode(Node):
             return False
         previous = self.state
         self.state = new_state
+        self._closer_view_pending = None   # P7: a deferred closer view belongs to one state visit
         transition = StateTransition(
             previous=previous,
             current=new_state,
@@ -4102,13 +4116,9 @@ class MissionManagerNode(Node):
             detail = (f'{how}; that pose gave no reliable view of G1 '
                       f'({self._observation_view_text()}): not returning there')
             closer = self._closer_view(detail)
-            if closer is True:
+            if closer is True or closer == 'deferred':
                 return
-            detail = f'{detail}; no closer view: {closer}'
-            self.get_logger().error(f'G1 cannot be relocalized: {detail}')
-            if self._give_up_parking('g1_relocalization_failed', detail):
-                return
-            self._fail_terminal('g1_relocalization_failed', detail)
+            self._no_closer_view(detail, closer)
             return
         self._observation_goal = goal
         self._observation_fallback = goal is not self._observation_pose
@@ -4116,10 +4126,37 @@ class MissionManagerNode(Node):
         self._publish_state(f'{note}; {how}', event=event)
         self._set_goal_tolerance(self.observation_tolerance, self._send_observation_goal)
 
+    def _no_closer_view(self, detail, closer):
+        detail = f'{detail}; no closer view: {closer}'
+        self.get_logger().error(f'G1 cannot be relocalized: {detail}')
+        if self._give_up_parking('g1_relocalization_failed', detail):
+            return
+        self._fail_terminal('g1_relocalization_failed', detail)
+
     def _closer_view(self, why):
         """Move to a closer view of G1 (g1_viewpoint.py) along a straight route that is free for
         the swept footprint in the planning grid and clear in both live scans, watched by them
-        like the step back. True when started, else why not."""
+        like the step back. True when started, 'deferred' while the live check waits for
+        scans the search itself held up (P7), else why not."""
+        context = self._closer_view_candidates()
+        if isinstance(context, str):
+            return context
+        result = self._closer_view_select(context, why)
+        if result != 'deferred':
+            return result
+        now_s = self._monotonic()
+        self._closer_view_pending = {'why': why, 'context': context, 'state': self.state,
+                                     'since_s': now_s, 'polls': 0, 'searches': 1}
+        self.get_logger().warning(
+            f'Closer view: live check {context["problem"]} right after the viewpoint search; '
+            'judging the same candidates again on fresh scans')
+        self._diag('closer_view_deferred', lambda: {'problem': context['problem'],
+                                                     'candidates': len(context['candidates'])})
+        return 'deferred'
+
+    def _closer_view_candidates(self):
+        """The planning-grid part of the closer-view search (blocking): its candidates and the
+        inputs they were computed from, or why there are none."""
         if self._viewpoint_moves >= self.g1_viewpoint_max_moves:
             return f'{self._viewpoint_moves} closer-view moves already made'
         robot, view, target = self._current_robot_pose(), self._camera_view(), self.target_position
@@ -4145,7 +4182,15 @@ class MissionManagerNode(Node):
         if not candidates:
             return 'no viewpoint 1.5-3.0 m from G1 with a known free sight line and a free footprint' + (
                 '' if self.passages.enabled else ' and straight route')
-        problem, viewpoint = None, None
+        return {'candidates': candidates, 'robot': tuple(robot[:3]), 'view': view, 'g1': g1,
+                'target': target, 'map': self.latest_map, 'live_gap': live_gap, 'problem': None}
+
+    def _closer_view_select(self, context, why, *, may_defer=True):
+        """The live part: the first candidate whose straight route is clear in current scans,
+        else Nav2's route; True when started. 'deferred' when the scans or odometry are only
+        stale (``may_defer``); every other refusal is returned as before."""
+        candidates, g1, live_gap = context['candidates'], context['g1'], context['live_gap']
+        problem, viewpoint, check = None, None, None
         for candidate in [c for c in candidates if c.route is not None][:5]:
             check = self._lidar_clearance(lambda _robot, r=candidate.route: r, g1, live_gap)
             problem = check.reason if isinstance(check, ClearanceResult) else check
@@ -4155,6 +4200,9 @@ class MissionManagerNode(Node):
             if not isinstance(check, ClearanceResult):
                 break                          # stale or missing scans: no route can pass
         if viewpoint is None and problem is not None and not isinstance(check, ClearanceResult):
+            if may_defer and problem.startswith(_CLOSER_VIEW_STALE_REASONS):
+                context['problem'] = problem
+                return 'deferred'
             return f'lidar_clearance: {problem}'
         if viewpoint is None:
             # No straight route: Nav2 plans the way, any narrow passage crossed by the shared
@@ -4162,6 +4210,7 @@ class MissionManagerNode(Node):
             viewpoint = next((c for c in candidates if c.route is None), None)
             if viewpoint is None:
                 return f'lidar_clearance: {problem}'
+        view = context['view']
         self._viewpoint_moves += 1
         before = math.hypot(g1[0] - view[0], g1[1] - view[1])
         by = 'straight' if viewpoint.route is not None else 'Nav2, narrow passages protected'
@@ -4180,6 +4229,61 @@ class MissionManagerNode(Node):
         self._publish_state(how, event='g1_viewpoint')
         self._set_goal_tolerance(self.observation_tolerance, self._send_observation_goal)
         return True
+
+    def _closer_view_inputs_changed(self, context):
+        """Why the candidates no longer fit the current inputs, or None."""
+        robot, target = self._current_robot_pose(), self.target_position
+        if robot is None or target is None:
+            return 'robot pose or G1 estimate unavailable'
+        r0 = context['robot']
+        if (math.hypot(robot[0] - r0[0], robot[1] - r0[1]) > _CLOSER_VIEW_POSE_TOLERANCE[0]
+                or abs(normalize_angle(robot[2] - r0[2])) > _CLOSER_VIEW_POSE_TOLERANCE[1]):
+            return 'robot moved'
+        if target is not context['target'] or (target.map_x_m, target.map_y_m) != context['g1']:
+            return 'G1 estimate changed'
+        if self.latest_map is not context['map']:
+            return 'map updated'
+        return None
+
+    def _poll_closer_view(self, now_s):
+        """P7: re-judge a deferred closer view on scans delivered since the search, against
+        current inputs. Fresh and clear: start it. Inputs changed: search once more. Still
+        stale after the bound: the terminal refusal it would have been without the wait."""
+        pending = self._closer_view_pending
+        if self.state != pending['state'] or self._nav_goal_generation is not None:
+            self._closer_view_pending = None
+            return
+        pending['polls'] += 1
+        why, context = pending['why'], pending['context']
+        bound_reached = ((pending['polls'] >= _CLOSER_VIEW_FRESH_MIN_POLLS
+                          and now_s - pending['since_s'] > 2.0 * self.clearance_limits.scan_max_age_s)
+                         or pending['polls'] >= _CLOSER_VIEW_FRESH_MAX_POLLS)
+        changed = self._closer_view_inputs_changed(context)
+        if changed is not None:
+            if pending['searches'] >= 2:
+                self._closer_view_pending = None
+                self._no_closer_view(why, f'{changed} while waiting for fresh scans')
+                return
+            fresh = self._closer_view_candidates()      # blocking again: judged on a later tick
+            pending['searches'] += 1
+            if isinstance(fresh, str):
+                self._closer_view_pending = None
+                self._no_closer_view(why, fresh)
+                return
+            fresh['problem'] = f'search repeated ({changed})'
+            pending['context'], pending['since_s'], pending['polls'] = fresh, now_s, 0
+            return
+        result = self._closer_view_select(context, why, may_defer=not bound_reached)
+        if result == 'deferred':
+            return
+        self._closer_view_pending = None
+        self._diag('closer_view_rejudged', lambda: {
+            'polls': pending['polls'], 'searches': pending['searches'],
+            'waited_s': round(now_s - pending['since_s'], 3),
+            'result': 'started' if result is True else result})
+        if result is not True:
+            self._no_closer_view(why, f'{result} (after {pending["polls"]} checks over '
+                                      f'{now_s - pending["since_s"]:.2f} s for fresh scans)')
 
     def _send_relocalization_view(self):
         self._send_retry_observation('stopped after mapping around G1', 'relocalization')
