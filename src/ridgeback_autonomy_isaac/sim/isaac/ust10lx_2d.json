@@ -10,7 +10,15 @@
     "Note: real min range is 0.06 m (plan text said 0.05 - datasheet wins).",
     "Internally render a full rotary cloud; ros_io clips to +/-135 degrees.",
     "This avoids missing sectors in Isaac 6.1's clipped rotary output.",
-    "Tick and scan rates match for complete-scan accumulation."
+    "Tick and scan rates match for complete-scan accumulation.",
+    "minDistBetweenEchosM must be authored: Isaac 6.1 drops every return closer",
+    "than max(nearRangeM, minDistBetweenEchosM), and the schema default of",
+    "minDistBetweenEchosM is 0.4 m. Left unauthored it hid everything inside",
+    "0.40 m of each laser (measured 2026-12-09 on an isolated sensor bench and",
+    "in the full stack: a pole at 0.10-0.35 m from either laser was absent from",
+    "the raw cloud, the scan and the merged scan; with 0.06 it is in all three).",
+    "With maxReturns 1 there is no second echo to separate, so it is set to",
+    "nearRangeM and the datasheet minimum range is the only near limit."
   ],
   "attributes": {
     "omni:sensor:tickRate": 40.0,
@@ -25,6 +33,7 @@
     "omni:sensor:Core:validEndAzimuthDeg": 360.0,
     "omni:sensor:Core:startAzimuthOffsetDeg": 0.0,
     "omni:sensor:Core:nearRangeM": 0.06,
+    "omni:sensor:Core:minDistBetweenEchosM": 0.06,
     "omni:sensor:Core:farRangeM": 10.0,
     "omni:sensor:Core:rangeAccuracyM": 0.04,
     "omni:sensor:Core:rangeResolutionM": 0.001,

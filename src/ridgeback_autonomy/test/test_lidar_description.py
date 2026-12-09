@@ -149,6 +149,28 @@ def test_isaac_sensor_spec_matches_the_raw_scan_contract(gazebo_sdf: ET.Element)
         assert float(resolution.text) == pytest.approx(core('rangeResolutionM'))
 
 
+def test_isaac_near_limit_is_the_datasheet_minimum_range() -> None:
+    """Isaac 6.1 drops returns closer than max(nearRangeM, minDistBetweenEchosM).
+
+    The schema default of minDistBetweenEchosM is 0.4 m; left unauthored it hid
+    everything within 0.40 m of each laser (Phase 2 bench, 2026-12-09). The
+    profile and both baked robot prims must author it no larger than nearRangeM.
+    """
+    attributes = json.loads(ISAAC_LIDAR_SPEC.read_text(encoding='utf-8'))['attributes']
+    near = attributes['omni:sensor:Core:nearRangeM']
+    echo = attributes.get('omni:sensor:Core:minDistBetweenEchosM')
+    assert echo is not None, 'minDistBetweenEchosM unauthored: Isaac would use 0.4 m'
+    assert echo <= near
+    assert near == pytest.approx(RAW_RANGE_MIN)
+
+    robot_usd = (ISAAC_LIDAR_SPEC.parent / 'usd' / 'robots' / 'ridgeback_r100'
+                 / 'ridgeback_r100.usda').read_text(encoding='utf-8')
+    assert robot_usd.count(
+        f'float omni:sensor:Core:minDistBetweenEchosM = {echo:g}') == len(LIDARS)
+    assert robot_usd.count(
+        f'float omni:sensor:Core:nearRangeM = {near:g}') == len(LIDARS)
+
+
 def test_only_the_hokuyo_ust_gets_the_ust10lx_simulation() -> None:
     sensors = pytest.importorskip('clearpath_generator_common.description.sensors')
     lidars = pytest.importorskip('clearpath_config.sensors.types.lidars_2d')

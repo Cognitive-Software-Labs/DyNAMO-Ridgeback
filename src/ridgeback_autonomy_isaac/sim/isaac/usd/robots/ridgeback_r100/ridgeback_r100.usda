@@ -139,6 +139,7 @@ def Xform "tn__r1000001_bC" (
                             float omni:sensor:Core:farRangeM = 10
                             token omni:sensor:Core:intensityProcessing = "NORMALIZATION"
                             uint omni:sensor:Core:maxReturns = 1
+                            float omni:sensor:Core:minDistBetweenEchosM = 0.06
                             float omni:sensor:Core:nearRangeM = 0.06
                             uint omni:sensor:Core:numberOfChannels = 1
                             uint omni:sensor:Core:numberOfEmitters = 1
@@ -197,6 +198,7 @@ def Xform "tn__r1000001_bC" (
                             float omni:sensor:Core:farRangeM = 10
                             token omni:sensor:Core:intensityProcessing = "NORMALIZATION"
                             uint omni:sensor:Core:maxReturns = 1
+                            float omni:sensor:Core:minDistBetweenEchosM = 0.06
                             float omni:sensor:Core:nearRangeM = 0.06
                             uint omni:sensor:Core:numberOfChannels = 1
                             uint omni:sensor:Core:numberOfEmitters = 1
