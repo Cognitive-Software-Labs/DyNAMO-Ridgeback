@@ -147,7 +147,9 @@ def test_an_unknown_heading_from_close_steps_back_once_and_uses_the_new_heading(
     assert g1_range(m, *goal[:2]) == pytest.approx(1.6, abs=0.01)
     bearing = math.atan2(m.target_position.map_y_m - goal[1], m.target_position.map_x_m - goal[0])
     assert abs(math.remainder(goal[2] - bearing, 2 * math.pi)) < 1e-6
-    assert m._nav_deadline_s == pytest.approx(m._monotonic() + m.g1_reobservation_timeout_s)
+    assert m._nav_deadline_s.kind == 'phase'      # mission-phase time (phase_clock.py)
+    assert m._nav_deadline_s.budget_s == pytest.approx(m.g1_reobservation_timeout_s)
+    assert m._nav_deadline_s.phase0 == pytest.approx(m._monotonic())   # host clock off sim
     m.tick()                                         # clear scans: the step goes on
     assert m.state == MissionState.RETURNING_TO_OBSERVATION and handle.cancels == 0
     navigation_result(m.navigation_client)

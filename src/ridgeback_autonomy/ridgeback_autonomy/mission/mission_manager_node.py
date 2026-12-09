@@ -56,6 +56,7 @@ from ridgeback_localization.contracts import (
     MASK_MEASUREMENTS_TOPIC,
     RAW_DETECTIONS_TOPIC,
 )
+from ridgeback_autonomy.mission.phase_clock import BACKSTOP, STALLED, Deadline, PhaseClock
 from ridgeback_autonomy.mission.target_detection import (
     RELOCALIZATION_DETECTION_THRESHOLD,
     TargetDetectionAdapter,
@@ -348,6 +349,7 @@ class MissionManagerNode(Node):
         goal_checker_client=None,
         resume_client=None,
         monotonic=time.monotonic,
+        phase_clock=None,
         parameter_overrides=None,
     ) -> None:
         super().__init__(
@@ -464,6 +466,10 @@ class MissionManagerNode(Node):
         self.declare_parameter('motion_stable_s', 2.0)
         self.declare_parameter('motion_max_odom_age_s', 0.5)
         self.declare_parameter('motion_settlement_timeout_s', 10.0)
+        # Mission-phase deadlines run on simulated time with use_sim_time (phase_clock.py).
+        # Host-clock backstops: budget / this factor, and this long without /clock progress.
+        self.declare_parameter('mission_phase_min_real_time_factor', 0.1)
+        self.declare_parameter('mission_phase_clock_stall_s', 30.0)
         self.declare_parameter('parking_path_timeout_s', 3.0)
         self.declare_parameter('parking_path_batch_timeout_s', 10.0)
         self.declare_parameter('parking_path_candidates_per_class', 6)
@@ -594,6 +600,20 @@ class MissionManagerNode(Node):
             if not math.isfinite(value) or value <= 0.0:
                 raise ValueError(f'{name} must be finite and positive')
             setattr(self, name, value)
+        self.phase_min_rtf = float(self.get_parameter('mission_phase_min_real_time_factor').value)
+        if not 0.0 < self.phase_min_rtf <= 1.0:
+            raise ValueError('mission_phase_min_real_time_factor must be within (0, 1]')
+        self.phase_stall_s = float(self.get_parameter('mission_phase_clock_stall_s').value)
+        if not math.isfinite(self.phase_stall_s) or self.phase_stall_s <= 0.0:
+            raise ValueError('mission_phase_clock_stall_s must be finite and positive')
+        self._phase_clock = phase_clock if phase_clock is not None else PhaseClock(
+            lambda: self.get_clock().now().nanoseconds, self._monotonic,
+            simulated=bool(self.get_parameter('use_sim_time').value))
+        self._clock_backstops = []
+        self.get_logger().info(
+            'Mission-phase deadlines on ' + ('simulated time (host backstops: budget / '
+            f'{self.phase_min_rtf:g}, {self.phase_stall_s:g} s without /clock progress)'
+            if self._phase_clock.simulated else 'the host monotonic clock'))
 
         self.tf_buffer = tf_buffer if tf_buffer is not None else Buffer(node=self)
         self.tf_listener = (
@@ -825,6 +845,7 @@ class MissionManagerNode(Node):
         if not math.isfinite(self.search_exhausted_confirm_s) or self.search_exhausted_confirm_s <= 0:
             raise ValueError('search_exhausted_confirm_s must be finite and positive')
         self._search_complete_since_s = self._search_complete_last_s = None
+        self._search_complete_since_phase = None
         self._search_exhausted = None
         self._g1_exploration_started_s = None
         self.g1_exploration_result = None
@@ -1057,9 +1078,10 @@ class MissionManagerNode(Node):
                     and self._step_back_route is not None and self._check_step_back_clearance()):
                 return
             if self.state == MissionState.RETURNING_TO_OBSERVATION:
-                if self._nav_deadline_s is not None and now_s >= self._nav_deadline_s:
+                if self._deadline_expired(self._nav_deadline_s, 'observation return'):
                     self._cancel_navigation_goal()
-                    self._navigation_finished(False, 'observation pose deadline expired')
+                    self._navigation_finished(False, 'observation pose deadline expired'
+                                              + self._phase_note())
                 return
             if self.state == MissionState.SETTLING_MOTION:
                 now_ns = self.get_clock().now().nanoseconds
@@ -1077,10 +1099,11 @@ class MissionManagerNode(Node):
                             return
                     self.get_logger().info('Physical motion settled; starting fresh target localization')
                     self._start_localization('fresh odometry confirms physical motion settled')
-                elif now_s >= self._motion_deadline_s:
+                elif self._deadline_expired(self._motion_deadline_s, 'motion settlement'):
                     self.last_issue = MissionIssue(FailureClass.TERMINAL,
-                        'motion_settlement_timeout', self.motion.explain())
-                    self._transition(MissionState.MOTION_SETTLEMENT_FAILED, self.motion.explain())
+                        'motion_settlement_timeout', self.motion.explain() + self._phase_note())
+                    self._transition(MissionState.MOTION_SETTLEMENT_FAILED,
+                                     self.motion.explain() + self._phase_note())
                 return
             if self.state == MissionState.PARKING_CANDIDATES_READY:
                 if self.motion.ready(self.get_clock().now().nanoseconds, now_s):
@@ -1091,9 +1114,10 @@ class MissionManagerNode(Node):
                     self._transition(MissionState.EVALUATING_PARKING_PATHS,
                                      'fresh post-planning odometry confirms motion settled')
                     self._next_path()
-                elif now_s >= self._motion_deadline_s:
+                elif self._deadline_expired(self._motion_deadline_s, 'post-planning motion settlement'):
                     self._fail_planning('motion_settlement_timeout',
-                        f'post-planning motion evidence unavailable: {self.motion.explain()}')
+                        f'post-planning motion evidence unavailable: {self.motion.explain()}'
+                        + self._phase_note())
                 return
             if self.state in (MissionState.EVALUATING_PARKING_PATHS, MissionState.PARKING_PATH_FEASIBLE):
                 reason = self._plan_invalid_reason()
@@ -1138,7 +1162,7 @@ class MissionManagerNode(Node):
             if (
                 self.state == MissionState.LOCALIZE_G1
                 and self._localization_deadline_s is not None
-                and now_s >= self._localization_deadline_s
+                and self._deadline_expired(self._localization_deadline_s, 'target localization')
             ):
                 if self._observation_fallback:
                     self._localization_deadline_s = None
@@ -1149,7 +1173,7 @@ class MissionManagerNode(Node):
                 unverified = (self.last_issue is not None
                               and self.last_issue.code == 'target_position_unverified')
                 detail = (f'; G1 position not verified in depth: {self.last_issue.reason}'
-                          if unverified else '')
+                          if unverified else '') + self._phase_note()
                 if self._give_up_parking('target_localization_timeout',
                                          f'G1 not relocalized for the next parking attempt{detail}'):
                     self._localization_deadline_s = None
@@ -1350,7 +1374,7 @@ class MissionManagerNode(Node):
                     'Generic target position is not a validated G1 foot midpoint; '
                     'planning uses the larger keep-out margin'
                 )
-                self._planning_deadline_s = self._monotonic() + self.parking_input_timeout_s
+                self._planning_deadline_s = self._phase_deadline(self.parking_input_timeout_s)
                 if self._step_back_before_planning():
                     return
                 # A later relocalization falls back to the latest pose G1 was localized and
@@ -1740,7 +1764,7 @@ class MissionManagerNode(Node):
                 self._set_goal_tolerance(self.observation_tolerance, self._send_observation_goal)
             return
         self.motion.reset()
-        self._motion_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+        self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
         self._transition(MissionState.SETTLING_MOTION,
                          f'{reason}; waiting for physical motion settlement')
 
@@ -1981,7 +2005,7 @@ class MissionManagerNode(Node):
         if ok:
             self.g1_reobservation['outcome'] = 'reached'
             self.motion.reset()
-            self._motion_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+            self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
             self._observation_check_pending = False
             self._transition(MissionState.SETTLING_MOTION,
                              'step back reached; waiting for physical motion settlement')
@@ -2003,15 +2027,16 @@ class MissionManagerNode(Node):
             self._step_back_stopping = False
             self._nav_deadline_s = None
             self.motion.reset()
-            self._motion_deadline_s = now_s + self.motion_settlement_timeout_s
+            self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
             self._observation_check_pending = False
             self._transition(MissionState.SETTLING_MOTION,
                              'stopped after the step back ended early; localizing G1 from here')
             self._restore_shared_tolerance('the step back')
-        elif self._nav_deadline_s is not None and now_s >= self._nav_deadline_s:
+        elif self._deadline_expired(self._nav_deadline_s, 'stop confirmation after the step back'):
             self._step_back_stopping = False
             self._nav_deadline_s = None
-            self.last_issue = MissionIssue(FailureClass.TERMINAL, 'stop_not_confirmed', self.motion.explain())
+            self.last_issue = MissionIssue(FailureClass.TERMINAL, 'stop_not_confirmed',
+                                           self.motion.explain() + self._phase_note())
             self._transition(MissionState.MISSION_FAILED,
                              f'no confirmed stop after the step back ended: {self.motion.explain()}')
 
@@ -2105,7 +2130,7 @@ class MissionManagerNode(Node):
         self._last_view = None
         self.localization_adapter.reset()
         self._clear_recoverable_issue()
-        self._localization_deadline_s = self._monotonic() + self.localization_timeout_s
+        self._localization_deadline_s = self._phase_deadline(self.localization_timeout_s)
         self._transition(MissionState.LOCALIZE_G1, reason)
 
     def _remember_association(
@@ -2270,6 +2295,46 @@ class MissionManagerNode(Node):
         }
         self.state_publisher.publish(String(data=json.dumps(payload, sort_keys=True)))
 
+    # Mission-phase deadlines (phase_clock.py). Communication, cancellation, freshness and
+    # watchdog timeouts stay on the host clock; see SIMULATION_CLOCK_IMPLEMENTATION.md.
+
+    def _phase_deadline(self, budget_s):
+        return Deadline(self._phase_clock, budget_s, min_rtf=self.phase_min_rtf,
+                        stall_s=self.phase_stall_s)
+
+    def _wall_deadline(self, budget_s):
+        return Deadline.wall(self._phase_clock, budget_s)
+
+    def _deadline_expired(self, deadline, label):
+        """True once ``deadline`` (None: never) has expired. A host-clock backstop expiry is
+        handled by the caller exactly like the phase timeout it guards, and is reported
+        here as an infrastructure event (log, state, diagnostics)."""
+        if deadline is None:
+            return False
+        kind = deadline.expired()
+        if kind is None:
+            return False
+        self._last_expiry = kind
+        if kind in (BACKSTOP, STALLED):
+            info = {'label': label, 'expiry': kind, **deadline.describe(),
+                    'clock': self._phase_clock.summary()}
+            self._clock_backstops.append(info)
+            note = ('simulation_clock_backstop: host time reached budget / '
+                    f'{self.phase_min_rtf:g}' if kind == BACKSTOP else
+                    'simulation_clock_stalled: no /clock progress for '
+                    f'{self.phase_stall_s:g} s')
+            self.get_logger().error(f'{label}: {note} ({info})')
+            self._publish_state(f'{label}: {note}', event='simulation_clock_backstop')
+            self._diag('phase_clock_backstop', lambda: dict(info))
+        return True
+
+    def _phase_note(self):
+        """Suffix for a timeout reason when the last expiry was a host-clock backstop."""
+        kind = getattr(self, '_last_expiry', None)
+        if kind not in (BACKSTOP, STALLED):
+            return ''
+        return f' [{"simulation_clock_backstop" if kind == BACKSTOP else "simulation_clock_stalled"}]'
+
     def _diag(self, event: str, build=None, **fields) -> None:
         """Publish one evaluation record; diagnostic only.
 
@@ -2287,6 +2352,8 @@ class MissionManagerNode(Node):
             record = {'event': event, 'seq': self._diag_seq,
                       'stamp_ns': self.get_clock().now().nanoseconds, 'wall_ns': time.time_ns(),
                       'monotonic_s': self._monotonic(),
+                      'phase_s': (self._phase_clock.now() if getattr(self, '_phase_clock', None)
+                                  is not None else None),
                       'state': None if state is None else state.name,
                       'planning_round': getattr(self, '_diag_round', 0),
                       'route_batch': getattr(self, '_diag_batch', 0),
@@ -2549,14 +2616,14 @@ class MissionManagerNode(Node):
                 # A stale or wrong-frame target cannot improve by waiting.
                 waitable = {'map_unavailable', 'map_stale', 'robot_pose_unavailable',
                             'robot_pose_stale'}
-                expired = (self._planning_deadline_s is not None
-                           and now_s >= self._planning_deadline_s)
+                expired = self._deadline_expired(self._planning_deadline_s, 'parking inputs')
                 if set(reasons) <= waitable and not expired:
                     # Waiting is not an error; report it without raising an issue.
                     self.get_logger().debug(f'Parking inputs pending: {reasons}')
                     self._publish_state(', '.join(reasons), event='planning_pending')
                     return
-                self._fail_planning('parking_inputs_invalid', ', '.join(reasons))
+                self._fail_planning('parking_inputs_invalid',
+                                    ', '.join(reasons) + (self._phase_note() if expired else ''))
                 return
 
             approach = self.approach_pose or robot[:3]
@@ -2609,7 +2676,7 @@ class MissionManagerNode(Node):
             # Geometry runs synchronously: odometry may be queued while this
             # callback works. Yield and require new real stop evidence if stale.
             if not self.motion.ready(self.get_clock().now().nanoseconds, self._monotonic()):
-                self._motion_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+                self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
                 self.get_logger().info(
                     'Waiting for fresh post-planning odometry before path evaluation')
                 return
@@ -3564,7 +3631,7 @@ class MissionManagerNode(Node):
             Parameter(name=f'{self.goal_checker_plugin}.{name}', value=ParameterValue(
                 type=ParameterType.PARAMETER_DOUBLE, double_value=float(value)))
             for name, value in zip(('xy_goal_tolerance', 'yaw_goal_tolerance'), tolerance)]
-        self._nav_deadline_s = self._monotonic() + 5.0
+        self._nav_deadline_s = self._wall_deadline(5.0)   # parameter service: communication
         self._nav_pending_tolerance = on_done
         self._last_goal_tolerance = tuple(float(v) for v in tolerance)
 
@@ -3592,7 +3659,7 @@ class MissionManagerNode(Node):
             return
         if protected and self.passages.enabled:
             self._protected_nav = {'pose': tuple(pose), 'state': self.state,
-                                   'deadline': self._monotonic() + timeout_s}
+                                   'deadline': self._phase_deadline(timeout_s)}
             self._nav_deadline_s = self._protected_nav['deadline']
             self.passage_host.tolerance = self._last_goal_tolerance
             if self.passages.navigate(pose[:2], None):
@@ -3605,12 +3672,13 @@ class MissionManagerNode(Node):
             return
         goal = NavigateToPose.Goal()
         goal.pose = self._pose_stamped(*pose)
-        self._send_goal(self.navigation_client, goal, self._monotonic() + timeout_s,
+        self._send_goal(self.navigation_client, goal, self._phase_deadline(timeout_s),
                         f'NavigateToPose x={pose[0]:.3f}, y={pose[1]:.3f}, yaw={pose[2]:.3f}')
 
     def _send_goal(self, client, goal, deadline_s, label, *, passage_leg=False):
         """Send one goal through the single owned slot (NavigateToPose, or a crossing's
-        FollowPath or BackUp leg); its terminal result releases it."""
+        FollowPath or BackUp leg); its terminal result releases it. ``deadline_s`` is a
+        mission-phase Deadline (phase_clock.py)."""
         self._nav_generation += 1
         generation = self._nav_generation
         self._nav_goal_generation, self._nav_handle = generation, None
@@ -3785,7 +3853,7 @@ class MissionManagerNode(Node):
                     self.get_logger().warning(f'Turn toward the confirmed G1 detection failed: {detail}; '
                                               'localizing from here')
                 self.motion.reset()
-                self._motion_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+                self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
                 self._transition(MissionState.SETTLING_MOTION,
                                  'turn toward G1 finished; waiting for physical motion settlement')
                 self._restore_shared_tolerance('the turn toward G1')
@@ -3803,7 +3871,7 @@ class MissionManagerNode(Node):
                                  f'could not return to the G1 observation pose: {detail}')
             else:
                 self.motion.reset()
-                self._motion_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+                self._motion_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
                 self._observation_check_pending = True
                 self._transition(MissionState.SETTLING_MOTION,
                                  'observation pose reached; waiting for physical motion settlement')
@@ -3835,7 +3903,7 @@ class MissionManagerNode(Node):
             # Require fresh evidence that the robot has stopped before the wait.
             self.motion.reset()
             self._parked_settled_ns = None
-            self._nav_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+            self._nav_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
             self._transition(MissionState.PARKED, 'final parking pose reached; waiting for stop')
         elif self.state == MissionState.RETURNING_TO_START and self._departure_route is not None:
             self._end_departure(ok, detail)
@@ -3884,16 +3952,17 @@ class MissionManagerNode(Node):
                     self._check_timeout_return()
                 else:
                     self._send_shared_return()
-            elif now_s >= self._nav_deadline_s:
+            elif self._deadline_expired(self._nav_deadline_s, 'stop confirmation after the parking veto'):
                 self._return_after_stop = False
                 self._nav_deadline_s = None
                 if self._timeout_return_pending:
                     self._timeout_return_refused(f'stop not confirmed: {self.motion.explain()}')
                     return
                 self.last_issue = MissionIssue(FailureClass.TERMINAL, 'stop_not_confirmed',
-                                               self.motion.explain())
+                                               self.motion.explain() + self._phase_note())
                 self._transition(MissionState.MISSION_FAILED,
-                                 f'no confirmed stop after the parking veto: {self.motion.explain()}')
+                                 f'no confirmed stop after the parking veto: {self.motion.explain()}'
+                                 + self._phase_note())
             return
         if self.state == MissionState.RETURNING_TO_START and self._timeout_return_pending:
             if self._home_route_deadline_s is not None and now_s >= self._home_route_deadline_s:
@@ -3911,8 +3980,8 @@ class MissionManagerNode(Node):
                         'waited_sim_s': (now_ns - self._parked_settled_ns) * 1e-9})
                     self._start_departure()
                 elif self._departure_wait_deadline_s is None:
-                    self._departure_wait_deadline_s = now_s + self.motion_settlement_timeout_s
-                elif now_s >= self._departure_wait_deadline_s:
+                    self._departure_wait_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
+                elif self._deadline_expired(self._departure_wait_deadline_s, 'stop evidence after the parking wait'):
                     self._departure_wait_deadline_s = None
                     self._diag('wait_end', lambda: {
                         'stop_evidence_at_end': False, 'parked_settled_ns': self._parked_settled_ns,
@@ -3931,14 +4000,14 @@ class MissionManagerNode(Node):
             self._diag('wait_start', lambda: {'configured_wait_s': self.parking_wait_s,
                                               'parked_settled_ns': self._parked_settled_ns})
             return
-        if self._nav_deadline_s is None or now_s < self._nav_deadline_s:
+        if not self._deadline_expired(self._nav_deadline_s, f'{self.state.name} navigation'):
             return
         if self._nav_pending_tolerance is not None:
             on_done, self._nav_pending_tolerance = self._nav_pending_tolerance, None
             self._nav_generation += 1   # ignore a late parameter response
             on_done(False)
             return
-        detail = f'{self.state.name} deadline expired'
+        detail = f'{self.state.name} deadline expired' + self._phase_note()
         if self.state in _PARKING_LEGS:
             self._abandon_navigation(detail)
             return
@@ -4015,7 +4084,7 @@ class MissionManagerNode(Node):
                 self._start_departure(then)
             else:
                 then()
-        elif self._nav_deadline_s is not None and now_s >= self._nav_deadline_s:
+        elif self._deadline_expired(self._nav_deadline_s, 'stop confirmation after the failed attempt'):
             self._retry_after_stop = False
             self._nav_deadline_s = None
             after = ('mapping around G1' if self._after_stop == self._send_relocalization_view
@@ -4302,7 +4371,7 @@ class MissionManagerNode(Node):
                                            self.departure['outcome'])
             self._transition(MissionState.MISSION_FAILED,
                              f'departure from G1 {self.departure["outcome"]}; stopped there')
-        elif self._nav_deadline_s is not None and now_s >= self._nav_deadline_s:
+        elif self._deadline_expired(self._nav_deadline_s, 'stop confirmation after the departure'):
             self._departure_stopping = False
             self._nav_deadline_s = None
             self.last_issue = MissionIssue(FailureClass.TERMINAL, 'stop_not_confirmed', self.motion.explain())
@@ -4311,7 +4380,7 @@ class MissionManagerNode(Node):
 
     def _settle_before_return(self):
         self.motion.reset()
-        self._nav_deadline_s = self._monotonic() + self.motion_settlement_timeout_s
+        self._nav_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
 
     # Live LiDAR clearance during the two parking legs.
 
@@ -4590,7 +4659,8 @@ class MissionManagerNode(Node):
                                       MissionState.EVALUATING_PARKING_PATHS)):
             return False
         now_s = self._monotonic()
-        if self._g1_exploration_deadline_s is not None and now_s >= self._g1_exploration_deadline_s:
+        if (self._g1_exploration_deadline_s is not None
+                and self._g1_exploration_deadline_s.expired() is not None):
             return False
         coverage = self._g1_coverage()
         if coverage is None:
@@ -4610,13 +4680,13 @@ class MissionManagerNode(Node):
         self._invalidate_path_requests()
         self._g1_rounds += 1
         self._g1_explorer_resumed = self._g1_frontiers_exhausted = False
-        self._g1_exploration_started_s = now_s
+        self._g1_exploration_started_s = self._phase_clock.now()
         self._g1_preview_map, self._g1_preview_next_s, self._g1_preview_new = None, now_s, 0
         if not self._g1_explored:
             # The view G1 was first localized from: the fallback for relocalization.
             self._g1_explored = True
             self._observation_pose = self._current_robot_pose()
-            self._g1_exploration_deadline_s = now_s + self.g1_exploration_timeout_s
+            self._g1_exploration_deadline_s = self._phase_deadline(self.g1_exploration_timeout_s)
             self.g1_exploration_result = {'before': coverage}
         self.g1_exploration_result.update(outcome='running', reason=None, rounds=self._g1_rounds)
         focus = PointStamped()
@@ -4654,6 +4724,7 @@ class MissionManagerNode(Node):
                 if (self._search_complete_last_s is None
                         or now_s - self._search_complete_last_s > _SEARCH_COMPLETE_GAP_S):
                     self._search_complete_since_s = now_s
+                    self._search_complete_since_phase = self._phase_clock.now()
                 self._search_complete_last_s = now_s
             if (msg.data == 'focus_exploration_complete' and self._g1_explorer_resumed
                     and self.state == MissionState.EXPLORING_AROUND_G1):
@@ -4670,11 +4741,12 @@ class MissionManagerNode(Node):
         if now_s - last > _SEARCH_COMPLETE_GAP_S:
             self._search_complete_since_s = self._search_complete_last_s = None
             return
-        if now_s - since < self.search_exhausted_confirm_s:
+        confirmed_s = self._phase_clock.now() - self._search_complete_since_phase
+        if confirmed_s < self.search_exhausted_confirm_s:
             return
         if any(self.detection_adapter.vote_window):
             return   # a G1 confirmation may still complete
-        self._search_exhausted = (f'explorer reported no frontier left for {now_s - since:.0f} s, '
+        self._search_exhausted = (f'explorer reported no frontier left for {confirmed_s:.0f} s, '
                                   'observation turns done, and G1 was never confirmed')
         if self._transition(MissionState.STOPPING_EXPLORATION,
                             f'g1_not_found: {self._search_exhausted}; pausing explorer'):
@@ -4718,12 +4790,14 @@ class MissionManagerNode(Node):
             # outside its goal annulus): plan with them; candidates there stay rejected.
             self._finish_g1_exploration('partial', 'no_reachable_frontiers',
                                         'explorer found no frontier left around G1')
-        elif now_s >= self._g1_exploration_deadline_s:
+        elif self._deadline_expired(self._g1_exploration_deadline_s, 'G1 exploration'):
             self._finish_g1_exploration('partial', 'timeout',
-                                        f'{self.g1_exploration_timeout_s:.0f} s elapsed')
+                                        f'{self.g1_exploration_timeout_s:.0f} s elapsed'
+                                        + self._phase_note())
         else:
             new = self._refresh_g1_preview(now_s)
-            if new and now_s - self._g1_exploration_started_s >= self.g1_exploration_min_round_s:
+            if (new and self._phase_clock.now() - self._g1_exploration_started_s
+                    >= self.g1_exploration_min_round_s):
                 self._finish_g1_exploration(
                     'checkpoint', 'parking_candidates_available',
                     f'{new} newly valid parking poses; relocalizing G1 to check their paths')
@@ -4777,8 +4851,8 @@ class MissionManagerNode(Node):
         if outcome != 'checkpoint':
             self._g1_exploration_closed = True   # no further round would find more
         coverage = self._g1_coverage()
-        self._g1_exploration_elapsed_s += (
-            self._monotonic() - (self._g1_exploration_started_s or self._monotonic()))
+        if self._g1_exploration_started_s is not None:
+            self._g1_exploration_elapsed_s += self._phase_clock.now() - self._g1_exploration_started_s
         result = dict(self.g1_exploration_result or {})
         result.update(outcome=outcome, reason=reason, after=coverage,
                       duration_s=round(self._g1_exploration_elapsed_s, 2))
