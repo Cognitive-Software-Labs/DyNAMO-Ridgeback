@@ -602,6 +602,7 @@ def generate_launch_description():
                         'namespace': namespace,
                         'use_sim_time': use_sim_time,
                         'slam_source': slam_source,
+                        'backend': backend,
                     }.items(),
                 ),
                 gate_nav2,

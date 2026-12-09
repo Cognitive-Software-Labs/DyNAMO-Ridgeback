@@ -1,0 +1,15 @@
+# Isaac-only overrides of slam_toolbox_params.yaml. slam.launch.py applies
+# every key here on top of the shared file when backend:=isaac; a key that
+# the shared file does not define is rejected at launch. Gazebo and hardware
+# keep the shared values until each is validated on its own.
+slam_toolbox:
+  ros__parameters:
+    # Stock 0.1 over-estimated travel along the long uniform corridor by
+    # ~1.4 % (Isaac benchmark 2026-12-06: 35/35 +x, 33/36 -x executions),
+    # displacing the map at the parking rooms in proportion to their corridor
+    # distance from the start. Offline replays of identical scans: corridor
+    # scale +0.57 / +0.15 / -0.14 % at 0.10 / 0.05 / 0.03; four benchmark
+    # missions, self-localization error at final parking rest median
+    # 0.109 -> 0.043 m; room-A map IoU 0.70-0.78 -> 0.81-0.82. Matches
+    # loop_search_space_smear_deviation. Experimental: live pilots pending.
+    correlation_search_space_smear_deviation: 0.03

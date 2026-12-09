@@ -582,6 +582,7 @@ These are the first parameters to adjust; each file holds the rest.
 | `config/nav2_params.yaml` | `vx_max` / `vy_max` / `wz_max` | Robot linear and turn-rate limits |
 | `config/nav2_params.yaml` | `max_accel` / `max_decel` | Velocity smoother acceleration and braking limits |
 | `config/slam_toolbox_params.yaml` | `resolution` | Map resolution (m/pixel) |
+| `config/slam_toolbox_isaac.yaml` | `correlation_search_space_smear_deviation` | Isaac-only override of the shared SLAM file (experimental 0.03 against the corridor stretch); `slam.launch.py` applies `slam_toolbox_<backend>.yaml` over the shared file and rejects keys the shared file lacks |
 
 Paths are relative to `src/ridgeback_autonomy/`.
 

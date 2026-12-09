@@ -12,12 +12,37 @@ from launch_ros.event_handlers import OnStateTransition
 from lifecycle_msgs.msg import Transition
 
 from nav2_common.launch import RewrittenYaml
+import yaml
 
 from ridgeback_common.lidar_contract import slam_max_laser_range
 from ridgeback_autonomy.namespace_resolution import (
     namespace_from_robot_yaml,
     normalize_namespace,
 )
+
+
+def backend_overrides(config_dir, backend):
+    """Return the backend's slam_toolbox overrides as RewrittenYaml rewrites.
+
+    ``slam_toolbox_<backend>.yaml`` beside the shared file holds parameters
+    validated for that backend only; a backend without one uses the shared
+    values unchanged. RewrittenYaml only replaces keys that already exist, so
+    a key the shared file lacks would be dropped silently -- reject it.
+    """
+    if not backend:
+        return {}
+    path = os.path.join(config_dir, f'slam_toolbox_{backend}.yaml')
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding='utf-8') as stream:
+        overrides = yaml.safe_load(stream)['slam_toolbox']['ros__parameters']
+    with open(os.path.join(config_dir, 'slam_toolbox_params.yaml'), encoding='utf-8') as stream:
+        shared = yaml.safe_load(stream)['slam_toolbox']['ros__parameters']
+    unknown = sorted(set(overrides) - set(shared))
+    if unknown:
+        raise ValueError(f'{path} overrides parameters absent from slam_toolbox_params.yaml: '
+                         f'{", ".join(unknown)}')
+    return {key: str(value) for key, value in overrides.items()}
 
 
 def launch_setup(context, *args, **kwargs):
@@ -49,12 +74,15 @@ def launch_setup(context, *args, **kwargs):
     # scalar to a float in the generated parameter file.
     max_laser_range = str(slam_max_laser_range(slam_source))
 
-    slam_params_file = os.path.join(pkg_this, 'config', 'slam_toolbox_params.yaml')
+    config_dir = os.path.join(pkg_this, 'config')
+    slam_params_file = os.path.join(config_dir, 'slam_toolbox_params.yaml')
+    backend = LaunchConfiguration('backend', default='').perform(context).strip()
 
     rewritten_params = RewrittenYaml(
         source_file=slam_params_file,
         root_key=namespace,
         param_rewrites={
+            **backend_overrides(config_dir, backend),
             'scan_topic': scan_topic,
             # Raw ranges are measured from the front sensor. Merged ranges
             # are measured from base_link and include the 0.3922 m sensor
@@ -142,6 +170,11 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'namespace', default_value='',
             description='Resolved namespace; empty reads setup_path/robot.yaml'),
+        DeclareLaunchArgument(
+            'backend', default_value='',
+            description='gz|isaac|hardware; applies config/slam_toolbox_<backend>.yaml '
+                        'over the shared parameters when that file exists '
+                        '(empty: shared parameters only).'),
         DeclareLaunchArgument(
             'slam_source', default_value='front_only',
             choices=['front_only', 'merged'],

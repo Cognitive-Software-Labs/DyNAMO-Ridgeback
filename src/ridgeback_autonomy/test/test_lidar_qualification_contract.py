@@ -341,3 +341,71 @@ def test_isaac_61_internal_rotary_rate_preserves_public_scan_contract():
     assert attributes['omni:sensor:Core:validStartAzimuthDeg'] == 0
     assert attributes['omni:sensor:Core:validEndAzimuthDeg'] == 360
     assert 'rtx_lidar_l' not in robot_usd
+
+
+def _generated_slam_parameters(monkeypatch, **configuration):
+    from launch import LaunchContext
+    import yaml
+
+    module = _load_repo_module('qualification_slam_backend_launch',
+                              'src/ridgeback_autonomy/launch/includes/slam.launch.py')
+    actual_rewriter = module.RewrittenYaml
+    rewritten = []
+
+    def record_rewriter(**kwargs):
+        result = actual_rewriter(**kwargs)
+        rewritten.append(result)
+        return result
+
+    monkeypatch.setattr(module, 'RewrittenYaml', record_rewriter)
+    monkeypatch.setattr(module, 'get_package_share_directory',
+                        lambda _: str(Path(__file__).resolve().parents[1]))
+    context = LaunchContext()
+    repo = Path(__file__).resolve().parents[3]
+    context.launch_configurations.update(
+        setup_path=str(repo / 'clearpath'), namespace='r100_0001',
+        use_sim_time='true', slam_source='front_only', **configuration)
+    module.launch_setup(context)
+    generated = Path(rewritten[0].perform(context))
+    try:
+        return module, yaml.safe_load(generated.read_text())['r100_0001']['slam_toolbox']['ros__parameters']
+    finally:
+        generated.unlink()
+
+
+@pytest.mark.parametrize('backend,smear', [
+    ('isaac', 0.03), ('gz', 0.1), ('hardware', 0.1), ('', 0.1)])
+def test_correlation_smear_override_is_isaac_only(monkeypatch, backend, smear):
+    import yaml
+
+    _, parameters = _generated_slam_parameters(monkeypatch, backend=backend)
+    shared = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config' /
+                             'slam_toolbox_params.yaml').read_text())['slam_toolbox']['ros__parameters']
+    assert parameters['correlation_search_space_smear_deviation'] == pytest.approx(smear)
+    # Everything else, including the scan rewrites, matches the shared file.
+    for key, value in shared.items():
+        if key in ('correlation_search_space_smear_deviation', 'scan_topic', 'max_laser_range'):
+            continue
+        assert parameters[key] == value, key
+    assert parameters['scan_topic'] == '/r100_0001/sensors/lidar2d_0/scan'
+
+
+def test_backend_override_of_an_unknown_parameter_is_rejected(tmp_path):
+    module = _load_repo_module('qualification_slam_backend_reject',
+                              'src/ridgeback_autonomy/launch/includes/slam.launch.py')
+    config = Path(__file__).resolve().parents[1] / 'config'
+    (tmp_path / 'slam_toolbox_params.yaml').write_text(
+        (config / 'slam_toolbox_params.yaml').read_text())
+    (tmp_path / 'slam_toolbox_isaac.yaml').write_text(
+        'slam_toolbox:\n  ros__parameters:\n    corelation_smear_typo: 0.03\n')
+    with pytest.raises(ValueError, match='corelation_smear_typo'):
+        module.backend_overrides(str(tmp_path), 'isaac')
+    assert module.backend_overrides(str(tmp_path), 'gz') == {}
+    assert module.backend_overrides(str(tmp_path), '') == {}
+
+
+def test_exploration_forwards_backend_to_slam():
+    repo = Path(__file__).resolve().parents[3]
+    launch = (repo / 'src/ridgeback_autonomy/launch/ridgeback_exploration.launch.py').read_text()
+    block = launch.split("os.path.join(includes_dir, 'slam.launch.py')", 1)[1].split('}.items()', 1)[0]
+    assert "'backend': backend" in block
