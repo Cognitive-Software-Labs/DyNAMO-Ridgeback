@@ -3,7 +3,8 @@ import math
 import pytest
 
 from ridgeback_leader_follow.people_predictor import (
-    PredictionSettings, braking_travel, bystanders, clearing_ring, obstacle_points, speed_limit)
+    PredictionSettings, avoid_people, braking_travel, bystanders, clearing_ring, escape_velocity, obstacle_points,
+    speed_decision, speed_limit, velocity_change)
 
 S = PredictionSettings()
 
@@ -111,3 +112,57 @@ def test_late_walkers_are_moved_on_to_the_people_stamp():
     from ridgeback_leader_follow.people_predictor import advanced
     assert advanced([(1.,2.,1.5,-1.)],.3) == pytest.approx([(1.45,1.7,1.5,-1.)])
     assert advanced([(1.,2.,1.5,-1.)],-.2) == pytest.approx([(.7,2.2,1.5,-1.)])
+
+
+def head_on_clearance(escaping, offset=.2, step=.05, duration=6.):
+    """Robot heading +x from rest, a walker coming straight at it; escapes optional."""
+    robot, velocity, nearest, escaped = [0., 0.], [0., 0.], math.inf, -1.
+    for k in range(int(duration / step)):
+        walker = (5. - 1.35 * k * step, offset, -1.35, 0.)
+        cap, away = avoid_people(tuple(robot), tuple(velocity), [walker], S, 0., k * step - escaped <= .5)
+        away = away if escaping else None
+        escaped = k * step if away is not None else escaped
+        # Nav2 heads back along +x at the cap, wherever an escape left the robot going.
+        target = away if away is not None else (min(cap, S.max_speed), 0.)
+        change = (target[0] - velocity[0], target[1] - velocity[1])
+        scale = min(1., S.acceleration * step / max(math.hypot(*change), 1e-9))
+        velocity = [velocity[0] + change[0] * scale, velocity[1] + change[1] * scale]
+        robot = [robot[0] + velocity[0] * step, robot[1] + velocity[1] * step]
+        nearest = min(nearest, math.hypot(walker[0] - 1.35 * step - robot[0], walker[1] - robot[1]))
+    return nearest
+
+
+def test_velocity_change_respects_the_acceleration_limit():
+    xs, ys, speeds = velocity_change((1., 0.), (0., 1.), [0., .5, 2.], 1.)
+    change = math.sqrt(2.)                       # seconds to swing the velocity round
+    assert speeds[0] == pytest.approx(1.) and speeds[1] < 1. and speeds[2] == pytest.approx(1.)
+    assert xs[2] == pytest.approx(.5 * change) and ys[2] == pytest.approx(.5 * change + (2. - change))
+
+
+def test_a_walker_coming_straight_at_the_robot_is_escaped_sideways():
+    # Every forward speed meets them, so the cap alone freezes the robot in their path.
+    assert head_on_clearance(escaping=False) < .4
+    assert head_on_clearance(escaping=True) > S.contact
+    cap, score = speed_decision((0., 0.), (0., 0.), [(2., .2, -1.35, 0.)], S)
+    away = escape_velocity((0., 0.), (0., 0.), [(2., .2, -1.35, 0.)], S, 0., score)
+    assert away is not None and away[1] < -.2                    # away from the walker's side
+    assert abs(away[1]) <= S.escape_lateral + 1e-9
+
+
+def test_a_crossing_misjudged_too_late_is_escaped():
+    # Isaac crowd-8: 0.5 m short of a walker's line at 0.59 m/s, the cap
+    # brakes, but stopping there still grazes them; stepping aside does not.
+    robot, velocity, walker = (3.17, -.24), (.59, 0.), (3.7, -1.7, .2, .9)
+    cap, away = avoid_people(robot, velocity, [walker], S, 0.)
+    assert cap == pytest.approx(S.min_speed) and away is not None
+
+
+@pytest.mark.parametrize('robot_velocity, walker', [
+    ((1.1, 0.), (1.2, 2.7, 0., -1.35)),     # passing ahead of them works
+    ((.9, 0.), (4., 1.5, -1., 0.)),         # they pass well to the side
+    ((1.1, 0.), (2.2, 2.7, 0., -1.35)),     # braking lets them cross
+])
+def test_no_escape_when_a_forward_speed_keeps_clear(robot_velocity, walker):
+    cap, score = speed_decision((0., 0.), robot_velocity, [walker], S)
+    assert escape_velocity((0., 0.), robot_velocity, [walker], S, 0., score) is None
+    assert escape_velocity((0., 0.), robot_velocity, [], S, 0., 5.) is None

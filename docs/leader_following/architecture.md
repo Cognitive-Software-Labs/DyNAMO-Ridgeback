@@ -152,8 +152,12 @@ first reported as still walking away; the gap therefore grows with speed
 (about 1.7 m behind a 0.8 m/s leader). While following or holding, a leader
 closer than `follow_distance - retreat_margin` makes the robot back straight
 away from them at `retreat_gain` per metre, up to `max_retreat`; the
-collision monitor still guards that motion. Outside following the
-command passes through unchanged. `leader_follow/follow_status` publishes
+collision monitor still guards that motion. While people_predictor's
+`leader_follow/escape` is non-zero and under `escape_timeout` (0.3 s) old, its
+velocity replaces the translation in every mode, so the robot steps aside from
+someone about to walk into it; only the collision monitor checks that motion
+against obstacles. Outside following the command otherwise passes through
+unchanged. `leader_follow/follow_status` publishes
 `following`, `holding` or `stopped` with its reason.
 
 | Parameter | Default | Meaning |
@@ -215,6 +219,31 @@ everyone else it publishes:
   slightly towards an Isaac crosser chose to stop in their path rather than
   pass them at 0.67 m, and the walker caught the slowed robot at 0.43 m.
   Nav2 reads 0 as "no limit", so the floor is 0.05 m/s.
+- `leader_follow/escape`: a robot-frame `TwistStamped`, zero unless every
+  speed along the current direction still scores `escape_threshold` or more,
+  as when someone walks straight at the robot or a crossing was misjudged.
+  Then `escape_directions` directions around the robot at each of
+  `escape_speeds` are rolled out from the current velocity and scored the same
+  way, plus `escape_cost` per m/s, with sideways speed within
+  `escape_lateral`. The best is published if it beats going on by
+  `escape_margin`, and `follow_controller` drives it in place of Nav2's
+  translation while it is under 0.3 s old. For `escape_hold` seconds after an
+  escape the speed limit is scored along the robot's heading, turning the
+  current velocity back toward it: what Nav2 resumes when the escape ends.
+  Scored along the escape's own direction instead, the clear sidestep ended
+  the escape at once, and the robot turned back into the walker's path. Nav2
+  cannot find the escape itself: MPPI scales its sideways and turning limits
+  with the speed limit, so at 0.05 m/s it could strafe at only 0.02 m/s. In
+  Gazebo crowds the robot stood frozen while an oncoming walker, who does not
+  give way, walked into it. With the escape, 20 Gazebo crossing and crowd runs
+  kept every bystander 0.83 m or more away (7 had passed under 0.5 m), and
+  Isaac crossings 0.91 m or more (0.62 m before). Isaac crowds still had 5
+  passes under 0.5 m in 30 runs, either when a lidar walker's speed estimate
+  swung by about 40% within half a second and the limit swung with it, or
+  when the collision monitor's stop zone, which stops motion in every
+  direction, held an escaping robot as the walker reached it. Rollouts
+  delayed 0.25 s for Isaac's command lag did not help: 7 such passes in 60
+  runs against 6.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -224,6 +253,12 @@ everyone else it publishes:
 | `leader_exclusion`, `leader_memory` | `1.0`, `2.0` | Metres and seconds around the leader's last track where lidar walkers are ignored |
 | `duplicate_radius` | `0.45` | Metres around the leader within which other tracks are the leader's duplicates |
 | `moving_max_age` | `0.5` | Seconds between a lidar-walker message and the people message it is combined with |
+| `escape_hold` | `0.5` | Seconds after an escape during which the speed limit is scored along the heading |
+
+The escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
+`escape_speeds` (0.3, 0.5, 0.8 m/s), `escape_directions` (12),
+`escape_lateral` (0.5 m/s) and `escape_cost` (0.05 per m/s) are
+`PredictionSettings` fields, not node parameters.
 
 ## Following launch and simulation
 
@@ -303,8 +338,8 @@ follow-stack log, `follow_recorder` events (`.events.jsonl`) and the
 `follow_recorder` logs the leader state, follow status, collision-monitor
 actions and odometry during a run, and the velocity command at each stage
 (`mppi` from the controller, `nav` after `follow_controller`, `out` after the
-smoother and collision monitor) with people_predictor's speed limit, so a slow
-robot can be traced to the stage that slowed it. It also logs the tracker's
+smoother and collision monitor) with people_predictor's speed limit and its
+non-zero escapes, so a slow robot can be traced to the stage that slowed it. It also logs the tracker's
 people and lidar-only walkers (id, position, velocity), so the predictor's
 decisions can be replayed offline. `follow_metrics RUN...` scores runs against
 simulator truth with the plan's metrics: correct-lock fraction, wrong-follow

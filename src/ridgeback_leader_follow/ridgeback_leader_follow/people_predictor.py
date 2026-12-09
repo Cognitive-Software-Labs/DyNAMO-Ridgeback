@@ -18,7 +18,14 @@ leader's last position, and, for every other person:
   robot's current direction that, rolled out with the platform's acceleration
   limit, keeps it clearest of everyone's predicted motion over ``horizon``.
   Nav2's controller caps its speed accordingly, so the robot brakes for people
-  it is about to pass close to, but not for someone who will pass behind it.
+  it is about to pass close to, but not for someone who will pass behind it;
+* publishes ``geometry_msgs/TwistStamped`` on ``leader_follow/escape``: when
+  every speed along the current direction still ends in contact (someone
+  walking straight at the robot, or a crossing it misjudged), the robot-frame
+  velocity in any direction that keeps it clearest, which follow_controller
+  drives instead of Nav2's command; zero otherwise. Nav2 cannot find this
+  itself: its controller scales sideways and turning speed with the speed
+  limit, so a robot capped to a crawl cannot step aside either.
 """
 from __future__ import annotations
 
@@ -44,13 +51,22 @@ class PredictionSettings:
     time_step: float = .1        # rollout sampling (s)
     speed_preference: float = .1 # score a full stop pays over max_speed, to break near-ties
     impact_weight: float = 2.    # extra score for contact depth times speed (fraction of max_speed)
+    escape_threshold: float = .3 # best forward score above which escaping is considered
+    escape_margin: float = .2    # how much better than the best forward score an escape must be
+    escape_speeds: Tuple[float, ...] = (.3, .5, .8)   # candidate escape speeds (m/s)
+    escape_directions: int = 12  # candidate escape directions, evenly spaced around the robot
+    escape_lateral: float = .5   # sideways (robot-frame y) escape speed limit (m/s)
+    escape_cost: float = .05     # score per m/s of escape speed, to prefer the gentlest escape
     clear_radius: float = 7.     # ring radius that clears the previous prediction
     clear_points: int = 900
 
     def __post_init__(self):
         if not (0 < self.contact < self.comfort and 0 < self.min_speed < self.max_speed
                 and self.acceleration > 0 and self.speed_step > 0 and self.time_step > 0
-                and self.speed_preference >= 0 and self.impact_weight >= 0 and self.horizon > 0 and 0 <= self.mark_horizon and self.mark_step > 0
+                and self.speed_preference >= 0 and self.impact_weight >= 0 and self.horizon > 0
+                and self.escape_threshold >= 0 and self.escape_margin >= 0 and self.escape_cost >= 0
+                and self.escape_speeds and all(v > 0 for v in self.escape_speeds)
+                and self.escape_directions >= 4 and self.escape_lateral > 0 and 0 <= self.mark_horizon and self.mark_step > 0
                 and self.body_radius > 0 and self.clear_radius > 0 and self.clear_points >= 8):
             raise ValueError('invalid people prediction settings')
 
@@ -67,6 +83,18 @@ def braking_travel(speed: float, target: float, times, acceleration: float):
             np.where(changing, speed + a * times, target))
 
 
+def velocity_change(velocity: Tuple[float, float], target: Tuple[float, float], times, acceleration: float):
+    """Offsets (x, y), and speed, at ``times`` while changing ``velocity`` to ``target`` at ``acceleration``."""
+    import numpy as np
+    times = np.asarray(times, dtype=float)
+    v0, v1 = np.asarray(velocity, dtype=float), np.asarray(target, dtype=float)
+    change = float(np.hypot(*(v1 - v0)))
+    a = (v1 - v0) / change * acceleration if change > 1e-9 else np.zeros(2)
+    changing = np.minimum(times, change / acceleration)[:, None]
+    offsets = v0 * changing + .5 * a * changing * changing + (times[:, None] - changing) * v1
+    return offsets[:, 0], offsets[:, 1], np.hypot(*(v0 + a * changing).T)
+
+
 def encounter_score(robot: Tuple[float, float], direction: Tuple[float, float], travel, speeds,
                     people: Sequence[Person2D], times, settings: PredictionSettings) -> float:
     """Score of one robot motion against everyone's predicted motion; lower is better.
@@ -79,11 +107,20 @@ def encounter_score(robot: Tuple[float, float], direction: Tuple[float, float], 
     happens.
     """
     import numpy as np
+    travel = np.asarray(travel, dtype=float)
+    return path_score(robot[0] + direction[0] * travel, robot[1] + direction[1] * travel, speeds,
+                      people, times, settings)
+
+
+def path_score(xs, ys, speeds, people: Sequence[Person2D], times, settings: PredictionSettings) -> float:
+    """``encounter_score`` of a robot path given as positions and speeds at ``times``."""
+    import numpy as np
     if not people:
         return 0.
     p = np.asarray(people, dtype=float)
+    times = np.asarray(times, dtype=float)
     px, py = p[:, 0, None] + p[:, 2, None] * times, p[:, 1, None] + p[:, 3, None] * times
-    distance = np.hypot(px - (robot[0] + direction[0] * travel), py - (robot[1] + direction[1] * travel))
+    distance = np.hypot(px - xs, py - ys)
     urgency = 1. - times / settings.horizon
     closeness = np.clip((settings.comfort - distance) / (settings.comfort - settings.contact), 0., None)
     depth = np.clip((settings.contact - distance) / settings.contact, 0., 1.)
@@ -103,24 +140,91 @@ def speed_limit(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
     gap: when a walker will pass behind, slowing would put the robot in their
     path, so the cap stays high.
     """
+    return speed_decision(robot, robot_velocity, people, settings, heading)[0]
+
+
+def speed_decision(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
+                   people: Iterable[Person2D], settings: PredictionSettings,
+                   heading: float = 0., along_heading: bool = False) -> Tuple[float, float]:
+    """``speed_limit`` and the ``encounter_score`` of the motion it chose.
+
+    ``along_heading`` scores the candidates along ``heading``, turning the
+    current velocity toward it, instead of along the current direction of
+    travel: what Nav2 would resume once an escape that moved the robot some
+    other way ends.
+    """
     import numpy as np
     people = list(people)
     if not people:
-        return settings.max_speed
+        return settings.max_speed, 0.
     speed = math.hypot(*robot_velocity)
-    direction = ((robot_velocity[0] / speed, robot_velocity[1] / speed) if speed > .1
+    direction = ((robot_velocity[0] / speed, robot_velocity[1] / speed) if speed > .1 and not along_heading
                  else (math.cos(heading), math.sin(heading)))
     times = np.arange(0., settings.horizon + 1e-9, settings.time_step)
     best = None
     count = int(round((settings.max_speed - settings.min_speed) / settings.speed_step))
     for k in range(count + 1):
         candidate = settings.max_speed - k * settings.speed_step
-        travel, speeds = braking_travel(speed, candidate, times, settings.acceleration)
-        score = (encounter_score(robot, direction, travel, speeds, people, times, settings)
-                 + settings.speed_preference * (settings.max_speed - candidate) / settings.max_speed)
+        if along_heading:
+            xs, ys, speeds = velocity_change(robot_velocity, (direction[0] * candidate, direction[1] * candidate),
+                                             times, settings.acceleration)
+            encounter = path_score(robot[0] + xs, robot[1] + ys, speeds, people, times, settings)
+        else:
+            travel, speeds = braking_travel(speed, candidate, times, settings.acceleration)
+            encounter = encounter_score(robot, direction, travel, speeds, people, times, settings)
+        score = encounter + settings.speed_preference * (settings.max_speed - candidate) / settings.max_speed
         if best is None or score < best[0] - 1e-9:
-            best = (score, candidate)
-    return best[1]
+            best = (score, candidate, encounter)
+    return best[1], best[2]
+
+
+def avoid_people(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
+                 people: Iterable[Person2D], settings: PredictionSettings, heading: float,
+                 escaping: bool = False) -> Tuple[float, Optional[Tuple[float, float]]]:
+    """The speed limit and, when needed, an escape velocity (global frame).
+
+    ``escaping`` says an escape was under way: the speed limit is then scored
+    along ``heading`` (``speed_decision``), so the escape goes on until
+    resuming toward the heading is safe, rather than ending as soon as the
+    sidestep's own direction looks clear.
+    """
+    people = list(people)
+    limit, score = speed_decision(robot, robot_velocity, people, settings, heading, along_heading=escaping)
+    return limit, escape_velocity(robot, robot_velocity, people, settings, heading, score)
+
+
+def escape_velocity(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
+                    people: Iterable[Person2D], settings: PredictionSettings, heading: float,
+                    forward_score: float) -> Optional[Tuple[float, float]]:
+    """Global-frame velocity that gets the robot out of someone's way, or ``None``.
+
+    Considered only when the best speed along the current direction still
+    scores ``escape_threshold`` or more (``forward_score``): every candidate
+    in ``escape_directions`` around the robot at ``escape_speeds`` is rolled
+    out with the acceleration limit and scored like the forward ones, plus
+    ``escape_cost`` per m/s. Sideways speed in the robot frame stays within
+    ``escape_lateral``. The best escape is returned only if it beats
+    ``forward_score`` by ``escape_margin``: the robot steps aside or backs off
+    only when that clearly avoids a contact going on would not.
+    """
+    import numpy as np
+    people = list(people)
+    if not people or forward_score < settings.escape_threshold:
+        return None
+    times = np.arange(0., settings.horizon + 1e-9, settings.time_step)
+    best = None
+    for k in range(settings.escape_directions):
+        relative = 2 * math.pi * k / settings.escape_directions
+        for speed in settings.escape_speeds:
+            if abs(math.sin(relative)) * speed > settings.escape_lateral + 1e-9:
+                continue
+            target = (speed * math.cos(heading + relative), speed * math.sin(heading + relative))
+            xs, ys, speeds = velocity_change(robot_velocity, target, times, settings.acceleration)
+            score = (path_score(robot[0] + xs, robot[1] + ys, speeds, people, times, settings)
+                     + settings.escape_cost * speed)
+            if best is None or score < best[0] - 1e-9:
+                best = (score, target)
+    return best[1] if best is not None and best[0] < forward_score - settings.escape_margin else None
 
 
 def obstacle_points(people: Iterable[Person2D], settings: PredictionSettings) -> List[Tuple[float, float]]:
@@ -190,6 +294,7 @@ def main():
             defaults = dict(people_topic='leader_follow/people', leader_topic='leader_follow/leader',
                             odom_topic='platform/odom', base_frame='base_link',
                             obstacle_topic='leader_follow/people_obstacles', speed_limit_topic='speed_limit',
+                            escape_topic='leader_follow/escape', escape_hold=.5,
                             moving_topic='leader_follow/moving_people', moving_max_age=.5,
                             leader_exclusion=1., leader_memory=2., duplicate_radius=.45,
                             cloud_height=.5, horizon=3., mark_horizon=0., comfort=1.2, contact=.7,
@@ -210,11 +315,14 @@ def main():
             self.leader_exclusion = float(p('leader_exclusion'))
             self.leader_memory = float(p('leader_memory'))
             self.duplicate_radius = float(p('duplicate_radius'))
+            self.escaped_at = None    # stamp of the last escape published
+            self.escape_hold = float(p('escape_hold'))
             self.robot_velocity = (0., 0.)
             self.tf_buffer = Buffer()
             self.tf_listener = TransformListener(self.tf_buffer, self)
             self.cloud = self.create_publisher(PointCloud2, p('obstacle_topic'), 10)
             self.limit = self.create_publisher(SpeedLimit, p('speed_limit_topic'), 10)
+            self.escape = self.create_publisher(TwistStamped, p('escape_topic'), 10)
             self.create_subscription(LeaderState, p('leader_topic'), self.on_leader, 10)
             self.create_subscription(Odometry, p('odom_topic'), self.on_odom, 10)
             self.create_subscription(People, p('moving_topic'), self.on_moving, 10)
@@ -262,8 +370,15 @@ def main():
                 walkers = advanced([(m.position.x, m.position.y, m.velocity.x, m.velocity.y) for m in moving.people],
                                    at - moving_at)
                 people += away_from(walkers, self.leader_centre(at), self.leader_exclusion)
-            limit = speed_limit((t.x, t.y), velocity, people, self.settings, heading=yaw)
+            escaping = self.escaped_at is not None and 0 <= at - self.escaped_at <= self.escape_hold
+            limit, away = avoid_people((t.x, t.y), velocity, people, self.settings, yaw, escaping)
             self.limit.publish(SpeedLimit(header=msg.header, percentage=False, speed_limit=float(limit)))
+            escape = TwistStamped()
+            escape.header.stamp, escape.header.frame_id = msg.header.stamp, self.base_frame
+            if away is not None:   # to the robot frame; zero means no escape
+                self.escaped_at = at
+                escape.twist.linear.x, escape.twist.linear.y = c * away[0] + s * away[1], -s * away[0] + c * away[1]
+            self.escape.publish(escape)
             # Points to the robot frame: the obstacle layer raytraces from the cloud's origin.
             local = []
             for gx, gy in obstacle_points(people, self.settings):

@@ -6,7 +6,9 @@ standoff goal. ``FollowControllerNode`` sends that goal to Nav2's
 ``navigate_to_pose`` with a goal-updating behaviour tree and refreshes it
 through ``goal_update``. Nav2 chooses the way around obstacles; this node
 sets how fast to drive it from the leader's distance and velocity
-(``pace_speed``) and keeps the robot facing the leader.
+(``pace_speed``) and keeps the robot facing the leader. While people_predictor
+publishes an escape (someone about to walk into the robot whatever its speed
+along Nav2's direction), that velocity replaces Nav2's translation.
 
 Only a LOCKED leader starts or sustains following. A lock that drops is
 bridged for ``coast_time`` on the leader's last LOCKED position and velocity,
@@ -296,7 +298,8 @@ def main():
                             # (about 1 m/s^2 in Isaac), not the smoother's limit.
                             stop_distance=.95, reaction_time=.5, braking=1.,
                             retreat_margin=.1, retreat_gain=1.5, max_retreat=.4,
-                            speed_limit_topic='speed_limit',
+                            speed_limit_topic='speed_limit', escape_topic='leader_follow/escape',
+                            escape_timeout=.3,
                             controller_cmd_topic='cmd_vel_mppi', output_cmd_topic='cmd_vel_nav')
             for name, value in defaults.items():
                 self.declare_parameter(name, value)
@@ -336,6 +339,9 @@ def main():
             self.follow_distance = p('follow_distance')
             self.speed_limit = math.inf
             self.create_subscription(SpeedLimit, p('speed_limit_topic'), self.on_speed_limit, 10)
+            # people_predictor's escape velocity (robot frame), with when it arrived.
+            self.escape, self.escape_timeout = None, p('escape_timeout')
+            self.create_subscription(TwistStamped, p('escape_topic'), self.on_escape, 10)
             # Nav2 plans translation; this node owns the turn rate so the
             # camera stays on the leader while the holonomic base sidesteps.
             self.cmd_out = self.create_publisher(TwistStamped, p('output_cmd_topic'), 10)
@@ -352,6 +358,20 @@ def main():
         def on_speed_limit(self, msg):
             # people_predictor publishes an absolute limit; Nav2 reads 0 as none.
             self.speed_limit = msg.speed_limit if not msg.percentage and msg.speed_limit > 0 else math.inf
+
+        def on_escape(self, msg):
+            vx, vy = msg.twist.linear.x, msg.twist.linear.y
+            self.escape = (self.get_clock().now(), vx, vy) if vx or vy else None
+
+        def step_aside(self, cmd):
+            """Drive people_predictor's escape, while it is fresh, instead of the command's translation."""
+            if self.escape is None:
+                return
+            received, vx, vy = self.escape
+            if (self.get_clock().now() - received).nanoseconds * 1e-9 > self.escape_timeout:
+                self.escape = None
+                return
+            cmd.twist.linear.x, cmd.twist.linear.y = vx, vy
 
         def on_leader(self, msg):
             self.leader = msg
@@ -390,6 +410,7 @@ def main():
             # turning toward the leader so the camera does not lose them, and
             # give way if they come closer than the follow distance.
             self.give_way(zero)
+            self.step_aside(zero)
             self.face_leader(zero)
             self.cmd_out.publish(zero)
 
@@ -418,6 +439,7 @@ def main():
             self.last_controller_cmd = self.get_clock().now()
             self.match_pace(cmd)
             self.give_way(cmd)
+            self.step_aside(cmd)
             self.face_leader(cmd)
             self.cmd_out.publish(cmd)
 

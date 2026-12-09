@@ -13,6 +13,7 @@ clock (simulation time in simulation):
   ``nav`` after follow_controller, ``out`` after the smoother and collision
   monitor), and ``limit``: people_predictor's speed limit, so a slow robot
   can be traced to the stage that slowed it;
+* ``escape``: people_predictor's non-zero escape velocities (robot frame);
 * ``people`` and ``movers``: the tracker's people and lidar-only walkers
   (id, position, velocity), the inputs people_predictor scored.
 
@@ -91,6 +92,10 @@ def main(argv=None):
     node.create_subscription(People, 'leader_follow/moving_people', lambda m: on_people('movers', m), 50)
     node.create_subscription(SpeedLimit, 'speed_limit',
                              lambda m: write('limit', speed=round(m.speed_limit, 3)), 50)
+    node.create_subscription(
+        TwistStamped, 'leader_follow/escape',
+        lambda m: (m.twist.linear.x or m.twist.linear.y)
+        and write('escape', vx=round(m.twist.linear.x, 3), vy=round(m.twist.linear.y, 3)), 50)
 
     def stop(*_):
         raise KeyboardInterrupt
