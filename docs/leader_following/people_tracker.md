@@ -83,13 +83,37 @@ A reset starts a new track session.
 
 ### Lidar walkers
 
-Lidar detections that match no person track feed a separate constant-velocity
-Kalman tracker (`LidarMovers` in `fusion.py`) with Hungarian association
-inside a 0.6 m gate. Only tracks with at least 3 hits that have moved at least
-0.3 m and walk at least 0.3 m/s are published, in the people frame, on
-`leader_follow/moving_people` with the same header as `People`. Walls and
-furniture therefore stay out, while a person approaching from outside the
-camera view appears before the camera sees them. These walkers have no
+Walkers are tracked on every front scan as it arrives, paired with the rear
+scan of the same moment, not on camera frames. Lidar detections further than
+`mover_claim_radius` (0.5 m) from every person the last fusion update observed
+and published, moved to the scan's stamp, feed a separate constant-velocity Kalman tracker
+(`LidarMovers` in `fusion.py`) with Hungarian association inside a 0.6 m gate.
+Only tracks with at least 3 hits that have moved at least 0.3 m and walk at
+least 0.3 m/s are published, in the people frame, on
+`leader_follow/moving_people`, stamped with their scan. Walls and furniture
+mostly stay out, while a person approaching from outside the camera view
+appears before the camera sees them. Each scan's detections are computed once
+and shared with the camera path.
+
+A walker who was published stays published for up to 0.5 s without a
+detection, moved on at their velocity. In Isaac crowds the lidar missed a
+crossing walker for a few scans, and again once they were beside the robot's
+own body; the walker vanished from `moving_people`, the speed limit saw nobody,
+and the robot passed them at 0.21–0.48 m while still moving in 8 of 40 crowd
+and crossing runs. Replaying an Isaac crowd recording, walkers within 1.2 m of
+the robot were reported 73% of the time before and 100% with the coast; the
+extra reports far from anyone stayed more than 2.5 m from the robot.
+
+Fused tracks kept unseen do not claim detections. When an oncoming walker
+left the camera view, their fused track was kept, unpublished, for up to
+0.75 s and claimed their lidar detections, so neither output carried them and
+the walker tracker took them up only 0.7 m from the robot.
+
+Tracking walkers on the scans keeps them working when the lidar runs late.
+Isaac's RTX lidar reaches the tracker about 0.3 s after its stamp, after the
+camera frame of that moment was fused without it; when walkers were taken
+from the camera frames' unmatched detections, Isaac reported none, and a
+person crossing from the side was first noticed by the collision monitor. These walkers have no
 appearance and serve collision avoidance only
 ([`people_predictor`](architecture.md#people_predictor-node)); they are never
 leader candidates.
@@ -120,6 +144,7 @@ Prepare weights before running without network access.
 | `association_gate` | `0.75` | Maximum position association distance, metres |
 | `track_maximum_age` | `0.75` | Unobserved-track expiry, seconds |
 | `observation_timeout` | `0.15` | Maximum gap before an empty heartbeat, seconds; F3 selects `0.25` |
+| `mover_claim_radius` | `0.5` | Metres around a fused person within which a lidar detection is theirs, not a walker's |
 | `rgb_topic`, `depth_topic`, `camera_info_topic` | above | Camera topic overrides |
 | `front_scan_topic`, `rear_scan_topic` | above | Raw scan topic overrides |
 

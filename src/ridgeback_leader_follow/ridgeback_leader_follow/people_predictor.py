@@ -3,13 +3,15 @@
 
 The tracker publishes camera-confirmed people with velocities, and walkers
 seen only by the lidar (``leader_follow/moving_people``: people approaching
-from outside the camera view). This node excludes the leader, any other
+from outside the camera view), moved on from their scan's stamp to the
+people message's. This node excludes the leader, any other
 tracked person within ``duplicate_radius`` of the leader (the tracker's
 duplicates of them), and any lidar walker within ``leader_exclusion`` of the
 leader's last position, and, for every other person:
 
 * publishes a ``PointCloud2`` in the robot frame that marks the person's body
-  now and along their constant-velocity prediction (``leader_follow/people_obstacles``).
+  now, and along ``mark_horizon`` seconds of their constant-velocity
+  prediction when that is set (``leader_follow/people_obstacles``).
   A dedicated Nav2 obstacle layer consumes it; a ring of points beyond the
   layer's marking range clears the previous prediction on every update;
 * publishes ``nav2_msgs/SpeedLimit`` on ``speed_limit``: the speed along the
@@ -30,7 +32,7 @@ Person2D = Tuple[float, float, float, float]  # x, y, vx, vy in the global frame
 @dataclass(frozen=True)
 class PredictionSettings:
     horizon: float = 3.          # seconds of motion considered for the speed limit
-    mark_horizon: float = 1.     # seconds of predicted path marked in the costmap
+    mark_horizon: float = 0.     # seconds of predicted path marked in the costmap (0: where people are now)
     mark_step: float = .25       # seconds between marked predictions
     body_radius: float = .3      # metres marked around each predicted position
     comfort: float = 1.2         # centre distance at which no slowing is needed
@@ -41,13 +43,14 @@ class PredictionSettings:
     speed_step: float = .05      # spacing of the candidate speeds
     time_step: float = .1        # rollout sampling (s)
     speed_preference: float = .1 # score a full stop pays over max_speed, to break near-ties
+    impact_weight: float = 2.    # extra score for contact depth times speed (fraction of max_speed)
     clear_radius: float = 7.     # ring radius that clears the previous prediction
     clear_points: int = 900
 
     def __post_init__(self):
         if not (0 < self.contact < self.comfort and 0 < self.min_speed < self.max_speed
                 and self.acceleration > 0 and self.speed_step > 0 and self.time_step > 0
-                and self.speed_preference >= 0 and self.horizon > 0 and 0 <= self.mark_horizon and self.mark_step > 0
+                and self.speed_preference >= 0 and self.impact_weight >= 0 and self.horizon > 0 and 0 <= self.mark_horizon and self.mark_step > 0
                 and self.body_radius > 0 and self.clear_radius > 0 and self.clear_points >= 8):
             raise ValueError('invalid people prediction settings')
 
@@ -68,11 +71,12 @@ def encounter_score(robot: Tuple[float, float], direction: Tuple[float, float], 
                     people: Sequence[Person2D], times, settings: PredictionSettings) -> float:
     """Score of one robot motion against everyone's predicted motion; lower is better.
 
-    A motion that comes within ``contact`` of anyone scores above every motion
-    that does not, plus how fast and how soon it touches them, so an
-    unavoidable contact is met as slowly and as late as possible. Otherwise the
-    score is the worst closeness (zero at ``comfort``, one at ``contact``)
-    discounted by how far in the future it happens.
+    Closeness is zero at ``comfort``, one at ``contact``, and keeps growing
+    inside ``contact``, so grazing a walker scores just above passing them and
+    far below standing in their way. Inside ``contact`` the robot's speed adds
+    ``impact_weight`` times the depth, so an unavoidable contact is met slowly.
+    The score is the worst of these, discounted by how far in the future it
+    happens.
     """
     import numpy as np
     if not people:
@@ -81,12 +85,10 @@ def encounter_score(robot: Tuple[float, float], direction: Tuple[float, float], 
     px, py = p[:, 0, None] + p[:, 2, None] * times, p[:, 1, None] + p[:, 3, None] * times
     distance = np.hypot(px - (robot[0] + direction[0] * travel), py - (robot[1] + direction[1] * travel))
     urgency = 1. - times / settings.horizon
-    touching = distance < settings.contact
-    if touching.any():
-        impact = urgency * np.asarray(speeds) / settings.max_speed
-        return 2. + float(impact[touching.any(axis=0)].max())
-    closeness = np.clip((settings.comfort - distance) / (settings.comfort - settings.contact), 0., 1.)
-    return float((closeness * urgency).max())
+    closeness = np.clip((settings.comfort - distance) / (settings.comfort - settings.contact), 0., None)
+    depth = np.clip((settings.contact - distance) / settings.contact, 0., 1.)
+    impact = settings.impact_weight * depth * np.asarray(speeds) / settings.max_speed
+    return float(((closeness + impact) * urgency).max())
 
 
 def speed_limit(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
@@ -163,6 +165,11 @@ def away_from(people: Iterable[Person2D], centre: Optional[Tuple[float, float]],
     return [p for p in people if math.hypot(p[0] - centre[0], p[1] - centre[1]) > radius]
 
 
+def advanced(people: Iterable[Person2D], seconds: float) -> List[Person2D]:
+    """People moved on at their velocity by ``seconds`` (negative moves them back)."""
+    return [(x + vx * seconds, y + vy * seconds, vx, vy) for x, y, vx, vy in people]
+
+
 def main():
     import struct
 
@@ -183,9 +190,9 @@ def main():
             defaults = dict(people_topic='leader_follow/people', leader_topic='leader_follow/leader',
                             odom_topic='platform/odom', base_frame='base_link',
                             obstacle_topic='leader_follow/people_obstacles', speed_limit_topic='speed_limit',
-                            moving_topic='leader_follow/moving_people', moving_max_age=.25,
+                            moving_topic='leader_follow/moving_people', moving_max_age=.5,
                             leader_exclusion=1., leader_memory=2., duplicate_radius=.45,
-                            cloud_height=.5, horizon=3., mark_horizon=1., comfort=1.2, contact=.7,
+                            cloud_height=.5, horizon=3., mark_horizon=0., comfort=1.2, contact=.7,
                             min_speed=.05, max_speed=1.3, acceleration=1.)
             for name, value in defaults.items():
                 self.declare_parameter(name, value)
@@ -246,11 +253,15 @@ def main():
             people = bystanders([(int(p.id), p.position.x, p.position.y, p.velocity.x, p.velocity.y)
                                  for p in msg.people], self.leader_id, self.leader_centre(at), self.duplicate_radius)
             moving = self.moving
+            moving_at = None if moving is None else moving.header.stamp.sec + moving.header.stamp.nanosec * 1e-9
             if (moving is not None and moving.header.frame_id == msg.header.frame_id
-                    and abs(at - (moving.header.stamp.sec + moving.header.stamp.nanosec * 1e-9)) <= self.moving_max_age):
-                # Duplicates of confirmed people are harmless here; the leader is not.
-                people += away_from([(m.position.x, m.position.y, m.velocity.x, m.velocity.y) for m in moving.people],
-                                    self.leader_centre(at), self.leader_exclusion)
+                    and abs(at - moving_at) <= self.moving_max_age):
+                # Walkers come from scans, which can run late (about 0.3 s in
+                # Isaac): move them on to this message's stamp. Duplicates of
+                # confirmed people are harmless here; the leader is not.
+                walkers = advanced([(m.position.x, m.position.y, m.velocity.x, m.velocity.y) for m in moving.people],
+                                   at - moving_at)
+                people += away_from(walkers, self.leader_centre(at), self.leader_exclusion)
             limit = speed_limit((t.x, t.y), velocity, people, self.settings, heading=yaw)
             self.limit.publish(SpeedLimit(header=msg.header, percentage=False, speed_limit=float(limit)))
             # Points to the robot frame: the obstacle layer raytraces from the cloud's origin.

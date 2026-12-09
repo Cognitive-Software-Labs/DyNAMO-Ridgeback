@@ -70,6 +70,8 @@ def generate_launch_description():
                               description="Seconds the leader's track may dip below the confidence floor"),
         DeclareLaunchArgument('view_gallery_size', default_value='24',
                               description='Views of the leader learned while tracking them (0: first view only)'),
+        DeclareLaunchArgument('mark_horizon', default_value='0.0',
+                              description="Seconds of people's predicted paths marked in the costmaps (0: current positions only)"),
         DeclareLaunchArgument('rviz', default_value='false',
                               description='Open RViz with the follow view (people, leader, costmaps, plans)'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -94,7 +96,9 @@ def generate_launch_description():
                  name='lifecycle_manager_follow', output='screen',
                  parameters=[{'autostart': True, 'node_names': LIFECYCLE_NODES}]),
             Node(package='ridgeback_leader_follow', executable='people_predictor', output='screen',
-                 parameters=[{'odom_topic': odom_topic}], remappings=tf),
+                 parameters=[{'odom_topic': odom_topic,
+                              'mark_horizon': ParameterValue(LaunchConfiguration('mark_horizon'), value_type=float)}],
+                 remappings=tf),
             Node(package='ridgeback_leader_follow', executable='follow_controller', output='screen',
                  parameters=[{name: ParameterValue(LaunchConfiguration(name), value_type=float)
                               for name in ('follow_distance', 'hold_tolerance', 'lead_time')},

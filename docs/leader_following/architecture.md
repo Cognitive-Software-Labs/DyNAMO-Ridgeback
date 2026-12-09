@@ -181,6 +181,8 @@ command timeout and otherwise kept executing the last non-zero command.
 `people_predictor` tells Nav2 where bystanders are heading. It takes the
 tracker's people and its lidar-only walkers (`leader_follow/moving_people`,
 people outside the camera view; see the [tracker](people_tracker.md#lidar-walkers)).
+Walkers are moved on at their velocity from their scan's stamp to the people
+message's, since scans can run late (about 0.3 s in Isaac).
 It drops the leader, any other track within `duplicate_radius` of the
 leader (closer than two bodies can stand, so the tracker's duplicate of them),
 and any lidar walker within `leader_exclusion` of the leader's last track,
@@ -190,27 +192,38 @@ scenes. For
 everyone else it publishes:
 
 - `leader_follow/people_obstacles`: a `PointCloud2` in the robot frame marking
-  each body (0.3 m) now and along 1 s of constant-velocity prediction. The
+  each body (0.3 m) where it is now, and along `mark_horizon` seconds of
+  constant-velocity prediction when that is set. The
   `people_layer` in both follow costmaps consumes it; a ring of points beyond
-  its 6 m marking range clears the previous prediction on every update.
+  its 6 m marking range clears the previous marks on every update.
+  Predicting walkers' paths is left to the speed limit: with 1 s of predicted
+  path in the costmaps, MPPI slowed the robot onto an Isaac crosser's line
+  while the speed limit was letting it pass ahead, and the robot then stopped
+  in the walker's way (closest 0.04 m in crowd-4). Marking only current
+  positions kept every Isaac crowd run at 0.42 m or more and Gazebo's at
+  1.34 m or more.
 - `speed_limit`: Nav2's controller speed limit. Candidate speeds from
   `max_speed` down to `min_speed` along the robot's direction of travel (its
   heading when nearly still) are rolled out with the `acceleration` limit over
-  `horizon` seconds. A predicted contact closer than `contact` is scored by
-  impact speed, so an unavoidable contact is met slowly. Otherwise the score is
-  how close and how soon the nearest pass comes inside `comfort`. The lowest
-  score wins, with a small preference for speed. The robot brakes for a walker
-  it would meet, but not for one who will pass behind it. Nav2 reads 0 as "no
-  limit", so the floor is 0.05 m/s.
+  `horizon` seconds. Each is scored by how close and how soon its nearest pass
+  comes: zero at `comfort`, one at `contact`, and still growing inside
+  `contact`, where the robot's speed times the depth of the contact adds to
+  it, so an unavoidable contact is met slowly. The lowest score wins, with a
+  small preference for speed. The robot brakes for a walker it would meet, but
+  not for one who will pass behind it, and grazing ahead of a crosser beats
+  stopping in their path. When every contact scored the same, a robot curving
+  slightly towards an Isaac crosser chose to stop in their path rather than
+  pass them at 0.67 m, and the walker caught the slowed robot at 0.43 m.
+  Nav2 reads 0 as "no limit", so the floor is 0.05 m/s.
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `horizon`, `mark_horizon` | `3.0`, `1.0` | Seconds of prediction for the speed limit and for the costmap |
+| `horizon`, `mark_horizon` | `3.0`, `0.0` | Seconds of prediction for the speed limit and for the costmap |
 | `comfort`, `contact` | `1.2`, `0.7` | Centre distances: no slowing needed, and treated as touching |
 | `min_speed`, `max_speed`, `acceleration` | `0.05`, `1.3`, `1.0` | Speed-limit range (m/s) and the platform acceleration used in rollouts |
 | `leader_exclusion`, `leader_memory` | `1.0`, `2.0` | Metres and seconds around the leader's last track where lidar walkers are ignored |
 | `duplicate_radius` | `0.45` | Metres around the leader within which other tracks are the leader's duplicates |
-| `moving_max_age` | `0.25` | Seconds a lidar-walker message stays usable |
+| `moving_max_age` | `0.5` | Seconds between a lidar-walker message and the people message it is combined with |
 
 ## Following launch and simulation
 

@@ -25,7 +25,7 @@ class PeopleTrackerNode(Node):
         defaults={'camera_candidate':'owlv2','model_dir':'artifacts/leader-following/f2-models',
                   'appearance_association_weight':.75,'appearance_candidate':'none','appearance_model_dir':'artifacts/leader-following/f3-models',
                   'device':'cuda','lidar_candidate':'lfe-ppn','output_frame':'odom','maximum_sensor_age':.075,
-                  'association_gate':.75,'track_maximum_age':.75,'observation_timeout':.15,
+                  'association_gate':.75,'track_maximum_age':.75,'observation_timeout':.15,'mover_claim_radius':.5,
                   'rgb_topic':'sensors/camera_0/color/image','depth_topic':'sensors/camera_0/depth/image',
                   'camera_info_topic':'sensors/camera_0/color/camera_info',
                   'front_scan_topic':'sensors/lidar2d_0/scan','rear_scan_topic':'sensors/lidar2d_1/scan'}
@@ -61,6 +61,9 @@ class PeopleTrackerNode(Node):
         # Lidar-only walkers, for collision avoidance; never leader candidates.
         self.movers=LidarMovers()
         self.mover_publisher=self.create_publisher(People,'leader_follow/moving_people',10)
+        self.mover_claim_radius=float(p('mover_claim_radius'))
+        self.last_mover_scan=-1.
+        self.scan_people={}  # (lidar, stamp) -> sensor-frame detections, shared by both paths
         self.last_rgb=-1.
         self.last_output=-1.
         self.create_timer(.02,self.tick)
@@ -93,16 +96,32 @@ class PeopleTrackerNode(Node):
         scan_matrices=[self.transform(m.header.frame_id,stamp(m)) for _,m in scans]
         return depth,info,matrix,scans,scan_matrices
 
-    def lidar_measurements(self,scans,scan_matrices):
-        # Deduplicate overlapping raw lidars after transforming into the output frame.
-        lidar_points=[];support_points=[]
-        for (key,scan),tf in zip(scans,scan_matrices):
+    def detect_scan(self,key,scan):
+        """Lidar people in ``scan`` (sensor frame), detected once per scan."""
+        cached=(key,stamp(scan))
+        if cached not in self.scan_people:
+            if len(self.scan_people) >= 64:self.scan_people.pop(next(iter(self.scan_people)))
             sensor=ScanInput(stamp(scan),scan.header.frame_id,scan.angle_min,scan.angle_increment,
                              tuple(scan.ranges),scan.range_min,scan.range_max)
-            for x,y in self.lidars[key].detect(sensor):
+            self.scan_people[cached]=list(self.lidars[key].detect(sensor))
+        return self.scan_people[cached]
+
+    def lidar_points(self,scans,scan_matrices):
+        """Lidar people from all ``scans`` in the output frame, overlaps merged."""
+        points=[]
+        for (key,scan),tf in zip(scans,scan_matrices):
+            for x,y in self.detect_scan(key,scan):
                 point=(tf@np.array([x,y,0.,1.]))[:2]
-                if all(np.linalg.norm(point-old) > .25 for old in lidar_points): lidar_points.append(point)
+                if all(np.linalg.norm(point-old) > .25 for old in points): points.append(point)
+        return points
+
+    def lidar_measurements(self,scans,scan_matrices):
+        # Deduplicate overlapping raw lidars after transforming into the output frame.
+        lidar_points=self.lidar_points(scans,scan_matrices);support_points=[]
+        for (key,scan),tf in zip(scans,scan_matrices):
             if self.support_detector is not None:
+                sensor=ScanInput(stamp(scan),scan.header.frame_id,scan.angle_min,scan.angle_increment,
+                                 tuple(scan.ranges),scan.range_min,scan.range_max)
                 for x,y in self.support_detector.detect(sensor):
                     point=(tf@np.array([x,y,0.,1.]))[:2]
                     if all(np.linalg.norm(point-old) > .25 for old in support_points):support_points.append(point)
@@ -124,7 +143,55 @@ class PeopleTrackerNode(Node):
             return True
         return False
 
+    def update_movers(self):
+        """Track lidar-only walkers on every front scan, as soon as it arrives.
+
+        The camera path only fuses scans already received when its frame is
+        processed. A lidar that runs late (Isaac's arrive about 0.3 s after
+        their stamp) would then never reach the walkers, so they are tracked
+        here on the scans' own stamps instead. Each front scan waits for the
+        rear scan of the same moment until the next front scan arrives.
+        Detections within ``mover_claim_radius`` of a fused person, moved to
+        the scan's stamp, belong to that person and are left out. Only people
+        the last fusion update observed, and so published, claim detections:
+        a track kept unseen after its person left the camera view would
+        otherwise hide them from both outputs.
+        """
+        fronts=sorted(list(self.queues['front']),key=stamp)
+        if fronts and stamp(fronts[-1]) < self.last_mover_scan-1.:
+            self.last_mover_scan=-1.  # The simulator clock went back: a new run.
+        fronts=[m for m in fronts if stamp(m) > self.last_mover_scan]
+        for i,front in enumerate(fronts):
+            at=stamp(front); newest=i == len(fronts)-1
+            scans=[('front',front)]
+            try:scans.append(('rear',self.latest('rear',at)))
+            except ValueError:
+                if newest:return
+            try:matrices=[self.transform(m.header.frame_id,stamp(m)) for _,m in scans]
+            except TransformException:
+                if newest:return
+                self.last_mover_scan=at
+                continue
+            self.last_mover_scan=at
+            claimed=[]
+            if self.fusion.stamp is not None:
+                for track in self.fusion.tracks:
+                    if track.last_seen < self.fusion.stamp:continue  # kept but unseen, so unpublished
+                    x,y,vx,vy=map(float,track.state)
+                    claimed.append(np.array([x+vx*(at-self.fusion.stamp),y+vy*(at-self.fusion.stamp)]))
+            points=[q for q in self.lidar_points(scans,matrices)
+                    if all(np.linalg.norm(q-c) > self.mover_claim_radius for c in claimed)]
+            moving=People()
+            moving.header.stamp=Time(nanoseconds=round(at*1e9)).to_msg(); moving.header.frame_id=self.output_frame
+            for track in self.movers.update(at,points):
+                person=Person(); person.id=track.identity
+                person.position.x,person.position.y=map(float,track.state[:2])
+                person.velocity.x,person.velocity.y=map(float,track.state[2:])
+                moving.people.append(person)
+            self.mover_publisher.publish(moving)
+
     def tick(self):
+        self.update_movers()
         if not self.queues['rgb']: return
         newest=self.queues['rgb'][-1]; at=stamp(newest)
         if at < self.last_rgb-1.:
@@ -181,14 +248,6 @@ class PeopleTrackerNode(Node):
             person.velocity.x,person.velocity.y=map(float,track.state[2:])
             person.confidence=float(track.confidence); person.appearance=list(track.appearance)
             result.people.append(person)
-        # Published first, so a consumer of both sees the movers for this stamp.
-        moving=People(); moving.header=result.header
-        for track in self.movers.update(at,[(m.x,m.y) for m in self.fusion.unmatched_lidar]):
-            person=Person(); person.id=track.identity
-            person.position.x,person.position.y=map(float,track.state[:2])
-            person.velocity.x,person.velocity.y=map(float,track.state[2:])
-            moving.people.append(person)
-        self.mover_publisher.publish(moving)
         self.publisher.publish(result)
         self.last_output=at
 

@@ -52,11 +52,22 @@ def test_fast_side_crosser_is_not_touched_in_closed_loop(crossing_x):
     assert closed_loop_clearance((crossing_x, 2.7, 0., -1.35), 1.1) >= S.contact
 
 
+def test_grazing_ahead_beats_stopping_in_a_walkers_path():
+    # Isaac crowd-2: the robot, curving slightly towards a crosser, would pass
+    # them at 0.67 m at full speed or stop 0.1 m from their path. When every
+    # contact counted the same, the stop won (0.15 m/s), and the walker then
+    # caught the slowed robot's corner at 0.43 m.
+    robot, heading = (3.17, -.38), (.96 * .96, -.29 * .96)
+    walker = (3.6, -2.09, -.09, 1.33)
+    assert speed_limit(robot, heading, [walker], S) >= 1.1
+
+
 def test_obstacles_follow_prediction_and_exclude_the_leader():
     people = bystanders([(3, 2., 0., 1., 0.), (7, 5., 5., 0., 0.)], leader_id=7)
     assert people == [(2., 0., 1., 0.)]
-    points = obstacle_points(people, S)
-    xs = [x for x, _ in points]
+    xs = [x for x, _ in obstacle_points(people, S)]
+    assert min(xs) == pytest.approx(2. - S.body_radius) and max(xs) == pytest.approx(2. + S.body_radius)
+    xs = [x for x, _ in obstacle_points(people, PredictionSettings(mark_horizon=1.))]
     assert min(xs) == pytest.approx(2. - S.body_radius) and max(xs) == pytest.approx(3. + S.body_radius)
     ring = clearing_ring(S)
     assert len(ring) == S.clear_points and all(math.hypot(*p) == pytest.approx(S.clear_radius) for p in ring)
@@ -94,3 +105,9 @@ def test_duplicate_tracks_of_the_leader_are_not_bystanders():
     assert bystanders(people, 1) == [(1.6, -.25, 0., 0.), (1.5, -.9, 0., 0.)]
     assert bystanders(people, 1, (1.5, 0.), .45) == [(1.5, -.9, 0., 0.)]
     assert bystanders(people, 1, None, .45) == [(1.6, -.25, 0., 0.), (1.5, -.9, 0., 0.)]
+
+
+def test_late_walkers_are_moved_on_to_the_people_stamp():
+    from ridgeback_leader_follow.people_predictor import advanced
+    assert advanced([(1.,2.,1.5,-1.)],.3) == pytest.approx([(1.45,1.7,1.5,-1.)])
+    assert advanced([(1.,2.,1.5,-1.)],-.2) == pytest.approx([(.7,2.2,1.5,-1.)])

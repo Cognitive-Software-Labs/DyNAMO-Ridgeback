@@ -192,6 +192,7 @@ class Mover:
     last_seen: float
     origin: np.ndarray
     hits: int = 1
+    reported: bool = False
 
 
 class LidarMovers:
@@ -204,14 +205,19 @@ class LidarMovers:
     are clearly walking: seen on ``min_hits`` updates, at least
     ``min_displacement`` from where they were first seen, and faster than
     ``min_speed``. Static detections (furniture false positives, standing
-    people) stay out: the lidar costmap already handles them. These tracks
+    people) stay out: the lidar costmap already handles them. A walker reported
+    when last seen stays reported, moved on at their velocity, for up to
+    ``coast`` seconds without a detection: one missed by the detector or hidden
+    beside the robot's own body is still the nearest walker. These tracks
     carry no appearance and never become leader candidates.
     """
     def __init__(self, gate=.6, max_age=.5, acceleration=3., variance=.02,
-                 min_hits=3, min_speed=.3, min_displacement=.3):
-        if not all(math.isfinite(v) and v > 0 for v in (gate,max_age,acceleration,variance)) or min_hits < 1:
+                 min_hits=3, min_speed=.3, min_displacement=.3, coast=.5):
+        if not all(math.isfinite(v) and v > 0 for v in (gate,max_age,acceleration,variance)) or min_hits < 1 \
+                or not (math.isfinite(coast) and coast >= 0):
             raise ValueError('Mover parameters must be positive and finite')
         self.gate,self.max_age,self.acceleration,self.variance=gate,max_age,acceleration,variance
+        self.coast=coast
         self.min_hits,self.min_speed,self.min_displacement=min_hits,min_speed,min_displacement
         self.tracks=[]
         self.next_id=1
@@ -245,12 +251,12 @@ class LidarMovers:
                 a=np.eye(4); a[:,:2]-=gain
                 t.covariance=a@t.covariance@a.T+gain@r@gain.T
                 t.last_seen=stamp; t.hits+=1
+                t.reported=(t.hits >= self.min_hits and math.hypot(*t.state[2:]) >= self.min_speed
+                            and float(np.linalg.norm(t.state[:2]-t.origin)) >= self.min_displacement)
                 matched.add(j)
         for j,p in enumerate(points):
             if j in matched:continue
             self.tracks.append(Mover(self.next_id,np.array([p[0],p[1],0.,0.]),
                                      np.diag([self.variance,self.variance,4.,4.]),stamp,p.copy()))
             self.next_id+=1
-        return [t for t in self.tracks if t.last_seen == stamp and t.hits >= self.min_hits
-                and math.hypot(*t.state[2:]) >= self.min_speed
-                and float(np.linalg.norm(t.state[:2]-t.origin)) >= self.min_displacement]
+        return [t for t in self.tracks if t.reported and stamp-t.last_seen <= self.coast]

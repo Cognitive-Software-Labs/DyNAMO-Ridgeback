@@ -146,3 +146,22 @@ def test_lidar_movers_forget_unseen_walkers_and_restart_on_clock_reset():
     movers.update(1.3,[(0.,0.)])
     movers.update(.1,[(0.,0.)])
     assert len(movers.tracks) == 1 and movers.tracks[0].hits == 1
+
+
+def test_lidar_movers_keep_reporting_a_walker_through_a_short_gap():
+    # Isaac crowd: the lidar lost a crosser for a few scans and again beside the
+    # robot's own body; the speed limit then saw nobody and kept full speed.
+    from ridgeback_leader_follow.fusion import LidarMovers
+    movers=LidarMovers()
+    walker=lambda at:(3.6,-3.5+1.35*at)
+    for k in range(10):
+        movers.update(.1*k,[walker(.1*k)])
+    hidden=movers.update(1.2,[])
+    assert len(hidden) == 1
+    assert (hidden[0].state[0],hidden[0].state[1]) == pytest.approx(walker(1.2),abs=.15)
+    assert movers.update(1.3,[walker(1.3)])  # seen again: the same track continues
+    assert movers.update(1.9,[]) == []        # unseen for longer than the coast
+    still=LidarMovers()
+    for k in range(10):
+        still.update(.1*k,[(2.,1.)])
+    assert still.update(1.,[]) == []          # never reported, so nothing to coast
