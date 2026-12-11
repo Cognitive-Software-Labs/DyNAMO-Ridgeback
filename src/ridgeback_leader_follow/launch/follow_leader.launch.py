@@ -68,6 +68,8 @@ def generate_launch_description():
                               description='Appearance re-identification after a long loss (0 disables)'),
         DeclareLaunchArgument('low_confidence_hold', default_value='0.5',
                               description="Seconds the leader's track may dip below the confidence floor"),
+        DeclareLaunchArgument('shadow_radius', default_value='0.6',
+                              description="Tracks born this close to the leader and never farther are the leader's own (0 disables)"),
         DeclareLaunchArgument('view_gallery_size', default_value='24',
                               description='Views of the leader learned while tracking them (0: first view only)'),
         DeclareLaunchArgument('mark_horizon', default_value='0.0',
@@ -81,7 +83,8 @@ def generate_launch_description():
             launch_arguments={'namespace': namespace, 'use_sim_time': use_sim_time,
                               'reidentify_frames': LaunchConfiguration('reidentify_frames'),
                               'view_gallery_size': LaunchConfiguration('view_gallery_size'),
-                              'low_confidence_hold': LaunchConfiguration('low_confidence_hold')}.items()),
+                              'low_confidence_hold': LaunchConfiguration('low_confidence_hold'),
+                              'shadow_radius': LaunchConfiguration('shadow_radius')}.items()),
         GroupAction([
             PushRosNamespace(namespace),
             SetParameter('use_sim_time', use_sim_time),

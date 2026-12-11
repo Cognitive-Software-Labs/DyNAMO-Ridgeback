@@ -46,6 +46,14 @@ def apply_planar(x: float, y: float, frame: Planar) -> Tuple[float, float]:
     return tx + c * x - s * y, ty + s * x + c * y
 
 
+def path_distance(point: Tuple[float, float], start: Tuple[float, float], end: Tuple[float, float]) -> float:
+    """Distance from point to the segment start-end."""
+    dx, dy = end[0]-start[0], end[1]-start[1]
+    length = dx*dx+dy*dy
+    along = 0. if length == 0 else min(1., max(0., ((point[0]-start[0])*dx+(point[1]-start[1])*dy)/length))
+    return math.hypot(point[0]-start[0]-along*dx, point[1]-start[1]-along*dy)
+
+
 def person_tracks(msg: People):
     return [Track(int(p.id), float(p.confidence), np.asarray(p.appearance, dtype=np.float32)) for p in msg.people]
 
@@ -58,8 +66,19 @@ class LeaderIdentity:
                  continuity_min_confidence: float = .5, duplicate_radius: float = 0.,
                  reidentify_frames: int = 0, reidentify_margin: float = .05,
                  reidentify_threshold: float = .75,
-                 view_isolation: float = 1., low_confidence_hold: float = 0.) -> None:
+                 view_isolation: float = 1., low_confidence_hold: float = 0.,
+                 shadow_radius: float = 0.) -> None:
         self.lock = lock
+        # A track first seen while LOCKED within this distance of the leader,
+        # and never farther from them since, is the leader's own body seen a
+        # second time (at range the camera and lidar tracks drift apart, up to
+        # 0.6 m in the simulated campaigns, where no bystander came closer
+        # than 0.73 m). It is kept out of the bystander memory, so it may
+        # recover the lock when the leader's main track ends; appearance must
+        # still confirm it. Zero treats every such track as a bystander.
+        self.shadow_radius = float(shadow_radius)
+        self.shadow_ids = set()
+        self.known_ids = set()
         # Once the leader has been gone longer than the motion-recovery window
         # (3 s), their predicted position says nothing. With a positive value,
         # one person may then recover the lock by appearance: they must match
@@ -118,6 +137,8 @@ class LeaderIdentity:
         if self.lock.state == "SEARCHING":
             self.nonleader_ids.clear()
             self.nonleader_features.clear()
+            self.shadow_ids.clear()
+            self.known_ids.clear()
         tracks = person_tracks(msg)
         positions: Dict[int, object] = {int(p.id): p.position for p in msg.people}
 
@@ -137,6 +158,8 @@ class LeaderIdentity:
             self.last_confident_stamp = None
             self.nonleader_ids.clear()
             self.nonleader_features.clear()
+            self.shadow_ids.clear()
+            self.known_ids.clear()
         observations = {int(p.id): p for p in msg.people}
         reidentified = []
         def reidentify(candidates):
@@ -211,8 +234,12 @@ class LeaderIdentity:
                 return reidentify(candidates)
             if not 0 < elapsed <= 3.:
                 return []
-            predicted = (self.last_verified.position.x+self.last_verified.velocity.x*elapsed,
-                         self.last_verified.position.y+self.last_verified.velocity.y*elapsed)
+            # The leader may have slowed or stopped while unseen, but not sped
+            # up: a candidate is measured to the path between where they were
+            # last verified and where their last velocity would carry them.
+            start = (self.last_verified.position.x, self.last_verified.position.y)
+            predicted = (start[0]+self.last_verified.velocity.x*elapsed,
+                         start[1]+self.last_verified.velocity.y*elapsed)
             gated = []
             for candidate in candidates:
                 if candidate.track_id in self.nonleader_ids:
@@ -224,7 +251,7 @@ class LeaderIdentity:
                             or separation <= max(1e-7,self.lock.recovery_margin)):
                         continue
                 point = observations[candidate.track_id].position
-                distance = math.hypot(point.x-predicted[0],point.y-predicted[1])
+                distance = path_distance((point.x, point.y), start, predicted)
                 if math.isfinite(distance) and distance <= .75:
                     gated.append((distance,candidate))
             if not gated:
@@ -258,8 +285,18 @@ class LeaderIdentity:
                 # or the leader's own appearance blocks recovery on it later.
                 point = observations[track_id].position
                 return math.hypot(point.x-leader_point.x, point.y-leader_point.y) < self.duplicate_radius
+            for track_id, observation in observations.items():
+                if track_id == update.selected.track_id:
+                    continue
+                apart = math.hypot(observation.position.x-leader_point.x, observation.position.y-leader_point.y)
+                if self.shadow_radius <= 0 or apart > self.shadow_radius:
+                    self.shadow_ids.discard(track_id)
+                elif track_id not in self.known_ids:
+                    self.shadow_ids.add(track_id)
+            self.known_ids.update(observations)
             others = {track_id for track_id in observations
-                      if track_id != update.selected.track_id and not same_body(track_id)}
+                      if track_id != update.selected.track_id and not same_body(track_id)
+                      and track_id not in self.shadow_ids}
             for track_id in observations:
                 if track_id not in others:
                     self.nonleader_ids.discard(track_id)
@@ -299,7 +336,8 @@ class LeaderIdentityNode(Node):
                         continuity_min_confidence=0.5, duplicate_radius=0.0,
                         hold_on_appearance_mismatch=False, reidentify_frames=0,
                         reidentify_margin=0.05, reidentify_threshold=0.75,
-                        view_gallery_size=0, view_isolation=1.0, low_confidence_hold=0.0)
+                        view_gallery_size=0, view_isolation=1.0, low_confidence_hold=0.0,
+                        shadow_radius=0.0)
         for name, value in defaults.items():
             self.declare_parameter(name, value)
         p = lambda name: self.get_parameter(name).value
@@ -314,7 +352,7 @@ class LeaderIdentityNode(Node):
                                        p("continuity_min_confidence"), p("duplicate_radius"),
                                        p("reidentify_frames"), p("reidentify_margin"),
                                        p("reidentify_threshold"), p("view_isolation"),
-                                       p("low_confidence_hold"))
+                                       p("low_confidence_hold"), p("shadow_radius"))
         self.tf_wait_timeout = float(p("tf_wait_timeout"))
         self.pending = deque(maxlen=100)
         self.last_received_stamp = -math.inf

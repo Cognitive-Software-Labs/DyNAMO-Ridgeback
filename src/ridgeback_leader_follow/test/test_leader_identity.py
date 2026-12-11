@@ -338,3 +338,47 @@ def test_a_brief_confidence_dip_on_the_same_track_keeps_the_lock():
     reasons=_confidence_dip(.5,14)[1]                          # a dip longer than the hold still drops
     assert 'track_discontinuity' not in reasons[:10] and 'track_discontinuity' in reasons[10:]
     assert _confidence_dip(.5,1,moved=1.)[0].state!=LeaderState.LOCKED  # and a jump is never excused
+
+
+def test_a_leader_who_stops_while_unseen_is_recovered_where_they_stopped():
+    # Gazebo crowd: the leader, walking at 1 m/s, stopped where their track ended.
+    identity = LeaderIdentity(LeaderLock(acquire_frames=3), 3., math.radians(30))
+    for k in range(11):
+        out = identity.update(stamped(k * .05, (1, 1. + k * .05, 0., [1., 0.]), velocity=(1., 0.)), IDENTITY)
+    assert out.state == LeaderState.LOCKED
+    for k in range(11, 31):
+        identity.update(stamped(k * .05), IDENTITY)
+    # 1 s later, standing where last seen: 1 m behind the walking prediction.
+    for k in range(31, 35):
+        out = identity.update(stamped(k * .05, (9, 1.5, 0., [1., 0.])), IDENTITY)
+    assert out.state == LeaderState.LOCKED and out.track_id == 9
+
+
+def _shadow(shadow_radius, wander=False):
+    """Leader 1 with a second track born 0.48 m beside them; then track 1 ends."""
+    identity = LeaderIdentity(LeaderLock(acquire_frames=3), 3., math.radians(30), duplicate_radius=.3,
+                              shadow_radius=shadow_radius)
+    for k in range(4):
+        identity.update(stamped(k * .05, (1, 1.2, 0., [1., 0.])), IDENTITY)
+    for k in range(4, 8):
+        out = identity.update(stamped(k * .05, (1, 1.2, 0., [1., 0.]), (5, 1.2, .48, [1., 0.])), IDENTITY)
+    if wander:
+        for k in range(8, 12):
+            out = identity.update(stamped(k * .05, (1, 1.2, 0., [1., 0.]), (5, 1.2, 1., [1., 0.])), IDENTITY)
+    assert out.state == LeaderState.LOCKED and out.track_id == 1
+    for k in range(12, 20):
+        out = identity.update(stamped(k * .05, (5, 1.2, .48, [1., 0.])), IDENTITY)
+    return identity, out
+
+
+def test_a_second_track_born_beside_the_leader_takes_over_when_the_main_track_ends():
+    identity, out = _shadow(.6)
+    assert out.state == LeaderState.LOCKED and out.track_id == 5
+    # Without the shadow rule the same track is remembered as a bystander.
+    identity, out = _shadow(0.)
+    assert 5 in identity.nonleader_ids and out.state != LeaderState.LOCKED
+
+
+def test_a_track_that_once_left_the_leaders_side_stays_a_bystander():
+    identity, out = _shadow(.6, wander=True)
+    assert 5 in identity.nonleader_ids and out.state != LeaderState.LOCKED

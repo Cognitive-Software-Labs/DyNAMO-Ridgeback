@@ -96,7 +96,16 @@ within `duplicate_radius` of the selected track (profile `.3 m`, node default
 `0`) are duplicates of the same body, not competing people, for continuity and
 motion recovery. They are also kept out of the known-bystander memory, so a
 duplicate can take over when the selected track ends; storing the leader's own
-appearance as a bystander's once blocked recovery for the rest of a run. With `hold_on_appearance_mismatch` (profile `true`, node
+appearance as a bystander's once blocked recovery for the rest of a run.
+`shadow_radius` (`follow_leader.launch.py` `.6 m`, node default `0`, off)
+widens that memory exclusion: a track first seen while `LOCKED` within this
+distance of the leader, and never farther since, is treated as the leader's
+own body and not remembered as a bystander. It still needs a matching
+appearance to take the lock. In the simulation campaigns, duplicates reached
+`.6 m` from the main track while `LOCKED`, and no bystander passed closer than
+`.73 m`. Without the radius, a duplicate `.48 m` away was once remembered as a
+bystander, and the lock was never recovered. A track that has once been farther away
+stays a bystander. With `hold_on_appearance_mismatch` (profile `true`, node
 default `false`), a visible appearance mismatch does not drop a lock that
 continuity still confirms: a leader turning toward the camera changes
 appearance, not identity. The gallery is not updated from such frames. Partly
@@ -112,7 +121,11 @@ does not authorize a lock on an unobserved prediction. The F3 empty-heartbeat
 timeout is 250 ms, allowing delayed sensor/TF bundles to arrive. The F2 tracker default
 remains 750 ms.
 Recovery requires both an unambiguous gallery match and a candidate within
-`.75 m` of the last verified motion prediction, at most 3 seconds old. Two
+`.75 m` of the last verified motion prediction, at most 3 seconds old. The
+distance is measured to the path from the last verified position to that
+prediction, not only to its end. A leader who stopped while unseen is
+therefore found where they stopped, not behind an extrapolation that ran on
+past them. Two
 motion candidates within `.1 m` of equal prediction error are rejected.
 Appearance ambiguity is evaluated among motion-plausible candidates, rather
 than rejecting a match because an identical-looking person is on an incompatible
@@ -260,3 +273,5 @@ separate from appearance availability and publication checks.
 - [F3 recognition and ROS qualification investigation](../../archive/engineering/2026-11-03-f3-recognition.md) — comparison populations, evaluation corrections and actual ROS failures/fixes.
 
 - [Lock continuity confidence floor](../../archive/engineering/2026-11-11-lock-continuity-floor.md) — drop-cause analysis, offline floor sweep and the eighteen-case ROS replay.
+
+- [F4 ten-repetition campaign in both simulators](../../archive/engineering/2026-12-10-f4-campaign.md) — the duplicate-track failure behind `shadow_radius` and the recovery motion gate.
