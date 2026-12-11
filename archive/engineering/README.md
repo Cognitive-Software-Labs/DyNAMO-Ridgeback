@@ -22,6 +22,9 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Leader following
 
+- [F4 ten-repetition campaign in both simulators](2026-12-10-f4-campaign.md) — 160-run results before and after the lock-recovery fix, the Gazebo crowd-8 failure, and close passes by the Gazebo fast crosser.
+- [Holding an escape under way](2026-12-11-f4-escape-hold.md) — sticky and light escape holds against fresh decisions on crossing and crowds in both simulators, and why the sticky hold failed in Isaac.
+
 - [Realistic worlds and pedestrian profile validation](2026-11-05-realistic-worlds.md) — assets, visual/collision refinements, clock startup correction and bounded sensor checks.
 
 - [F3 recognition and ROS qualification investigation](2026-11-03-f3-recognition.md) — model populations, evaluation frames, identity failures and startup/TF corrections.

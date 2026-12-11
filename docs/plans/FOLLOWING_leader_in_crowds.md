@@ -26,11 +26,23 @@ the robot keeps a speed-dependent headway and backs away from an approaching
 leader; six Isaac `roam` seeds then succeeded with no wrong lock. With late
 lidar scans no longer discarding camera frames, one Isaac run of each of the
 six scenarios (crowds of 2, 4 and 8) succeeded with no wrong follow and
-99.5–100% correct lock, and one Gazebo run of each did the same at 96.6–99.9%. Open: in `roam` the robot still comes within
-0.4–0.9 m of the leader at times, a lost track
-takes about 7 s to re-identify, in Gazebo crowds the robot trails by up to
-7 m and once stopped in a crossing walker's lane, and the ten-repetition campaign in
-both simulators has not run. F5–F6 remain open;
+99.5–100% correct lock, and one Gazebo run of each did the same at 96.6–99.9%. The F4 exit criterion is met in simulation.
+In ten repetitions of every scenario in both simulators, all 160 runs succeeded
+with no wrong-follow time and no identity switch, and every metric is reported
+([results](../leader_following/architecture.md#following-metrics)).
+A duplicate leader track born beside the leader no longer blocks recovery, and
+recovery finds a leader who stopped while unseen.
+Open:
+- In `roam` the robot still comes within 0.4–0.9 m of the leader at times.
+- A track lost for more than 3 s takes about 7 s to re-identify.
+- In Gazebo crowds the robot trails by 1.6–2.8 m (median distance error).
+- Holding an escape under way stopped the Gazebo fast crosser's close passes
+  (0.03–0.37 m in five of 30 crowd runs before, none under 0.5 m after).
+  Isaac crowds still had two passes under 0.5 m, both with the collision
+  monitor's stop zone halting the robot as a walker arrived. The full
+  campaign has not been rerun with the hold.
+
+F5–F6 remain open;
 no leader-following controller has driven the physical robot.
 
 ## Goal

@@ -116,11 +116,11 @@ def test_late_walkers_are_moved_on_to_the_people_stamp():
 
 def head_on_clearance(escaping, offset=.2, step=.05, duration=6.):
     """Robot heading +x from rest, a walker coming straight at it; escapes optional."""
-    robot, velocity, nearest, escaped = [0., 0.], [0., 0.], math.inf, -1.
+    robot, velocity, nearest, escaped, last = [0., 0.], [0., 0.], math.inf, -1., None
     for k in range(int(duration / step)):
         walker = (5. - 1.35 * k * step, offset, -1.35, 0.)
-        cap, away = avoid_people(tuple(robot), tuple(velocity), [walker], S, 0., k * step - escaped <= .5)
-        away = away if escaping else None
+        cap, away = avoid_people(tuple(robot), tuple(velocity), [walker], S, 0., k * step - escaped <= .5, last)
+        away = last = away if escaping else None
         escaped = k * step if away is not None else escaped
         # Nav2 heads back along +x at the cap, wherever an escape left the robot going.
         target = away if away is not None else (min(cap, S.max_speed), 0.)
@@ -155,6 +155,65 @@ def test_a_crossing_misjudged_too_late_is_escaped():
     robot, velocity, walker = (3.17, -.24), (.59, 0.), (3.7, -1.7, .2, .9)
     cap, away = avoid_people(robot, velocity, [walker], S, 0.)
     assert cap == pytest.approx(S.min_speed) and away is not None
+
+
+def crossing_clearance(hold, seed=0, step=1 / 30, duration=5.):
+    """Robot at full speed along +x; a walker crosses 1.6 m ahead with noisy estimates, as messages arrive.
+
+    Nav2 drives +x at the cap; an escape replaces it. ``hold`` passes each
+    message's escape on to the next, as people_predictor does.
+    """
+    import random
+    rng = random.Random(seed)
+    robot, velocity, nearest, escaped, last = [0., 0.], [S.max_speed, 0.], math.inf, -1., None
+    for k in range(int(duration / step)):
+        t = k * step
+        walker = (1.6, -2.6 + 1.35 * t)
+        estimate = (walker[0] + rng.gauss(0, .05), walker[1] + rng.gauss(0, .05), rng.gauss(0, .1), 1.35 + rng.gauss(0, .1))
+        cap, away = avoid_people(tuple(robot), tuple(velocity), [estimate], S, 0., t - escaped <= .5,
+                                 last if hold else None)
+        last, escaped = away, t if away is not None else escaped
+        target = away if away is not None else (min(cap, S.max_speed), 0.)
+        change = (target[0] - velocity[0], target[1] - velocity[1])
+        scale = min(1., S.acceleration * step / max(math.hypot(*change), 1e-9))
+        velocity = [velocity[0] + change[0] * scale, velocity[1] + change[1] * scale]
+        robot = [robot[0] + velocity[0] * step, robot[1] + velocity[1] * step]
+        nearest = min(nearest, math.hypot(walker[0] - robot[0], walker[1] + 1.35 * step - robot[1]))
+    return nearest
+
+
+def test_an_escape_under_way_is_held_so_the_robot_does_not_drift_into_a_crossing():
+    # Gazebo crowd-4: decided afresh on every message, a marginal escape
+    # lapsed every few messages and Nav2's forward command in between carried
+    # the robot into the crosser's lane. In this noisy pass the lapses end
+    # 0.14 m from the walker; holding the escape keeps three times that.
+    assert crossing_clearance(hold=False) < .2
+    assert crossing_clearance(hold=True) > .4
+
+
+def test_a_held_escape_goes_on_without_the_starting_margin():
+    # Gazebo crowd-4 r01 at 6.07 s (odometry frame): backing off left scores
+    # about the same as resuming, too close to start an escape, enough to keep one.
+    robot, velocity, walker = (2.46, -.47), (1.3, 0.), (4.04, -3.36, -.04, 1.47)
+    cap, score = speed_decision(robot, velocity, [walker], S, 0., along_heading=True)
+    assert escape_velocity(robot, velocity, [walker], S, 0., score) is None
+    assert escape_velocity(robot, velocity, [walker], S, 0., score, (-.25, .433)) == (-.25, .433)
+    # Its direction is kept against a slightly better candidate, not against a much better one.
+    assert escape_velocity(robot, velocity, [walker], S, 0., score, (-.433, .25)) == (-.433, .25)
+    switch = PredictionSettings(escape_switch=0.)
+    assert escape_velocity(robot, velocity, [walker], switch, 0., score, (-.433, .25)) != (-.433, .25)
+    assert escape_velocity(robot, velocity, [walker], S, 0., score, (.5, 0.)) != (.5, 0.)
+
+
+def test_a_held_escape_ends_once_going_on_is_safe():
+    assert escape_velocity((0., 0.), (1., 0.), [(5., 5., 0., 0.)], S, 0., S.escape_release - .01, (-.25, .433)) is None
+
+
+def test_escape_hysteresis_settings_are_validated():
+    with pytest.raises(ValueError):
+        PredictionSettings(escape_release=S.escape_threshold + .1)
+    with pytest.raises(ValueError):
+        PredictionSettings(escape_switch=-.1)
 
 
 @pytest.mark.parametrize('robot_velocity, walker', [

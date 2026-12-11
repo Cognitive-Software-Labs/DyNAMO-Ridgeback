@@ -52,7 +52,10 @@ class PredictionSettings:
     speed_preference: float = .1 # score a full stop pays over max_speed, to break near-ties
     impact_weight: float = 2.    # extra score for contact depth times speed (fraction of max_speed)
     escape_threshold: float = .3 # best forward score above which escaping is considered
-    escape_margin: float = .2    # how much better than the best forward score an escape must be
+    escape_margin: float = .2    # how much better than the best forward score an escape must be to start
+    escape_release: float = .15  # forward score below which an escape under way ends
+    escape_switch: float = .05   # how much better another escape must score to replace the one under way
+    escape_keep: float = 0.      # how much worse than going on an escape under way may score and still go on
     escape_speeds: Tuple[float, ...] = (.3, .5, .8)   # candidate escape speeds (m/s)
     escape_directions: int = 12  # candidate escape directions, evenly spaced around the robot
     escape_lateral: float = .5   # sideways (robot-frame y) escape speed limit (m/s)
@@ -65,6 +68,7 @@ class PredictionSettings:
                 and self.acceleration > 0 and self.speed_step > 0 and self.time_step > 0
                 and self.speed_preference >= 0 and self.impact_weight >= 0 and self.horizon > 0
                 and self.escape_threshold >= 0 and self.escape_margin >= 0 and self.escape_cost >= 0
+                and 0 <= self.escape_release <= self.escape_threshold and self.escape_switch >= 0 and self.escape_keep >= 0
                 and self.escape_speeds and all(v > 0 for v in self.escape_speeds)
                 and self.escape_directions >= 4 and self.escape_lateral > 0 and 0 <= self.mark_horizon and self.mark_step > 0
                 and self.body_radius > 0 and self.clear_radius > 0 and self.clear_points >= 8):
@@ -180,22 +184,25 @@ def speed_decision(robot: Tuple[float, float], robot_velocity: Tuple[float, floa
 
 def avoid_people(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
                  people: Iterable[Person2D], settings: PredictionSettings, heading: float,
-                 escaping: bool = False) -> Tuple[float, Optional[Tuple[float, float]]]:
+                 escaping: bool = False, previous: Optional[Tuple[float, float]] = None
+                 ) -> Tuple[float, Optional[Tuple[float, float]]]:
     """The speed limit and, when needed, an escape velocity (global frame).
 
     ``escaping`` says an escape was under way: the speed limit is then scored
     along ``heading`` (``speed_decision``), so the escape goes on until
     resuming toward the heading is safe, rather than ending as soon as the
-    sidestep's own direction looks clear.
+    sidestep's own direction looks clear. ``previous`` is the escape
+    published for the last message, if any, which ``escape_velocity`` holds.
     """
     people = list(people)
     limit, score = speed_decision(robot, robot_velocity, people, settings, heading, along_heading=escaping)
-    return limit, escape_velocity(robot, robot_velocity, people, settings, heading, score)
+    return limit, escape_velocity(robot, robot_velocity, people, settings, heading, score, previous)
 
 
 def escape_velocity(robot: Tuple[float, float], robot_velocity: Tuple[float, float],
                     people: Iterable[Person2D], settings: PredictionSettings, heading: float,
-                    forward_score: float) -> Optional[Tuple[float, float]]:
+                    forward_score: float,
+                    previous: Optional[Tuple[float, float]] = None) -> Optional[Tuple[float, float]]:
     """Global-frame velocity that gets the robot out of someone's way, or ``None``.
 
     Considered only when the best speed along the current direction still
@@ -206,12 +213,30 @@ def escape_velocity(robot: Tuple[float, float], robot_velocity: Tuple[float, flo
     ``escape_lateral``. The best escape is returned only if it beats
     ``forward_score`` by ``escape_margin``: the robot steps aside or backs off
     only when that clearly avoids a contact going on would not.
+
+    An escape under way (``previous``, the one published last) no longer
+    needs the margin: it goes on while it scores better than going on plus
+    ``escape_keep`` and going on scores at least ``escape_release``,
+    and its velocity is kept unless another candidate beats it by
+    ``escape_switch``. Deciding afresh on every message let a marginal escape
+    lapse or change direction every few messages, and Nav2's forward command
+    between them carried the robot into a crossing walker's lane. A stickier
+    hold (keep 0.2, switch 0.1) cleared Gazebo but in Isaac, whose lagging
+    commands and noisy walker speeds change the best answer faster, held
+    escapes past the moment going on became better.
     """
     import numpy as np
     people = list(people)
-    if not people or forward_score < settings.escape_threshold:
+    under_way = previous is not None and any(previous)
+    if not people or forward_score < (settings.escape_release if under_way else settings.escape_threshold):
         return None
     times = np.arange(0., settings.horizon + 1e-9, settings.time_step)
+
+    def score(target):
+        xs, ys, speeds = velocity_change(robot_velocity, target, times, settings.acceleration)
+        return (path_score(robot[0] + xs, robot[1] + ys, speeds, people, times, settings)
+                + settings.escape_cost * math.hypot(*target))
+
     best = None
     for k in range(settings.escape_directions):
         relative = 2 * math.pi * k / settings.escape_directions
@@ -219,12 +244,17 @@ def escape_velocity(robot: Tuple[float, float], robot_velocity: Tuple[float, flo
             if abs(math.sin(relative)) * speed > settings.escape_lateral + 1e-9:
                 continue
             target = (speed * math.cos(heading + relative), speed * math.sin(heading + relative))
-            xs, ys, speeds = velocity_change(robot_velocity, target, times, settings.acceleration)
-            score = (path_score(robot[0] + xs, robot[1] + ys, speeds, people, times, settings)
-                     + settings.escape_cost * speed)
-            if best is None or score < best[0] - 1e-9:
-                best = (score, target)
-    return best[1] if best is not None and best[0] < forward_score - settings.escape_margin else None
+            candidate = score(target)
+            if best is None or candidate < best[0] - 1e-9:
+                best = (candidate, target)
+    if best is None:
+        return None
+    if not under_way:
+        return best[1] if best[0] < forward_score - settings.escape_margin else None
+    kept = (score(previous), tuple(previous))
+    if best[0] >= kept[0] - settings.escape_switch:
+        best = kept
+    return best[1] if best[0] < forward_score + settings.escape_keep else None
 
 
 def obstacle_points(people: Iterable[Person2D], settings: PredictionSettings) -> List[Tuple[float, float]]:
@@ -316,6 +346,7 @@ def main():
             self.leader_memory = float(p('leader_memory'))
             self.duplicate_radius = float(p('duplicate_radius'))
             self.escaped_at = None    # stamp of the last escape published
+            self.away = None          # escape published for the last message (global frame), held next time
             self.escape_hold = float(p('escape_hold'))
             self.robot_velocity = (0., 0.)
             self.tf_buffer = Buffer()
@@ -371,7 +402,8 @@ def main():
                                    at - moving_at)
                 people += away_from(walkers, self.leader_centre(at), self.leader_exclusion)
             escaping = self.escaped_at is not None and 0 <= at - self.escaped_at <= self.escape_hold
-            limit, away = avoid_people((t.x, t.y), velocity, people, self.settings, yaw, escaping)
+            limit, away = avoid_people((t.x, t.y), velocity, people, self.settings, yaw, escaping, self.away)
+            self.away = away
             self.limit.publish(SpeedLimit(header=msg.header, percentage=False, speed_limit=float(limit)))
             escape = TwistStamped()
             escape.header.stamp, escape.header.frame_id = msg.header.stamp, self.base_frame

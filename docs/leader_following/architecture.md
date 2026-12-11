@@ -227,7 +227,19 @@ everyone else it publishes:
   way, plus `escape_cost` per m/s, with sideways speed within
   `escape_lateral`. The best is published if it beats going on by
   `escape_margin`, and `follow_controller` drives it in place of Nav2's
-  translation while it is under 0.3 s old. For `escape_hold` seconds after an
+  translation while it is under 0.3 s old; a zero escape hands control back
+  to Nav2 at once. An escape published for the previous message no longer
+  needs `escape_margin`: it goes on while it scores better than going on
+  plus `escape_keep`, and until going on scores under `escape_release`. Its
+  velocity is kept unless another candidate beats it by `escape_switch`.
+  Decided afresh on every message, a marginal escape in Gazebo crowds lapsed
+  every few messages and changed direction. Nav2's forward command in
+  between carried the robot from 1.3 m/s into the fast crosser's lane, where
+  it then stopped. A stickier hold (`escape_keep` 0.2, `escape_switch` 0.1)
+  cleared Gazebo crowds by 1.07 m but tripled Isaac's passes under 0.5 m:
+  with Isaac's command lag and swinging walker speeds it held escapes after
+  going on had become better, and a held step toward a walker left the robot
+  frozen in the stop zone. For `escape_hold` seconds after an
   escape the speed limit is scored along the robot's heading, turning the
   current velocity back toward it: what Nav2 resumes when the escape ends.
   Scored along the escape's own direction instead, the clear sidestep ended
@@ -256,6 +268,7 @@ everyone else it publishes:
 | `escape_hold` | `0.5` | Seconds after an escape during which the speed limit is scored along the heading |
 
 The escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
+`escape_release` (0.15), `escape_switch` (0.05), `escape_keep` (0),
 `escape_speeds` (0.3, 0.5, 0.8 m/s), `escape_directions` (12),
 `escape_lateral` (0.5 m/s) and `escape_cost` (0.05 per m/s) are
 `PredictionSettings` fields, not node parameters.
@@ -385,24 +398,32 @@ re-identification (lock threshold 0.65, 6 messages) locked onto a bystander
 for 38 s, which is why it now asks for 0.75 over 10 messages; that setting
 rests on these few runs. The tracker's output stalls under host load (28–122
 gaps above 0.2 s per run on a busy shared host, 1–5 on a quiet one), which
-drops the lock each time. On 2026-11-29 one Isaac run of each scenario
-(crowds of 2, 4 and 8) succeeded with no wrong-follow time, 99.5–100% of
-the time on the leader, at most one lock loss, closest leader approach
-1.21–1.65 m, closest bystander 0.64–3.36 m and 0–2 safety stops. Before the
-tracker kept camera frames whose lidar scan was late, the same scenes lost
-the lock 3–8 times each (89–96% on the leader), and the look-alike crossing
-failed by ending mid-recovery. The modern-office `lookalike_parallel` start
-had put the twin and the leader at equal range either side of the robot, so
-the documented right-hand tie rule locked onto the twin for the whole run;
-the leader now starts centred in front. These are single runs: the
-ten-repetition campaign has not run. One Gazebo run of each also succeeded
-with no wrong-follow time and 96.6–99.9% on the leader, closest leader
-approach 1.09–1.66 m. In the crowds the Gazebo robot falls behind early
-(1.8 m covered in 3 s against Isaac's 2.4 m), so the crossing walkers reach
-its path first; it creeps through them and trails by up to 7 m (median
-distance error 1.7–2.8 m against Isaac's 0.5–0.8 m). With four bystanders it
-stopped in the fast crosser's lane and the scripted walker passed through
-it (0.04 m centre to centre). Under heavy host load, Clearpath's Gazebo controller spawner can time out
+drops the lock each time.
+
+The ten-repetition campaign of every scenario (crowds of 2, 4 and 8) in both
+simulators, 160 runs, succeeded in every run with no wrong-follow time and no
+identity switch. Each run spent at least 94% of its time on the leader, no
+loss went unrecovered, and the longest recovery took 0.7 s. The robot came no
+closer than 1.0 m to the leader and ended within 1.7 m of them. In Gazebo
+crowds the robot trails by more than in Isaac (median distance error
+1.6–2.8 m against 1.0–1.3 m).
+
+In that campaign bystanders still came close. A stopped robot can be
+walked into, since scripted walkers do not avoid it; this happened in both
+simulators at 0.3–0.5 m. In Gazebo crowds the fast crosser passed within
+0.03–0.37 m of the robot in five of 30 runs: marginal escapes lapsed and
+flipped between updates, and Nav2 carried the robot into the walker's lane
+between them. With the escape held (see `leader_follow/escape` above), ten
+more repetitions of crossing and every crowd in both simulators all
+succeeded with no wrong-follow time. Gazebo had no pass under 0.5 m (closest
+0.57 m, against 0.03 m), and Isaac had 2 against 6 (closest 0.25 m, against
+0.29 m). Both remaining Isaac passes ended with the collision monitor's stop
+zone halting the robot as a walker reached it. Escapes in Isaac crowds took
+up to 5.4 s per run (2.9 s before), and the `crowd-4` median distance error
+rose from 1.25 to 1.89 m. The other scenarios publish almost no escapes and
+were not rerun.
+
+Under heavy host load, Clearpath's Gazebo controller spawner can time out
 (5 s), leaving the robot unable to move.
 
 ## Crowd simulation
@@ -435,3 +456,5 @@ wrapper on 24,000 scripted frames with no differences.
 - [Following speed and heading in the explainer office](../../archive/engineering/2026-11-11-f4-office-speed.md) — MPPI speed cap, stop zone, leader-facing turn control and the Gazebo lock losses.
 - [Gazebo odometry heading during following](../../archive/engineering/2026-11-11-f4-gazebo-odometry.md) — mecanum yaw error, the IMU-yaw EKF override and the corrected explainer result.
 - [Predicting bystanders during following](../../archive/engineering/2026-11-12-f4-people-prediction.md) — the side-crosser near miss, the speed-limit crossing grid, Gazebo office runs and closest approaches.
+- [F4 ten-repetition campaign in both simulators](../../archive/engineering/2026-12-10-f4-campaign.md) — 160-run results before and after the lock-recovery fix, and the Gazebo fast-crosser close passes.
+- [Holding an escape under way](../../archive/engineering/2026-12-11-f4-escape-hold.md) — fresh, sticky and light escape holds on crossing and crowds in both simulators.
