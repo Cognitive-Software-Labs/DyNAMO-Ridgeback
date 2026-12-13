@@ -60,6 +60,48 @@ class ChaseCamera:
         self.set_view(eye=self.eye(x, y), target=[x + self.ahead * c, y + self.ahead * s, .8])
 
 
+class LeaderMarker:
+    """Window overlay on the person the robot follows: green LOCKED, amber UNCERTAIN, red LOST.
+
+    An omni.ui.scene view drawn over the viewport window, not a stage prim or
+    debug-draw line: the RTX renderer, and with it the robot's camera and
+    lidars, never sees it. (Debug-draw lines did appear in the camera image.)
+    """
+
+    def __init__(self, node):
+        from omni.kit.viewport.utility import get_active_viewport_window
+        from omni.ui import color, scene
+        from leader_follow_interfaces.msg import LeaderState
+        from ridgeback_leader_follow.leader_marker import LeaderView, marker_lines
+        self.color, self.scene, self.view = color, scene, LeaderView()
+        self.window = get_active_viewport_window()
+        with self.window.get_frame('leader_follow_marker'):
+            self.scene_view = scene.SceneView()
+            with self.scene_view.scene:
+                self.transform = scene.Transform(visible=False)
+                with self.transform:
+                    starts, ends, _, widths = marker_lines(0., 0., (1., 1., 1., 1.))
+                    self.lines = [scene.Line(a, b, thickness=w) for a, b, w in zip(starts, ends, widths)]
+        self.window.viewport_api.add_scene_view(self.scene_view)
+        self.rgba = None
+        node.create_subscription(LeaderState, 'leader_follow/leader', self._on_state, 10)
+
+    def _on_state(self, msg):
+        self.view.receive(msg.state, msg.has_leader, (msg.position.x, msg.position.y), time.monotonic())
+
+    def update(self, odom_pose, world_pose):
+        marker = self.view.marker(time.monotonic(), odom_pose, world_pose)
+        self.transform.visible = marker is not None
+        if marker is None:
+            return
+        x, y, rgba = marker
+        self.transform.transform = self.scene.Matrix44.get_translation_matrix(x, y, 0.)
+        if rgba != self.rgba:
+            self.rgba = rgba
+            for line in self.lines:
+                line.color = self.color(*rgba)
+
+
 def chase_room(scene_profile, environment):
     """The room the chase camera must stay inside, or None when unknown."""
     if scene_profile == 'realistic' and (environment or 'modern_office') == 'modern_office':
@@ -191,11 +233,14 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
             from isaacsim.core.utils.viewports import set_camera_view
             set_camera_view(eye=[-3., -2.6, 2.8] if scene_profile=='realistic' else [-2.5,-2.3,2.4], target=[5.,0.,.9])
 
+        latest_odom = [None]
+
         def publish_robot():
             stamp = timeline.get_current_time()
             ros.publish_clock(stamp)
             ros.publish_wheel_joint_states(stamp)
             odom, twist = rig.update_odom()
+            latest_odom[0] = odom
             ros.publish_odom(stamp, odom, twist)
             ros.publish_imu(stamp, 0., 0., 0.)
             ros.publish_ground_truth(stamp, *rig.ground_truth())
@@ -224,6 +269,7 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
         # A driving robot leaves the fixed start view within seconds; the window's
         # camera then rides behind it, turning with it gently.
         chase = ChaseCamera(room=chase_room(scene_profile, environment)) if gui and drive is not None else None
+        marker = LeaderMarker(ros.node) if chase is not None else None
         for index in range(round(duration / dt)):
             tick_start = time.monotonic()
             if not app.is_running():
@@ -241,6 +287,9 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
             rig.step(dt, now=timeline.get_current_time())
             if chase is not None:
                 chase.update(*rig.ground_truth())
+            if marker is not None and latest_odom[0] is not None:
+                odom = latest_odom[0]
+                marker.update((odom.x, odom.y, odom.yaw), rig.ground_truth())
             app.update()
             publish_robot()
             # Truth stays on the 0.05 s grid whatever the step size.

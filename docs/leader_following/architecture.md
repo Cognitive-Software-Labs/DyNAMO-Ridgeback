@@ -342,7 +342,12 @@ tools/run_leader_follow_sim --backend isaac --scenario crowd --gui
 behind the robot: Isaac eases its heading toward the robot's and, in the
 modern office, keeps the eye at 2.4 m, under the 3.0 m ceiling, and inside the
 walls (above the slab the view was a white sheet); Gazebo uses the GUI's
-follow mode. Each run links the 1.2 GB of simulation assets into
+follow mode. Isaac also marks the person the robot follows with a ring at
+their feet and an arrow over their head, green while `LOCKED`, amber
+`UNCERTAIN` and red `LOST`, at the position `leader_identity` publishes
+(the robot's belief, not ground truth). It is an `omni.ui.scene` overlay on
+the viewport window, so the robot's camera and lidars never render it:
+debug-draw lines, tried first, appeared in the camera image. Each run links the 1.2 GB of simulation assets into
 its folder instead of copying them. `--rviz` opens RViz with
 `rviz/follow.rviz`: the leader and tracked people from `follow_markers`
 (leader green while `LOCKED`, amber `UNCERTAIN`, red `LOST`), the global and
