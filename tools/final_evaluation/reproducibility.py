@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import subprocess
 from pathlib import Path
 
-import common
+import common  # noqa: F401  (sys.path, bytecode)
 from common import REPO, TOOL_DIR
 
 # Paths whose working-tree state can change what the campaign runs.

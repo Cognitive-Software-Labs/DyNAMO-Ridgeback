@@ -391,7 +391,7 @@ def generate_launch_description():
                         'YAML for both costmaps (see tools/overhead_obstacle_map.py); empty: off'),
         DeclareLaunchArgument(
             'elevated_obstacle_protection', default_value='false',
-            description='Development candidate (pilot P-D): forward depth cloud in the collision '
+            description='Opt-in, not part of the evaluated configuration: forward depth cloud in the collision '
                         'monitor and local costmap; the rear-first final parking leg is not covered'),
         DeclareLaunchArgument(
             'sim_ready_timeout',

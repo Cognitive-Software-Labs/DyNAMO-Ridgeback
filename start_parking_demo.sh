@@ -41,7 +41,7 @@ fi
 if ! $PARKING_PARALLEL; then
     exec 9>"${XDG_RUNTIME_DIR:-/tmp}/ridgeback-parking-${UID}.lock"
     flock -n 9 || { echo 'Another parking demo owns this workstation lock.' >&2; exit 1; }
-    if pgrep -u "$(id -u)" -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null; then   # dev copy: own simulators only (shared machine, as Phase 2)
+    if pgrep -u "$(id -u)" -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null; then   # own simulators only (shared machine)
         echo 'A simulator is already running. Stop it in its owning terminal before this demo.' >&2
         exit 1
     fi

@@ -184,10 +184,10 @@ def _startup_nodes(context):
             # The one reporting origin the measurement nodes use (forwarded to the exploration
             # include below), so the mission removes exactly what they subtracted.
             'target_front_offset_m': LaunchConfiguration('front_offset_m'),
-            # Validation stage: the generated basket-D placement region (development candidate).
+            # Generated placement region; the default (basket F) is the thesis-evaluated configuration.
             'parking_placement_region_file': LaunchConfiguration('parking_placement_region_file')}]
-            # Development tests only (post-meeting V3): an optional extra parameter file, e.g. an
-            # operator side preference. Empty (default) changes nothing.
+            # Optional extra parameter file, e.g. an operator side preference.
+            # Empty (default) changes nothing.
             + ([value('mission_params_file')] if value('mission_params_file') else []),
         remappings=[('/tf', 'tf'), ('/tf_static', 'tf_static')], output='screen')
     return [RegisterEventHandler(OnProcessExit(target_action=prepare,
@@ -241,12 +241,12 @@ def generate_launch_description():
                               description='Measurement reporting origin ahead of base_link; '
                                           'passed to the measurement nodes and the mission'),
         DeclareLaunchArgument('mission_params_file', default_value='',
-                              description='Optional extra mission parameter YAML (development tests)'),
+                              description='Optional extra mission parameter YAML; empty = none'),
         DeclareLaunchArgument(
             'parking_placement_region_file',
             default_value=os.path.join(get_package_share_directory('ridgeback_autonomy'), 'config',
                                        'placement_region_F.yaml'),
-            description='Generated placement region (basket F, post-meeting proposal, all-around); '
+            description='Generated placement region (basket F, all-around; thesis-evaluated default); '
                         'empty = the a08636e annulus'),
         DeclareLaunchArgument('localization_mode', default_value='local'),
         DeclareLaunchArgument('estimators', default_value='all'),
@@ -322,7 +322,7 @@ def generate_launch_description():
                 'world': LaunchConfiguration('world'),
                 # Ground-truth-assisted overhead obstacles: the RoboCup arena only (simulation).
                 'overhead_obstacles_map': LaunchConfiguration('overhead_obstacles_map', default=''),
-                # Development candidate (pilot P-D), opt-in; forward camera only.
+                # Opt-in, not part of the evaluated configuration; forward camera only.
                 'elevated_obstacle_protection': LaunchConfiguration('elevated_obstacle_protection', default='false'),
                 'namespace': namespace,
                 'use_sim_time': use_sim_time,

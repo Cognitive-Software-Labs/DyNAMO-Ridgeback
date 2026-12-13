@@ -15,7 +15,7 @@ from ridgeback_autonomy.mission.motion_settlement import MotionSettlement
 from ridgeback_autonomy.mission.parking_feasibility import (
     PlanningSnapshot, path_rejection, path_length, candidate_groups, select_path_candidate,
 )
-from ridgeback_autonomy.mission.parking_planner import CandidateDecision, GridSnapshot, PlannerConfig
+from ridgeback_autonomy.mission.parking_planner import CandidateDecision
 from ridgeback_autonomy.mission.mission_manager_node import MissionState
 from test_parking_planner import target, grid, fill, CONFIG, SYNTHETIC_CONFIG, APPROACH_FROM_WEST
 from test_mission_manager import (

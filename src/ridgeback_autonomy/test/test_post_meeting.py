@@ -168,7 +168,6 @@ def test_near_edge_ranking_is_subordinate_to_direction_validity_and_route_feasib
     the band's near edge wins at 5 mm; clearance then decides among equal reach; no effect without a region."""
     from types import SimpleNamespace as NS
     from ridgeback_autonomy.mission.parking_feasibility import select_path_candidate_explained
-    from ridgeback_autonomy.mission.parking_planner import ranking_key
     t = replace(facing(WEST), facing_sectors_rad=(math.radians(20), math.radians(30), math.radians(30)))
     plan = plan_parking(grid(), t, cfg_f, APPROACH_FROM_WEST, rays=False)
     lo = 0.29 + 0.4851 - 0.270

@@ -146,7 +146,7 @@ def test_the_preparking_leg_drives_exactly_the_revalidated_route(manager_factory
     answer(m._goal_checker_set_client)
     assert m.navigation_client.calls == []                         # no NavigateToPose at all
     req = m.follow_path_client.calls[-1][0]
-    sel, plan = m.parking_plan.selected, m.parking_plan
+    sel = m.parking_plan.selected
     from ridgeback_autonomy.mission.parking_geometry import preparking_pose
     pre = preparking_pose(sel.base_x, sel.base_y, sel.yaw, 0.5)
     last = req.path.poses[-1].pose.position

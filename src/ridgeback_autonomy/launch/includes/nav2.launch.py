@@ -80,7 +80,7 @@ def _overhead_obstacles(context, namespace):
 
 
 def _elevated_obstacles(context, namespace, use_sim_time, nav2_params_file):
-    """Development candidate (validation stage 2026-12-10, pilot P-D), OPT-IN: the filtered forward
+    """Opt-in development candidate, not part of the evaluated configuration: the filtered forward
     depth cloud as one more source of the collision monitor and the local costmap
     (config/elevated_obstacle_protection.yaml, depth_obstacle_filter). Off unless
     ``elevated_obstacle_protection`` is true. The camera looks forward: the rear-first final
@@ -224,7 +224,7 @@ def generate_launch_description():
                         'added to both costmaps (empty: off)'),
         DeclareLaunchArgument(
             'elevated_obstacle_protection', default_value='false',
-            description='Development candidate (pilot P-D): forward depth cloud in the collision monitor '
+            description='Opt-in, not part of the evaluated configuration: forward depth cloud in the collision monitor '
                         'and local costmap; does not cover the rear-first final parking leg'),
         DeclareLaunchArgument(
             'mppi_visualize',

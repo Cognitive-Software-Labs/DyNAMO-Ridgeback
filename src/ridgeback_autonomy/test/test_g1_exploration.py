@@ -140,7 +140,6 @@ def test_explorer_focus_keeps_goals_in_the_annulus_around_g1():
 # Explicit termination: complete only when unknown space leaves no parking position
 # undecided that keep-out and reach allow (its task cell and whole parked footprint).
 import json
-import math
 
 import numpy as np
 from std_msgs.msg import String

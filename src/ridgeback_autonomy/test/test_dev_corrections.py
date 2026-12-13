@@ -347,7 +347,7 @@ def test_unknown_generator_is_refused():
 def test_the_legacy_override_file_restores_the_a08636e_settings(manager_factory):
     from pathlib import Path
     import yaml
-    from ridgeback_autonomy.mission.parking_planner import LEGACY_DIRECTION_RANKING, parse_direction_tiers
+    from ridgeback_autonomy.mission.parking_planner import LEGACY_DIRECTION_RANKING
     values = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config' /
                              'legacy_a08636e_mission_overrides.yaml').read_text())['mission_manager_node']['ros__parameters']
     m = manager_factory(overrides=[Parameter(k, value=v) for k, v in values.items()])

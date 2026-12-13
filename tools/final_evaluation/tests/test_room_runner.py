@@ -13,9 +13,10 @@ FINAL = TOOL / 'protocol' / 'final_eval_room.yaml'
 DEV = TOOL / 'protocol' / 'final_eval_room_dev.yaml'
 
 
-def test_the_final_room_protocol_is_not_approved_and_plans_64_crossed_trials():
+def test_the_final_room_protocol_is_approved_and_plans_64_crossed_trials():
     p = br.load_protocol(FINAL)
-    assert p['approved'] is False                     # the final campaign is never launched from here
+    # Approved by the owner on 2026-12-10 for the evaluated method (tag final-eval-room-benchmark).
+    assert p['approved'] is True and p['tag'] == 'final-eval-room-benchmark'
     trials = br.plan_trials(p)
     assert len(trials) == 64 and len({t['trial_id'] for t in trials}) == 64
     cats = Counter(t['scenario_key'][:2] for t in trials)
