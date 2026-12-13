@@ -155,3 +155,61 @@ Each run writes its ROS logs to a new
 the wrapper prints at startup. `LOG_DIR` moves that root and an explicit
 `ROS_LOG_DIR` replaces the `ros/` directory; console output stays on the
 terminal.
+
+## Thesis-evaluated configuration
+
+The parking method evaluated in the final Isaac Sim room benchmark (64
+randomized trials in `parking_room`, December 2026) is the default
+configuration of this branch. Its source tree is byte-identical to the
+evaluation tag `final-eval-room-benchmark` (method `0313c0e`, ranking rule
+`d2ad9ac`); that tag lives in the evaluation clone, not on GitHub, and the
+import commit message records the correspondence. Keep these defaults when
+reproducing the evaluated behaviour:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `parking_placement_region_file` (launch) | `config/placement_region_F.yaml` | Generated basket-F placement region; the planning band (about 0.505–0.533 m from G1) prefers its near edge. Empty selects the earlier annulus |
+| `parking_direction_tiers` | `lateral`, `other`, `front,rear` | Left and right rank equally ahead of other directions, then front/rear |
+| `parking_side_preference_enabled` | `false` | Optional operator side preference (for example through `mission_params_file:=...`) |
+| `target_require_verified_estimate` | `true` | Plan only against a verified G1 estimate |
+| `target_max_reobservations` | `1` | One closer view or step back for a provisional estimate, then explore around G1, then refuse (`g1_estimate_unverified`) |
+| `target_verified_requires_reliable_view` | `true` | Verification needs G1's head in view within the reliable camera range |
+| `parking_route_heading_envelope_rad` | `0.6` | Route validation also sweeps the footprint at ±0.3/±0.6 rad around the travel direction and its reverse |
+| `front_offset_m` (launch) | `ROBOT_FRONT_OFFSET_M` | One measurement reporting origin shared by the measurement nodes and the mission |
+| `elevated_obstacle_protection` (launch) | `false` | Opt-in forward depth obstacles in the collision monitor; not part of the evaluated configuration |
+| `contacts_csv` (launch, Isaac) | empty | Records robot contacts with G1 and scene objects for evaluation |
+
+Prerequisites are those of the demonstration above: the workspace built as in
+the [root README](../../README.md), the perception environment and, for
+`isaac`, a working Isaac Sim installation. One benchmark scene can be run
+interactively; each trial's start pose is `robot_start` (`x`, `y`, `yaw_rad`) in
+`tools/final_evaluation/room/trials_final.json`:
+
+```bash
+bash start_parking_demo.sh isaac world:=parking_room demo_scenario:=room_final_000 x:=<x> y:=<y> yaw:=<yaw_rad>
+```
+
+The unattended runner, protocol and evaluator are described in the
+[final-evaluation tooling](../../tools/final_evaluation/README.md). The parking
+unit tests run with `colcon test --packages-select ridgeback_autonomy ridgeback_autonomy_isaac`;
+the tooling README gives the command for its own tests.
+
+Known limitations of the evaluated implementation, documented rather than
+changed so that the code stays identical to what was evaluated:
+
+- The estimate gate (`_gate_unverified_estimate`) runs once, on entry into
+  `G1_LOCALIZED`. When it starts a closer view (whose goal is sent
+  asynchronously) or defers one (stale LiDAR), the state stays
+  `G1_LOCALIZED`, and the next control tick calls `try_plan_parking` without
+  re-checking the gate. A deferred view is polled only in
+  `RETURNING_TO_OBSERVATION`, and a started view's goal callback is dropped
+  once the state has changed. Benchmark trials 008, 013 and 042 planned and
+  parked from a provisional estimate this way.
+- `driven_poses` treats an intermediate path pose with an exact identity
+  quaternion as "no orientation" and holds the previous yaw, so a deliberate
+  zero-yaw intermediate pose cannot be distinguished from a placeholder.
+- The 0.6 rad heading envelope applies to candidate routes, the pre-parking
+  leg and replanned paths; the final straight leg and the cached
+  continuous revalidation (`RouteCheckCache`) check the held heading only.
+- `placement_region_F.yaml` still carries its generator's `status: PROPOSED`
+  line; the file is generated and was left unchanged.

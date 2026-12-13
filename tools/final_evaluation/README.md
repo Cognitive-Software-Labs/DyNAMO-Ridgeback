@@ -2,8 +2,7 @@
 
 Evaluation and recording infrastructure for the thesis evaluation. Nothing here changes how
 the robot decides or moves; ground truth is only written to files read by the offline
-evaluator. Reports: `/home/samer/eval_infra_2026-12-05/` (Phase 2) and
-`/home/samer/eval_infra_phase3_2026-12-06/EVALUATION_INFRASTRUCTURE_CORRECTNESS_REPORT.md`.
+evaluator. The infrastructure correctness reports are kept with the thesis evaluation records.
 
 Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or more
 **executions** (`…__x01`, `…__x02` after an infrastructure failure or interruption); parking
@@ -32,6 +31,10 @@ Identifiers: a **planned trial** (`gz_S1_open_space_s00_r1`) is run by one or mo
 | `analyze_isaac_eval.py` | Isaac evaluation statistics, tables and figures from an `evaluate.py` output: selected execution per planned trial, Wilson 95 % intervals, median/IQR, within-room paired descriptions by start pose, fig01-fig22 (PDF, PNG, CSV) plus a supplementary final-error decomposition (fig23, descriptive only); `--pilots` describes pilot executions and never reports benchmark rates |
 | `report_tables.py` | Markdown and CSV report tables T1-T7 (headline rates, requirement checks, descriptive measures, per-trial table, outcome categories, within-room paired differences, supplementary decomposition) from an `evaluate.py` output and an `analyze_isaac_eval.py` output: `report_tables.py EVAL_DIR ANALYSIS_DIR OUT_DIR [--planned 40]` |
 | `evaluator/integrity.py`, `evaluator/finalize_result.py` | Stage-relative recording integrity (empty or failed parameter dumps are warnings); result classification: `mission_outcome` (the execution produced a usable mission result) is separate from `benchmark_eligible` (a mission outcome of a non-pilot protocol); pilots are never benchmark-eligible, and the ledger records both columns |
+| `protocol/final_eval_room.yaml` | Final room benchmark (approved 2026-12-10, tag `final-eval-room-benchmark`, method `0313c0e`): 64 pre-generated trials in the Isaac `parking_room`, 4 scenario categories x 8 boundary regions x 2 mirrors; `pilot_trials_file` is the separate development set. `revision` names the evaluation tag, so a re-run needs that tag (or an edited protocol) in the executing checkout |
+| `protocol/final_eval_room_dev.yaml` | Development copy of the room protocol for runner tests (pilot mode only, never a benchmark) |
+| `room/room_trials.py`, `room/trials_final.json`, `room/trials_dev.json` | Reproducible trial generator (`room_trials.py SET N SEED OUT_DIR`; final set seed 20261231, development set seed 20261211) and its output; scenes are the `room_<set>_<nnn>` entries of `config/parking_scenarios.yaml` |
+| `room/summarize_room.py`, `evaluator/final_method.py` | Room benchmark summary tables and plots (`summarize_room.py OUT_DIR TRIALS_JSON EVAL_DIR ...`); task-level checks of the final method in true G1-relative geometry (placement region, contacts, mission diagnostics) |
 | `tests/` | 129 tests (synthetic executions, stub run script, fake batch executions, mission diagnostics through the existing mission tests) |
 
 ```bash

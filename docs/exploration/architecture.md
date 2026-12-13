@@ -39,9 +39,8 @@ target-distance benchmark resolves only the selected backend's adapter.
 The public selector is `backend:=gz|isaac|hardware`. `sim:=gz|isaac` remains a
 deprecated compatibility alias. The adapters normalize deployment differences;
 common application defaults remain identical unless a physical constraint
-requires otherwise. Current intentional differences are simulation time,
-camera topic/profile selection, hardware-safe estimator selection, truth-map
-overlays, and motion/platform opt-ins.
+requires otherwise. Current intentional differences are simulation time, camera topic/profile
+selection, hardware-safe estimator selection, truth-map overlays, and motion/platform opt-ins.
 
 ## Bringup sequence
 

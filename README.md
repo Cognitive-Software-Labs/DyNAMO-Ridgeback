@@ -206,7 +206,7 @@ The human workflows are exploration with target localization, simulation parking
 | Launch file | Role |
 |-------------|------|
 | `ridgeback_exploration.launch.py` | [Exploration](#exploration) on Gazebo, Isaac or hardware |
-| `ridgeback_mission.launch.py` | [Parking demonstration](docs/exploration/parking_demo.md) on Gazebo or Isaac, started by `start_parking_demo.sh` ([scenarios](docs/exploration/autonomous_parking_scenarios.html), [results](docs/exploration/autonomous_parking_results.html)) |
+| `ridgeback_mission.launch.py` | [Parking demonstration](docs/exploration/parking_demo.md) on Gazebo or Isaac, started by `start_parking_demo.sh` ([scenarios](docs/exploration/autonomous_parking_scenarios.html), [results](docs/exploration/autonomous_parking_results.html)); its defaults are the [thesis-evaluated parking configuration](docs/exploration/parking_demo.md#thesis-evaluated-configuration) |
 | `target_distance_benchmark.launch.py` | One [benchmark](#benchmarks) run |
 | `manual_mapping.launch.py` | [Manual mapping](#manual-mapping) |
 | `localization_observer.launch.py` | Intel result observer for [distributed localization](#distributed-localization) |
