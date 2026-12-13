@@ -55,6 +55,9 @@ REFERENCE_MARGIN_M = {
     FOOT_MIDPOINT_REFERENCE: 0.05,
     GENERIC_TARGET_REFERENCE: 0.10,
 }
+# Reach ranking with a generated region (approved pre-freeze, 2e08e28): the preferred reach is the
+# planning band's near edge and reach ties are resolved at the kinematic study's 5 mm radial step.
+NEAR_EDGE_REACH_TIE_M = 0.005
 # Distant unsafe cells cannot change the ranking among candidates near G1.
 CLEARANCE_CAP_M = 1.0
 
@@ -138,11 +141,89 @@ DEFAULT_FACING_SECTORS_RAD = (math.radians(45.0), math.radians(30.0), math.radia
 # within 12.9 deg offline and 4.5 deg live (2026-11-19), and the estimator reports no
 # per-estimate uncertainty. With the default sectors it equals the gaps between them.
 DEFAULT_HEADING_MARGIN_RAD = math.radians(15.0)
-# With a heading: G1's right, left, front, rear, then diagonal or ambiguous positions.
+# With a heading, each position is labelled by G1's sector: right, left, front, rear, or
+# other (diagonal or ambiguous). The labels say where the robot parks; ``DirectionRanking``
+# says in which order they are checked.
 G1_CLASSES = ('g1_right', 'g1_left', 'g1_front', 'g1_rear', 'g1_other')
 # Without one: beside, in front of and behind the approach direction.
 APPROACH_CLASSES = ('approach_side', 'approach_front', 'approach_back')
 PREFERENCE_RANKS = len(G1_CLASSES)
+# Direction groups a ranking orders. G1's right and left are one group: G1 and the
+# kinematic study are left/right symmetric (2026-12-10: no resolvable difference), so
+# neither side outranks the other unless an operator opts in (side preference).
+DIRECTION_GROUPS = {'lateral': ('g1_right', 'g1_left'), 'front': ('g1_front',),
+                    'rear': ('g1_rear',), 'other': ('g1_other',)}
+SIDES = ('right', 'left')
+
+
+@dataclass(frozen=True)
+class DirectionRanking:
+    """Order in which G1-relative directions are checked; never a validity decision.
+
+    ``tiers``: the direction groups from best to worst; groups in one tier are equal.
+    The default is the order the kinematic study gives for an upright G1 releasing
+    0.05-0.10 m above the redesigned basket floor (lateral, then the diagonal gaps, then
+    front and rear equal); regenerate it when the torso mode and release height are
+    decided. ``side_preference_enabled`` with ``preferred_side`` checks the preferred
+    lateral side before the other one *within the lateral tier only*: it never moves a
+    position into or out of the valid set, never outranks a better tier, never makes the
+    mission explore for the preferred side, and the other side is used when the
+    preferred one has no safe route.
+    """
+
+    tiers: tuple[tuple[str, ...], ...] = (('lateral',), ('other',), ('front', 'rear'))
+    side_preference_enabled: bool = False
+    preferred_side: str = 'right'
+
+    def __post_init__(self):
+        flat = [g for tier in self.tiers for g in tier]
+        if any(not tier for tier in self.tiers):
+            raise ValueError('parking_direction_tiers: empty tier')
+        unknown = sorted(set(flat) - set(DIRECTION_GROUPS))
+        if unknown:
+            raise ValueError(f'parking_direction_tiers: unknown direction {unknown}; '
+                             f'use {sorted(DIRECTION_GROUPS)}')
+        if len(flat) != len(set(flat)) or set(flat) != set(DIRECTION_GROUPS):
+            raise ValueError('parking_direction_tiers must name each of '
+                             f'{sorted(DIRECTION_GROUPS)} exactly once')
+        if self.preferred_side not in SIDES:
+            raise ValueError(f'parking_preferred_side must be one of {SIDES}')
+
+    def tier(self, label: str) -> int:
+        """Tier index of a G1-relative label."""
+        return next(i for i, tier in enumerate(self.tiers)
+                    for g in tier if label in DIRECTION_GROUPS[g])
+
+    def side_rank(self, label: str) -> int:
+        """0, or 1 for the non-preferred lateral side when a preference is enabled."""
+        if not self.side_preference_enabled or label not in DIRECTION_GROUPS['lateral']:
+            return 0
+        return 0 if label == f'g1_{self.preferred_side}' else 1
+
+    def class_name(self, label: str) -> str:
+        """Name of the checking class a label belongs to, for logs and route_search."""
+        if self.side_preference_enabled and label in DIRECTION_GROUPS['lateral']:
+            return label
+        return '+'.join(f'g1_{g}' for g in self.tiers[self.tier(label)])
+
+    def describe(self) -> str:
+        order = ' > '.join(' = '.join(tier) for tier in self.tiers)
+        if self.side_preference_enabled:
+            return f'{order}; within lateral: {self.preferred_side} first (operator preference)'
+        return f'{order}; G1 left and right equal'
+
+
+def parse_direction_tiers(values) -> tuple[tuple[str, ...], ...]:
+    """``['lateral', 'other', 'front,rear']`` -> ``(('lateral',), ('other',), ('front', 'rear'))``."""
+    return tuple(tuple(part.strip() for part in str(v).split(',') if part.strip()) for v in values)
+
+
+DEFAULT_DIRECTION_RANKING = DirectionRanking()
+# The order of a7b790e..a08636e (strict right > left > front > rear > other), kept so the
+# change can be rolled back by parameters alone.
+LEGACY_DIRECTION_RANKING = DirectionRanking(
+    tiers=(('lateral',), ('front',), ('rear',), ('other',)),
+    side_preference_enabled=True, preferred_side='right')
 
 
 @dataclass(frozen=True)
@@ -159,6 +240,48 @@ class TargetReference:
     facing_yaw_rad: float | None = None   # the direction G1 faces, when reliably observed
     facing_sectors_rad: tuple[float, float, float] = DEFAULT_FACING_SECTORS_RAD
     heading_margin_rad: float = DEFAULT_HEADING_MARGIN_RAD
+    direction_ranking: DirectionRanking = DEFAULT_DIRECTION_RANKING
+
+
+@dataclass(frozen=True)
+class PlacementRegion:
+    """Planned placement region generated from the kinematic study (generate_region.py).
+
+    ``bearing_abs_deg``: planned |bearing| span of the task point from G1's front, the same on G1's
+    right and left. ``upper_edge``: ((|bearing| deg, max planned reach m), ...) ascending; between
+    entries the smaller of the two bracketing values applies (step-wise, conservative). The lower
+    edge is not stored: it follows from the keep-out and the footprint, as before.
+    """
+
+    bearing_abs_deg: tuple[float, float]
+    upper_edge: tuple[tuple[float, float], ...]
+    source: str = ''
+
+    def upper_m(self, bearing_abs_deg):
+        lo, hi = self.bearing_abs_deg
+        if bearing_abs_deg < lo - 1e-6 or bearing_abs_deg > hi + 1e-6:
+            return None
+        pts = self.upper_edge
+        for (b0, r0), (b1, r1) in zip(pts, pts[1:]):
+            if b0 - 1e-6 <= bearing_abs_deg <= b1 + 1e-6:
+                return min(r0, r1) if b0 < bearing_abs_deg < b1 else (r0 if abs(bearing_abs_deg - b0) <= 1e-6 else r1)
+        return pts[0][1] if len(pts) == 1 else None
+
+
+def load_placement_region(path):
+    """(PlacementRegion, task point x, task point y) from a generated region file."""
+    import yaml
+    doc = yaml.safe_load(open(path))
+    if doc.get('schema') not in ('ridgeback_placement_region/1', 'ridgeback_placement_region/2'):
+        raise ValueError(f'{path}: not a ridgeback_placement_region/1 or /2 file')
+    if (doc.get('planned') or {}).get('status', '').startswith('EMPTY'):
+        raise ValueError(f'{path}: the planned region is empty ({doc["planned"]["status"]})')
+    planned = doc['planned']
+    edge = tuple((float(b), float(r)) for b, r in planned['upper_edge_by_bearing_m'])
+    if any(b1 <= b0 for (b0, _), (b1, _) in zip(edge, edge[1:])):
+        raise ValueError(f'{path}: upper_edge_by_bearing_m must be ascending in bearing')
+    region = PlacementRegion(tuple(float(v) for v in planned['bearing_abs_deg']), edge, str(path))
+    return region, float(doc['task_point_x_base_m']), float(doc.get('task_point_y_base_m', 0.0))
 
 
 @dataclass(frozen=True)
@@ -171,6 +294,10 @@ class PlannerConfig:
     occupied_threshold: int = ORIGINAL_OCCUPIED_THRESHOLD
     g1_lower_body_radius_m: float = G1_LOWER_BODY_RADIUS_M
     clearance_cap_m: float = CLEARANCE_CAP_M
+    # C11 (development, pending the basket decision): 'grid' = task points at occupancy-cell centres
+    # (a08636e); 'polar' = task points on arcs about G1 at one-cell arc steps, radii from the lowest
+    # keep-out-admissible distance to reach_max_m - reach_allowance_m at <= one-cell steps. Same checks.
+    candidate_generator: str = 'grid'
     # Planned reach is capped at reach_max_m - reach_allowance_m so the actual
     # reach stays inside the band after final-pose and target-reference error.
     reach_allowance_m: float = 0.0
@@ -178,6 +305,9 @@ class PlannerConfig:
     # LiDAR clearance margin plus the final-pose tolerance, so a pose the parking legs'
     # LiDAR check would veto on arrival is not planned. 0 disables it.
     min_obstacle_clearance_m: float = 0.0
+    # Validation stage: the generated placement region (bearing-dependent upper edge, admitted
+    # bearings). None keeps the annulus reach_min_m .. reach_max_m - reach_allowance_m.
+    region: PlacementRegion | None = None
 
 
 @dataclass
@@ -211,6 +341,10 @@ class ParkingPlan:
     selected: CandidateDecision | None = None
     radial_rays: list[tuple[float, str]] = field(default_factory=list)
     resolution_m: float = 0.0
+    # Reach tie tolerance of the ranking (one map cell; NEAR_EDGE_REACH_TIE_M with a region).
+    reach_tie_m: float | None = None
+    # The planning band's near edge with a region (diagnostics and visualization); None otherwise.
+    near_edge_m: float | None = None
     selected_path: object | None = None
     paths_checked: int = 0
 
@@ -395,12 +529,14 @@ def preference(
 
     With a reliable G1 heading, by the bearing of the task point (the basket's
     interaction point) from G1 relative to that heading, positive to G1's left as seen
-    standing at G1 facing that way. In strict order (``G1_CLASSES``): G1's right
-    (90 deg to its right, +-side half), its left, its front (0 deg, +-front half), its
-    rear (180 deg, +-rear half), then ``g1_other``: diagonal positions between those
-    sectors, and positions whose sector a heading error of ``heading_margin_rad`` could
-    change into another named sector. Such positions are kept and checked last, never
-    labelled as a side.
+    standing at G1 facing that way. Labels (``G1_CLASSES``): G1's right (90 deg to its
+    right, +-side half), its left, its front (0 deg, +-front half), its rear (180 deg,
+    +-rear half), and ``g1_other``: diagonal positions between those sectors, and
+    positions whose sector a heading error of ``heading_margin_rad`` could change into
+    another named sector (never labelled as a side). The returned rank is the label's
+    tier in ``target.direction_ranking``: G1's right and left share a tier. An enabled
+    side preference is not part of this rank (see ``ranking_key``), so it never makes
+    the mission explore for the preferred side.
 
     Without a heading, the original ``_parking_candidate_preference``: side, front,
     back of the approach (``APPROACH_CLASSES``), never G1's right or left.
@@ -424,7 +560,7 @@ def preference(
                     nominal = None
                     break
         label = nominal or 'g1_other'
-        return G1_CLASSES.index(label), label
+        return target.direction_ranking.tier(label), label
     if approach_pose is None or math.hypot(approach_pose[0] - target.x,
                                            approach_pose[1] - target.y) < 0.10:
         return 1, 'front'
@@ -438,6 +574,26 @@ def preference(
     if front_error <= back_error:
         return 1, 'approach_front'
     return 2, 'approach_back'
+
+
+def ranking_key(
+    task_x: float,
+    task_y: float,
+    target: TargetReference,
+    approach_pose: tuple[float, float, float] | None,
+) -> tuple[tuple[int, int], str, str]:
+    """Checking order of a pose: ``((tier, side_rank), class name, label)``.
+
+    ``side_rank`` is 1 only for the non-preferred lateral side with a side preference
+    enabled, so the preferred side is checked first *inside* the lateral tier. Without
+    a G1 heading there is no left or right of G1 and no preference applies.
+    """
+
+    rank, label = preference(task_x, task_y, target, approach_pose)
+    if target.facing_yaw_rad is None:
+        return (rank, 0), label, label
+    ranking = target.direction_ranking
+    return (rank, ranking.side_rank(label)), ranking.class_name(label), label
 
 
 def _g1_sector(relative, sectors):
@@ -587,6 +743,8 @@ def plan_parking(
     keepout = keepout_radius_m(target, config)
     plan = ParkingPlan(ok=False, failure_reason=None, target=target, keepout_radius_m=keepout,
                        resolution_m=grid.resolution)
+    if config.region is not None:
+        plan.near_edge_m = keepout + config.task_point_x_base_m - min(x for x, _ in config.footprint)
 
     # 1. Donut task cells, row-major like the original loop (this order is the final tie-break).
     rows, cols = np.mgrid[0:grid.height, 0:grid.width]
@@ -594,12 +752,21 @@ def plan_parking(
     distance = np.hypot(cx - target.x, cy - target.y)
     in_donut = (distance >= config.reach_min_m) & (distance <= config.reach_max_m)
     values = grid.data
-    for mask, bucket in (
-        (in_donut & (values == -1), plan.unknown_cells),
-        (in_donut & (values >= config.occupied_threshold), plan.occupied_cells),
-        (in_donut & (values >= 0) & (values < config.occupied_threshold), plan.free_cells),
-    ):
-        bucket.extend(zip(cx[mask].tolist(), cy[mask].tolist()))
+    if config.candidate_generator == 'polar':
+        for (px, py), value in polar_task_points(grid, target, config, keepout):
+            bucket = (plan.unknown_cells if value == -1 else plan.occupied_cells
+                      if value >= config.occupied_threshold else plan.free_cells if value >= 0 else None)
+            if bucket is not None:
+                bucket.append((px, py))
+    elif config.candidate_generator != 'grid':
+        raise ValueError(f'unknown candidate_generator {config.candidate_generator!r}')
+    else:
+        for mask, bucket in (
+            (in_donut & (values == -1), plan.unknown_cells),
+            (in_donut & (values >= config.occupied_threshold), plan.occupied_cells),
+            (in_donut & (values >= 0) & (values < config.occupied_threshold), plan.free_cells),
+        ):
+            bucket.extend(zip(cx[mask].tolist(), cy[mask].tolist()))
     if not plan.free_cells:
         if rays:
             plan.radial_rays = radial_profile(grid, target, config)
@@ -640,7 +807,15 @@ def plan_parking(
                 decision.reason = f'footprint_{rejection}'
             elif float(points_to_polygon_distance([target.x], [target.y], polygon)[0]) < keepout:
                 decision.status, decision.reason = 'collision', 'g1_keepout'
-            elif reach > config.reach_max_m - config.reach_allowance_m:
+            elif config.region is not None and relative_bearing_deg(task_x, task_y, target) is None:
+                decision.status, decision.reason = 'rejected', 'bearing_unknown'
+            elif (config.region is not None
+                  and config.region.upper_m(relative_bearing_deg(task_x, task_y, target)) is None):
+                decision.status, decision.reason = 'rejected', 'bearing_not_admitted'
+            elif config.region is not None and reach > config.region.upper_m(
+                    relative_bearing_deg(task_x, task_y, target)) + 1e-9:
+                decision.status, decision.reason = 'rejected', 'reach_budget'
+            elif config.region is None and reach > config.reach_max_m - config.reach_allowance_m:
                 decision.status, decision.reason = 'rejected', 'reach_budget'
         if decision.status == 'valid':
             decision.clearance_m = footprint_clearance_m(polygon, grid, unsafe_xy, config.clearance_cap_m)
@@ -659,24 +834,92 @@ def plan_parking(
         plan.failure_reason = 'no_valid_candidate'
         return plan
 
-    # 5. Original tiers: preference class, preferred-reach error within one cell,
+    # 5. Original tiers: checking class (ranking_key), preferred-reach error within one cell,
     # clearance within one cell, (Nav2 path length: not available), input order.
     preferred_reach = (config.reach_min_m + config.reach_max_m) / 2.0
+    plan.reach_tie_m = grid.resolution
+    if config.region is not None:
+        # Pre-freeze proposal (2026-12-10): with a generated region, prefer the band's NEAR edge (the
+        # keep-out-admissible minimum) and resolve reach at the generator's sampling step, not one map
+        # cell (the 0.028 m band is narrower than a cell, so the reach tier never acted). Reach is the
+        # planned pose's geometry relative to the G1 estimate, not a map measurement. Development data:
+        # placement error true - planned = -0.005..+0.084 m (systematic +0.022 m stop-short), so the
+        # outward margin is the scarce one; the inward margin to body contact is >= 0.109 m.
+        preferred_reach = keepout + config.task_point_x_base_m - min(x for x, _ in config.footprint)
+        plan.reach_tie_m = NEAR_EDGE_REACH_TIE_M
     ranked = []
     for c in valid:
-        rank, c.preference_label = preference(c.task_x, c.task_y, target, approach_pose)
+        rank, _, c.preference_label = ranking_key(c.task_x, c.task_y, target, approach_pose)
         c.reach_error_m = abs(c.reach_m - preferred_reach)
         ranked.append((rank, c))
     best_rank = min(rank for rank, _ in ranked)
     tier = [c for rank, c in ranked if rank == best_rank]
     best_error = min(c.reach_error_m for c in tier)
-    tier = [c for c in tier if c.reach_error_m <= best_error + grid.resolution]
+    tier = [c for c in tier if c.reach_error_m <= best_error + plan.reach_tie_m]
     best_clearance = max(c.clearance_m for c in tier)
     tier = [c for c in tier if c.clearance_m >= best_clearance - grid.resolution]
     plan.selected = tier[0]
     plan.selected.status = 'selected'
     plan.ok = True
     return plan
+
+
+def relative_bearing_deg(task_x, task_y, target):
+    """|bearing| of a task point from G1's front (deg, 0..180), or None without a heading."""
+    if target.facing_yaw_rad is None:
+        return None
+    return abs(math.degrees(normalize_angle(
+        math.atan2(task_y - target.y, task_x - target.x) - target.facing_yaw_rad)))
+
+
+def polar_task_points(grid, target, config, keepout):
+    """((x, y), cell value) for the polar generator: radii from the lowest distance the keep-out
+    admits for a radially parked robot (keep-out + rear overhang behind the task point) up to
+    reach_max_m - reach_allowance_m, at most one cell apart (both ends included); bearings one
+    cell of arc apart at the middle radius, starting at G1's heading when known (map +x otherwise).
+    Points outside the grid are skipped. Grid-origin independent by construction."""
+    overhang = config.task_point_x_base_m - min(x for x, _ in config.footprint)
+    lo = max(config.reach_min_m, keepout + overhang)
+    region = config.region
+    if region is not None:
+        if target.facing_yaw_rad is None:
+            return []                       # no bearing can be shown admissible without a heading
+        hi = max(r for _, r in region.upper_edge)
+    else:
+        hi = config.reach_max_m - config.reach_allowance_m
+    if hi < lo:
+        return []
+    radii = np.linspace(lo, hi, max(1, math.ceil((hi - lo) / grid.resolution) + 1)) if hi > lo else [lo]
+    mid = (lo + hi) / 2.0
+    step = grid.resolution / mid
+    if region is not None:
+        # The admitted spans on G1's right and left: exactly +-90 deg, both span ends, and evenly
+        # spaced bearings between them at most one cell of arc apart (P-0, 2026-12-10: steps of
+        # one cell from 90 deg alone never reached the ends of the ~+-12 deg span).
+        b_lo, b_hi = (math.radians(v) for v in region.bearing_abs_deg)
+        offsets = [0.0]
+        for span in (b_hi - math.pi / 2, b_lo - math.pi / 2):        # behind / in front of 90 deg
+            n = math.ceil(abs(span) / step - 1e-9) if abs(span) > 1e-9 else 0
+            offsets += [span * k / n for k in range(1, n + 1)]
+        offsets.sort()
+        angles = [target.facing_yaw_rad + side * (math.pi / 2 + o) for side in (1.0, -1.0) for o in offsets]
+    else:
+        n = max(8, math.ceil(2.0 * math.pi * mid / grid.resolution))
+        start = target.facing_yaw_rad or 0.0
+        angles = [start + 2.0 * math.pi * k / n for k in range(n)]
+    out = []
+    for a in angles:
+        for r in radii:
+            x, y = target.x + r * math.cos(a), target.y + r * math.sin(a)
+            col, row = grid.world_to_cell(x, y) if hasattr(grid, 'world_to_cell') else _cell_of(grid, x, y)
+            if 0 <= row < grid.height and 0 <= col < grid.width:
+                out.append(((x, y), int(grid.data[row, col])))
+    return out
+
+
+def _cell_of(grid, x, y):
+    lx, ly = grid.map_to_local([x], [y])
+    return int(math.floor(lx[0] / grid.resolution)), int(math.floor(ly[0] / grid.resolution))
 
 
 def _footprint_radius(footprint: Sequence[tuple[float, float]]) -> float:

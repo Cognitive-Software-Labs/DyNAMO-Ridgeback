@@ -28,14 +28,23 @@ from ridgeback_autonomy.mission.parking_planner import (
 from ridgeback_autonomy.mission.parking_visualization import clear_markers, plan_markers
 
 
-# The current 16-point Nav2 footprint (config/nav2_params.yaml, unpadded).
-FOOTPRINT = (
+# The footprint the mission plans with: the Nav2 footprint of config/nav2_params.yaml (24 vertices,
+# basket included) through parking_footprint(), read from this source tree so the tests follow it.
+# (Until 2026-12-10 a hard-coded 16-point outline from an earlier configuration was used here.)
+from pathlib import Path as _Path
+from ridgeback_autonomy.mission.parking_geometry import load_nav2_footprint, parking_footprint
+NAV2_PARAMS = _Path(__file__).resolve().parents[1] / 'config' / 'nav2_params.yaml'
+FOOTPRINT = tuple(parking_footprint(load_nav2_footprint(str(NAV2_PARAMS))))
+LEGACY_16_POINT_FOOTPRINT = (
     (0.497107, 0.263718), (0.477026, 0.338663), (0.422163, 0.393526), (0.347218, 0.413607),
     (-0.347218, 0.413607), (-0.422163, 0.393526), (-0.477026, 0.338663), (-0.497107, 0.263718),
     (-0.497107, -0.263718), (-0.477026, -0.338663), (-0.422163, -0.393526), (-0.347218, -0.413607),
     (0.347218, -0.413607), (0.422163, -0.393526), (0.477026, -0.338663), (0.497107, -0.263718),
 )
 CONFIG = PlannerConfig(footprint=FOOTPRINT)
+# Algorithm tests that place obstacles at a known outline's corners use this synthetic outline
+# explicitly; robot-specific geometry (band, keep-out, overhang) always uses FOOTPRINT above.
+SYNTHETIC_CONFIG = PlannerConfig(footprint=LEGACY_16_POINT_FOOTPRINT)
 RES = 0.05
 
 
@@ -165,10 +174,10 @@ def test_rotated_footprint_detects_obstacle_only_inside_rotated_corner():
     g = grid()
     base = (3.0, 3.0)
     yaw = math.radians(45)
-    polygon = rotated_footprint_vertices(FOOTPRINT, base[0], base[1], yaw)
-    axis_aligned = rotated_footprint_vertices(FOOTPRINT, base[0], base[1], 0.0)
-    # Robot-frame (0.45, 0.30) is inside the footprint; rotated 45 deg it lands beyond
-    # the axis-aligned footprint's +-0.414 m lateral extent.
+    polygon = rotated_footprint_vertices(LEGACY_16_POINT_FOOTPRINT, base[0], base[1], yaw)
+    axis_aligned = rotated_footprint_vertices(LEGACY_16_POINT_FOOTPRINT, base[0], base[1], 0.0)
+    # Synthetic outline (algorithm test): robot-frame (0.45, 0.30) is inside it; rotated 45 deg
+    # it lands beyond the axis-aligned outline's +-0.414 m lateral extent.
     local = (0.45, 0.30)
     probe = (base[0] + math.cos(yaw) * local[0] - math.sin(yaw) * local[1],
              base[1] + math.sin(yaw) * local[0] + math.cos(yaw) * local[1])
@@ -382,7 +391,7 @@ def test_reach_budget_rejects_candidates_beyond_the_allowed_planned_reach():
 from ridgeback_autonomy.mission.parking_geometry import normalize_angle, task_point_from_base_pose
 from ridgeback_autonomy.mission.parking_planner import G1_LOWER_BODY_RADIUS_M
 
-REAR_OVERHANG = 0.497107 - 0.280     # footprint rear edge behind the rear-bin task point
+REAR_OVERHANG = -min(x for x, _ in FOOTPRINT) - 0.280   # footprint rear edge behind the rear-bin task point
 BUDGET = replace(CONFIG, reach_allowance_m=0.06)   # the node's 0.03 final + 0.03 reference
 OFF_GRID = [
     # (G1 x, y), map yaw, approach pose
@@ -772,15 +781,25 @@ def test_ray_colour_follows_the_parked_footprint_not_only_the_cells():
 
 # G1's heading orders the candidates; validity stays the planner's alone.
 from ridgeback_autonomy.mission.parking_feasibility import candidate_groups
-from ridgeback_autonomy.mission.parking_planner import preference
+from ridgeback_autonomy.mission.parking_planner import (
+    LEGACY_DIRECTION_RANKING, preference, ranking_key,
+)
 
 EAST, NORTH, WEST, SOUTH = 0.0, math.pi / 2, math.pi, -math.pi / 2
+# ranking_key order keys of the legacy configuration: right, left, front, rear, other.
+LEGACY_ORDER = [(0, 0), (0, 1), (1, 0), (2, 0), (3, 0)]
 # G1 at (3, 3), facing west: its left is south, its right north, its rear east.
 OUTER = 0.75          # obstacles beyond the donut, inside the parked footprints
 
 
 def facing(yaw):
     return replace(target(), facing_yaw_rad=yaw)
+
+
+def facing_legacy(yaw):
+    """G1 facing ``yaw`` with the strict a7b790e..a08636e order (right > left > front > rear
+    > other), which the parameters can still select."""
+    return replace(target(), facing_yaw_rad=yaw, direction_ranking=LEGACY_DIRECTION_RANKING)
 
 
 def bearing(c):
@@ -799,8 +818,8 @@ def blocked(*directions):
     return g
 
 
-def selected_label(g, heading=WEST, config=CONFIG):
-    plan = plan_parking(g, facing(heading), config, APPROACH_FROM_WEST)
+def selected_label(g, heading=WEST, config=CONFIG, make=facing):
+    plan = plan_parking(g, make(heading), config, APPROACH_FROM_WEST)
     assert plan.ok
     return plan.selected.preference_label
 
@@ -814,20 +833,21 @@ def test_left_side_is_selected_when_the_right_is_blocked():
 
 
 def test_right_wins_over_left_whichever_way_g1_faces():
-    # Turning G1 by 180 degrees swaps its left and right: the selection follows its right.
+    # Legacy order (parameters): turning G1 by 180 degrees swaps its left and right, and
+    # the selection follows its right.
     g = grid()
-    looking_west = plan_parking(g, facing(WEST), CONFIG, APPROACH_FROM_WEST)
-    looking_east = plan_parking(g, facing(EAST), CONFIG, APPROACH_FROM_WEST)
+    looking_west = plan_parking(g, facing_legacy(WEST), CONFIG, APPROACH_FROM_WEST)
+    looking_east = plan_parking(g, facing_legacy(EAST), CONFIG, APPROACH_FROM_WEST)
     assert looking_west.selected.preference_label == looking_east.selected.preference_label == 'g1_right'
     assert bearing(looking_west.selected) > 0 > bearing(looking_east.selected)   # north, then south
     # An obstacle that lowers the right's clearance (0.04 m against 0.16 m on the left)
     # does not hand the choice to the left; one that blocks the right does.
     g = grid()
     fill(g, 2.4, 4.2, 3.6, 4.3, 100)          # north of G1: its right while it faces west
-    assert selected_label(g, WEST) == 'g1_right'
+    assert selected_label(g, WEST, make=facing_legacy) == 'g1_right'
     g = grid()
     fill(g, 2.4, 3.95, 3.6, 4.05, 100)
-    assert selected_label(g, WEST) == 'g1_left'
+    assert selected_label(g, WEST, make=facing_legacy) == 'g1_left'
 
 
 def test_both_sides_blocked_consider_the_front():
@@ -856,10 +876,12 @@ def test_no_feasible_pose_selects_nothing_whatever_the_heading():
 @pytest.mark.parametrize('heading_deg', [0, 90, 180, 270, 37])
 def test_sectors_rotate_with_g1_and_ignore_the_approach(heading_deg):
     heading = math.radians(heading_deg)
-    t = facing(heading)
+    t = facing_legacy(heading)
     def label(offset_deg, approach=APPROACH_FROM_WEST):
+        # (position in the legacy checking order, label)
         a = heading + math.radians(offset_deg)
-        return preference(3.0 + 0.5 * math.cos(a), 3.0 + 0.5 * math.sin(a), t, approach)
+        key, _, name = ranking_key(3.0 + 0.5 * math.cos(a), 3.0 + 0.5 * math.sin(a), t, approach)
+        return LEGACY_ORDER.index(key), name
     # Left is counter-clockwise from the heading: G1's own left, seen from above.
     assert label(-90) == (0, 'g1_right') and label(90) == (1, 'g1_left')
     assert label(0) == (2, 'g1_front') and label(180) == (3, 'g1_rear')
@@ -932,7 +954,7 @@ def test_g1_legs_lower_the_clearance_score_of_poses_beside_them_without_rejectin
 
 
 def test_path_checks_visit_right_left_front_rear_then_the_rest():
-    plan = plan_parking(grid(), facing(WEST), CONFIG, APPROACH_FROM_WEST)
+    plan = plan_parking(grid(), facing_legacy(WEST), CONFIG, APPROACH_FROM_WEST)
     groups = candidate_groups(plan, APPROACH_FROM_WEST)
     labels = [{preference(c.task_x, c.task_y, plan.target, None)[1] for c in group} for group in groups]
     assert all(len(group) == 1 for group in labels)
@@ -979,3 +1001,11 @@ def test_reach_only_geometry_check_agrees_with_every_planner_decision(g1, map_ya
             elif c.reason in ('g1_keepout', 'reach_budget'):
                 assert not ok
         assert passes.any() and not passes.all()
+
+
+
+def test_the_planner_tests_use_the_configured_footprint():
+    raw = load_nav2_footprint(str(NAV2_PARAMS))
+    assert len(raw) == 24 and len(FOOTPRINT) >= 24
+    assert min(x for x, _ in FOOTPRINT) == pytest.approx(-0.4851)      # basket rear incl. 5.1 mm
+    assert FOOTPRINT != LEGACY_16_POINT_FOOTPRINT

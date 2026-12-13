@@ -100,11 +100,11 @@ def is_reach_distance_valid(
     return reach_min_m <= distance_m <= reach_max_m
 
 
-# The provisional basket's plan outline in the base frame: the corners of its five
-# boxes in src/ridgeback_common/urdf/camera_support.urdf.xacro (rear wall to x = -0.48,
-# side walls to y = +-0.19; test_parking_geometry checks them against the xacro).
-BASKET_CORNERS_BASE = ((-0.48, 0.17), (-0.46, 0.19), (-0.10, 0.19), (-0.08, 0.17),
-                       (-0.08, -0.17), (-0.10, -0.19), (-0.46, -0.19), (-0.48, -0.17))
+# The proposed basket F's plan outline in the base frame (support box, floor plate and walls share
+# it): x -0.470..-0.070, y +-0.19 (src/ridgeback_common/urdf/camera_support.urdf.xacro;
+# test_parking_geometry checks it against the xacro). Variant D: x -0.48..-0.17, chamfered;
+# a08636e's basket: x -0.48..-0.08.
+BASKET_CORNERS_BASE = ((-0.47, 0.19), (-0.07, 0.19), (-0.07, -0.19), (-0.47, -0.19))
 
 
 def convex_hull(points):

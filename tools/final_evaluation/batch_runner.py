@@ -107,7 +107,9 @@ def plan_trials(protocol, *, pilot=False):
         e['trial_id'] = f"{'pilot_' if is_pilot else ''}{block}_{key}_{e['scenario']}_{tag}_r{rep}"
         return e
 
-    if pilot:
+    if any(b.get('start_variation') == 'trial_file' for b in protocol['blocks']) or protocol.get('pilot_trials_file'):
+        trials = room_trials(protocol, pilot=pilot)
+    elif pilot:
         trials = [spec(p['block'], p['scenario'], p['start'], 1, True) for p in protocol['pilot']]
     else:
         per_block = []
@@ -132,6 +134,35 @@ def plan_trials(protocol, *, pilot=False):
     ids = [t['trial_id'] for t in trials]
     assert len(ids) == len(set(ids)), 'trial identifiers must be unique'
     return trials
+
+
+def room_trials(protocol, *, pilot=False):
+    """Trials of the single-room design (room/room_trials.py): every trial carries its own scene
+    (room_<set>_<nnn> in parking_scenarios.yaml), start pose and odometry-noise seed, in the file's
+    pre-randomized order (balanced categories, mirrors and boundary regions; never reordered here).
+    Pilots come from protocol['pilot_trials_file'] (the development set), never from the final file."""
+    out = []
+    if pilot:
+        sources = [({'name': 'pilot_room', 'simulator': 'isaac', 'world': 'parking_room', 'repetitions': 1},
+                    protocol['pilot_trials_file'], protocol.get('pilot_limit'))]
+    else:
+        sources = [(b, b['trials_file'], None) for b in protocol['blocks']
+                   if b.get('enabled') and b.get('start_variation') == 'trial_file']
+    for b, path, limit in sources:
+        doc = json.load(open(TOOL_DIR / path))
+        if not pilot and doc['set'].startswith('dev'):
+            raise ValueError(f'{path}: a development trial set cannot be a benchmark block')
+        rows = doc['trials'][:limit] if limit else doc['trials']
+        for rep in range(1, int(b.get('repetitions', 1)) + 1):
+            for t in rows:
+                r = t['robot_start']
+                out.append({'block': b['name'], 'simulator': b['simulator'], 'world': b['world'],
+                            'scenario_key': t['category'] + (t['mirror'] if t['mirror'] != '-' else ''),
+                            'scenario': t['trial_id'], 'repetition': rep, 'pilot': pilot,
+                            'start_index': t['index'], 'noise_seed': t['noise_seed'],
+                            'start_pose': (r['x'], r['y'], r['yaw_rad']),
+                            'trial_id': f"{'pilot_' if pilot else ''}{b['name']}_{t['trial_id']}_r{rep}"})
+    return out
 
 
 def executions(root, trial_id):

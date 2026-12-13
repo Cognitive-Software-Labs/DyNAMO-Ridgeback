@@ -27,9 +27,9 @@ import numpy as np
 import rclpy
 import yaml
 from geometry_msgs.msg import PointStamped, PoseStamped, TwistStamped
-from nav_msgs.msg import OccupancyGrid, Odometry
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from sensor_msgs.msg import CameraInfo, Image, LaserScan
-from nav2_msgs.action import ComputePathToPose, NavigateToPose
+from nav2_msgs.action import ComputePathToPose, FollowPath, NavigateToPose
 from nav2_msgs.msg import CollisionMonitorState, CostmapFilterInfo
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from clearpath_platform_msgs.msg import StopStatus
@@ -70,9 +70,9 @@ from ridgeback_autonomy.mission.target_localization import (
 from ridgeback_autonomy.mission.target_orientation import (
     ABOVE_G1_HEIGHT_M, assess_heading, box_pixels, combined_axis, combined_head, combined_heading,
     depth_metres, depth_to_map_points, estimate_body_axis, G1_BODY_RADIUS_M, head_axis,
-    head_observation, lowest_visible_height, occupied_cells, overhead_obstacle_points,
+    HEAD_WIDE_COLUMNS_FRACTION, head_observation, lowest_visible_height, occupied_cells, overhead_obstacle_points,
     points_above_g1, surface_is_g1, surface_offset_from_head, taller_than_g1, torso_confirmed,
-    torso_points,
+    torso_points, TORSO_HEIGHT_M,
 )
 from ridgeback_autonomy.mission.parking_planner import (
     GridSnapshot,
@@ -80,8 +80,12 @@ from ridgeback_autonomy.mission.parking_planner import (
     PlannerConfig,
     TargetReference,
     footprint_rejection_reason,
+    load_placement_region,
     keepout_radius_m,
     PREFERENCE_RANKS,
+    DirectionRanking,
+    parse_direction_tiers,
+    ranking_key,
     plan_parking,
     points_to_polygon_distance,
     preference,
@@ -98,6 +102,7 @@ from ridgeback_autonomy.mission.parking_visualization import (
 )
 from ridgeback_autonomy.mission.mission_state_diagram import state_diagram_overlay
 from ridgeback_autonomy.mission.g1_viewpoint import closer_viewpoints
+from ridgeback_localization.core.vehicle_frame import ROBOT_FRONT_OFFSET_M
 from ridgeback_autonomy.mission.passage_host import MissionPassageHost
 from ridgeback_autonomy.frontier_explorer.passage_navigation import PassageNavigator
 from ridgeback_autonomy.mission.motion_settlement import MotionSettlement
@@ -107,7 +112,8 @@ from ridgeback_autonomy.mission.parking_clearance import (
 from ridgeback_autonomy.mission.parking_feasibility import (
     PlanningSnapshot, RouteCheckCache, _start_footprint_known, candidate_groups, driven_poses,
     path_rejection,
-    describe_route_search, path_length, pose_xyyaw, route_search_summary, select_path_candidate,
+    describe_route_search, path_length, pose_xyyaw, route_search_summary,
+    select_path_candidate_explained,
 )
 from ridgeback_autonomy.mission.parking_execution import (
     ExecutionContext, ExecutionLimits, ExecutionState, ParkingExecutor,
@@ -210,6 +216,9 @@ _CLOSER_VIEW_STALE_REASONS = ('lidar_stale', 'odometry_stale')
 _CLOSER_VIEW_POSE_TOLERANCE = (0.03, 0.03)   # m, rad: the robot stood still meanwhile
 
 # Planning failures that more mapping around G1 can resolve.
+# Departure goal beyond the interaction region's requirement (see _departure_offset).
+DEPARTURE_GOAL_MARGIN_M = 0.05
+
 _EXPLORABLE_PLANNING_FAILURES = ('no_free_donut_cells', 'no_valid_candidate',
                                  'bounded_search_exhausted', 'route_budget_exhausted')
 
@@ -227,6 +236,7 @@ _RETRYABLE_PARKING_FAILURES = (
     'lidar_clearance: lidar_obstacle_on_route', 'lidar_clearance: lidar_obstacle_in_stopping_path',
     'lidar_clearance: g1_protected_region', 'final_pose_invalid: footprint_',
     'final_pose_invalid: g1_keepout',
+    'replanned_route_invalid: ', 'settled_outside_budget: ',
     f'preparking_navigation_failed: status={GoalStatus.STATUS_ABORTED},',
     f'parking_navigation_failed: status={GoalStatus.STATUS_ABORTED},')
 
@@ -322,7 +332,10 @@ _ALLOWED_TRANSITIONS = {
         MissionState.PARKED, MissionState.RETURNING_TO_OBSERVATION,
         MissionState.RETURNING_TO_START, MissionState.MISSION_CANCELED},
     MissionState.PARKED: {MissionState.RETURNING_TO_START, MissionState.MISSION_FAILED,
-                          MissionState.MISSION_CANCELED},
+                          MissionState.MISSION_CANCELED,
+                          # C7: a validated corrective move, or a retry after a settled pose
+                          # outside the plan's budget
+                          MissionState.NAVIGATING_TO_PARKING, MissionState.RETURNING_TO_OBSERVATION},
     MissionState.RETURNING_TO_START: {
         MissionState.MISSION_COMPLETE, MissionState.MISSION_FAILED,
         MissionState.MISSION_CANCELED},
@@ -376,6 +389,74 @@ class MissionManagerNode(Node):
         self.declare_parameter('state_topic', 'parking_mission/state')
         self.declare_parameter('handoff_timeout_s', 10.0)
         self.declare_parameter('target_localization_timeout_s', 5.0)
+        # Reporting origin ahead of base_link that the measurement nodes subtracted; the
+        # launch passes its one front_offset_m to both (single source of truth).
+        self.declare_parameter('target_front_offset_m', ROBOT_FRONT_OFFSET_M)
+        # C5: hold a measurement whose exact-stamp map->base transform is not yet available
+        # (or whose stamp is ahead of this clock) and retry it until it is stale
+        # (max_measurement_age_s); false reproduces the a08636e single lookup.
+        self.declare_parameter('target_transform_wait', True)
+        # C2: lower edge of the torso band the depth check counts above G1's axis
+        # (a08636e: 0.85). Development candidate, Isaac-model derived (target_orientation.py).
+        self.declare_parameter('target_torso_min_height_m', 0.93)
+        # C3/C4: plan and park only from a verified estimate (position from G1's body axis,
+        # and a G1 heading when parking_require_g1_heading). Otherwise the estimate is
+        # provisional: at most target_max_reobservations active re-observations (closer
+        # view or step back), then a safe refusal. The count is an operator bound on mission
+        # time, not a physical requirement.
+        self.declare_parameter('target_require_verified_estimate', True)
+        self.declare_parameter('target_max_reobservations', 1)
+        # No parking direction is admitted whose kinematic feasibility cannot be established:
+        # without a reliable G1 heading, G1's sides are unknown. Set false only when the
+        # kinematic study admits every bearing for the configured torso mode and basket.
+        self.declare_parameter('parking_require_g1_heading', True)
+        # C6: Nav2 replans the parking legs continuously (about 19 paths per pre-parking leg
+        # in the benchmark), so the checked route is not the driven one. Every replacement
+        # path is checked with the selection's own swept-footprint and keep-out check; a
+        # failing one cancels the leg (stop first), and the LiDAR check then sweeps the
+        # path actually being followed. False reproduces a08636e (checked route only).
+        self.declare_parameter('parking_revalidate_replanned_paths', True)
+        # C7: after the stop is confirmed, the settled pose is compared with the budget the
+        # plan reserved for it (parking_final_xy_tolerance_m, parking_yaw_tolerance_rad: the
+        # reach, keep-out and clearance margins assume it). Outside it, at most
+        # parking_max_arrival_corrections corrective moves, each only after its straight
+        # route passes the planning-map sweep, G1's keep-out and a fresh LiDAR check; else the
+        # attempt fails (departure, then a retry or the guarded return). The budget is the
+        # plan's assumption, not a physical requirement; the evaluator judges the physics.
+        self.declare_parameter('parking_verify_settled_arrival', True)
+        # Validation stage (2026-12-10). The generated placement region (bearing-dependent upper
+        # edge, admitted bearings, task point; tools: generate_region.py). '' keeps the annulus.
+        self.declare_parameter('parking_placement_region_file', '')
+        # Candidate generator (C11): the generated region is a band of about 8 mm, far narrower
+        # than a 0.05 m map cell, which the cell-centre generator cannot sample (no candidate on a
+        # free synthetic map; 44 vs 49 rounds with a valid pose on the recorded grids). 'grid' keeps a08636e.
+        self.declare_parameter('parking_candidate_generator', 'polar')
+        # The route check also sweeps the headings the controller takes on the pre-parking part of
+        # a route: the travel direction, forwards and reversed, +- this (rad). 0.6 rad = 33.9 deg,
+        # the largest heading-to-travel-direction angle in the 32 recorded pre-parking legs,
+        # rounded outward. 0 keeps the held-yaw model only.
+        self.declare_parameter('parking_route_heading_envelope_rad', 0.6)
+        # Every parking leg (pre-parking, final, corrective, departure) is driven by Nav2's
+        # controller along exactly the path that passed the checks (FollowPath), re-validated
+        # against the current pose, the latest map and fresh scans immediately before it is sent.
+        # No planner replans it. False keeps NavigateToPose (a08636e; C6 then revalidates replans).
+        self.declare_parameter('parking_execute_validated_path', True)
+        # A verified estimate also needs the mission's reliable-view rule (head verified, camera
+        # g1_reacquire_range_m from G1). Development choice; the range bound is provisional under
+        # ideal depth.
+        self.declare_parameter('target_verified_requires_reliable_view', True)
+        # C13 (supervisor update 2): the task needs a safe departure from the handover and
+        # continued autonomous navigation, not a return to an exact pose. The departure leaves
+        # G1's interaction region: the robot outline ends at least departure_interaction_radius_m
+        # (+ departure_radius_allowance_m) from G1's axis. Radius = largest found horizontal
+        # fingertip reach of the Isaac G1 for the P1 torso mode (upright/waist yaw 0.694 m, full
+        # waist 0.810 m; basket_study/results/interaction_radius.json). Allowance = the largest
+        # measured near-side radial placement error (0.029 m, 31 benchmark parkings, development
+        # data). 0 for either keeps the a08636e pre-parking-pose departure.
+        self.declare_parameter('departure_interaction_radius_m', 0.694)
+        self.declare_parameter('departure_radius_allowance_m', 0.029)
+        self.declare_parameter('parking_max_arrival_corrections', 1)
+        self.declare_parameter('nav2_plan_topic', 'plan')
         self.declare_parameter('association_history_size', 32)
         self.declare_parameter('control_period_s', 0.2)
         self.declare_parameter('startup_paused', False)
@@ -443,6 +524,13 @@ class MissionManagerNode(Node):
         # A position is ranked as a named side only if a heading error smaller than this
         # cannot move it into another named sector (a planning margin, not an error bound).
         self.declare_parameter('parking_heading_margin_deg', 15.0)
+        # Order of G1-relative directions, best first; groups joined by ',' are equal.
+        # Generated from the kinematic study (torso mode, release height); G1's right and
+        # left are always one group ('lateral').
+        self.declare_parameter('parking_direction_tiers', ['lateral', 'other', 'front,rear'])
+        # Optional operator side preference: checked first within the lateral tier only.
+        self.declare_parameter('parking_side_preference_enabled', False)
+        self.declare_parameter('parking_preferred_side', 'right')
         # The legs' axis replaces the surface-based G1 position, unless it is this far off.
         self.declare_parameter('target_axis_max_shift_m', 0.25)
         # A localized position is used only when depth shows G1 there (head and torso);
@@ -569,6 +657,27 @@ class MissionManagerNode(Node):
             footprint=parking_footprint(
                 load_nav2_footprint(str(self.get_parameter('nav2_params_path').value))),
             reach_allowance_m=self.final_xy_tolerance_m + reference_allowance_m)
+        region_file = str(self.get_parameter('parking_placement_region_file').value).strip()
+        self.placement_region_file = region_file or None
+        if region_file:
+            region, task_x, task_y = load_placement_region(region_file)
+            # The region's upper edge replaces the annulus maximum and its allowances (which are
+            # built into the generated edge); the keep-out still sets the lower edge.
+            self.planner_config = replace(
+                self.planner_config, region=region, task_point_x_base_m=task_x,
+                task_point_y_base_m=task_y, reach_max_m=max(r for _, r in region.upper_edge),
+                reach_allowance_m=0.0)
+        generator = str(self.get_parameter('parking_candidate_generator').value).strip()
+        if generator not in ('grid', 'polar'):
+            raise ValueError("parking_candidate_generator must be 'grid' or 'polar'")
+        self.planner_config = replace(self.planner_config, candidate_generator=generator)
+        self.parking_route_heading_envelope_rad = float(
+            self.get_parameter('parking_route_heading_envelope_rad').value)
+        if not 0.0 <= self.parking_route_heading_envelope_rad <= math.pi / 2:
+            raise ValueError('parking_route_heading_envelope_rad must be within [0, pi/2]')
+        self.parking_execute_validated_path = bool(self.get_parameter('parking_execute_validated_path').value)
+        self.target_verified_requires_reliable_view = bool(
+            self.get_parameter('target_verified_requires_reliable_view').value)
         self.odom_frame = str(self.get_parameter('odom_frame').value)
         self.motion = MotionSettlement(
             *[float(self.get_parameter(n).value) for n in (
@@ -632,10 +741,13 @@ class MissionManagerNode(Node):
             else TransformListener(self.tf_buffer, None, spin_thread=True)
         )
         self.detection_adapter = TargetDetectionAdapter()
+        self.target_front_offset_m = float(self.get_parameter('target_front_offset_m').value)
         self.localization_adapter = TargetLocalizationAdapter(
             self.tf_buffer,
             map_frame=self.map_frame,
             base_frame=self.base_frame,
+            front_offset_m=self.target_front_offset_m,
+            transform_wait=bool(self.get_parameter('target_transform_wait').value),
         )
         # One-sample observations of the localized G1 while the robot stands still for
         # planning: they keep the estimate's stamp fresh, never move it.
@@ -643,6 +755,7 @@ class MissionManagerNode(Node):
             self.tf_buffer,
             map_frame=self.map_frame,
             base_frame=self.base_frame,
+            front_offset_m=self.target_front_offset_m,
         )
 
         status_qos = QoSProfile(depth=1)
@@ -700,6 +813,23 @@ class MissionManagerNode(Node):
             self._on_map,
             map_qos,
         )
+        self.parking_revalidate_replanned_paths = bool(
+            self.get_parameter('parking_revalidate_replanned_paths').value)
+        self._driven_route = None          # C6: the validated Nav2 path being followed
+        self.parking_verify_settled_arrival = bool(
+            self.get_parameter('parking_verify_settled_arrival').value)
+        self.departure_interaction_radius_m = float(self.get_parameter('departure_interaction_radius_m').value)
+        self.departure_radius_allowance_m = float(self.get_parameter('departure_radius_allowance_m').value)
+        if self.departure_interaction_radius_m < 0.0 or self.departure_radius_allowance_m < 0.0:
+            raise ValueError('departure_interaction_radius_m and departure_radius_allowance_m must be >= 0')
+        self.parking_max_arrival_corrections = int(
+            self.get_parameter('parking_max_arrival_corrections').value)
+        if self.parking_max_arrival_corrections < 0:
+            raise ValueError('parking_max_arrival_corrections must be non-negative')
+        self._arrival_corrections = 0
+        self._replans = {}                 # C6: per leg, replacement paths seen/validated/rejected
+        self.nav2_plan_subscription = self.create_subscription(
+            Path, str(self.get_parameter('nav2_plan_topic').value), self._on_nav2_plan, 10)
         # Simulation evaluation only: the ground-truth-assisted overhead obstacles that Nav2's
         # costmaps also get (RoboCup arena; tools/overhead_obstacle_map.py). Nothing publishes it
         # in any other world.
@@ -756,11 +886,39 @@ class MissionManagerNode(Node):
         self.facing_sectors_rad = tuple(math.radians(float(self.get_parameter(name).value)) for name in (
             'parking_side_sector_half_deg', 'parking_rear_sector_half_deg',
             'parking_front_sector_half_deg'))
+        # Post-meeting region F: the kinematic study's no-rotation span decides which bearings count as
+        # G1's right/left (lateral tier); wider lateral labels would park where G1 must turn.
+        if self.placement_region_file:
+            import yaml as _yaml
+            half = ((_yaml.safe_load(open(self.placement_region_file)) or {}).get('planned') or {}).get(
+                'lateral_sector_half_deg')
+            if half and math.radians(float(half)) < self.facing_sectors_rad[0]:
+                self.facing_sectors_rad = (math.radians(float(half)),) + self.facing_sectors_rad[1:]
+                self.get_logger().info(f'Lateral sector from the placement region: +-{float(half):.1f} deg about '
+                                       f'G1\'s sides (no-rotation span of the kinematic study)')
         margin_deg = float(self.get_parameter('parking_heading_margin_deg').value)
         if not 0.0 <= margin_deg <= 45.0:
             raise ValueError('parking_heading_margin_deg must be within [0, 45]')
         self.heading_margin_rad = math.radians(margin_deg)
+        self.direction_ranking = DirectionRanking(
+            tiers=parse_direction_tiers(self.get_parameter('parking_direction_tiers').value),
+            side_preference_enabled=bool(self.get_parameter('parking_side_preference_enabled').value),
+            preferred_side=str(self.get_parameter('parking_preferred_side').value).strip().lower())
+        self.get_logger().info(f'Parking direction order: {self.direction_ranking.describe()}')
         self.target_axis_max_shift_m = float(self.get_parameter('target_axis_max_shift_m').value)
+        torso_min = float(self.get_parameter('target_torso_min_height_m').value)
+        if not 0.0 < torso_min < TORSO_HEIGHT_M[1]:
+            raise ValueError('target_torso_min_height_m must be within (0, '
+                             f'{TORSO_HEIGHT_M[1]})')
+        self.target_torso_band_m = (torso_min, TORSO_HEIGHT_M[1])
+        self.target_require_verified_estimate = bool(
+            self.get_parameter('target_require_verified_estimate').value)
+        self.target_max_reobservations = int(self.get_parameter('target_max_reobservations').value)
+        if self.target_max_reobservations < 0:
+            raise ValueError('target_max_reobservations must be non-negative')
+        self.parking_require_g1_heading = bool(self.get_parameter('parking_require_g1_heading').value)
+        self._verification_reobservations = 0
+        self._target_evidence = None
         self.target_body_check = bool(self.get_parameter('target_body_check').value)
         self.parking_max_attempts = int(self.get_parameter('parking_max_attempts').value)
         self.parking_retry_exclusion_rad = math.radians(
@@ -915,6 +1073,8 @@ class MissionManagerNode(Node):
         self._execution_odom_received_s = None
         self.navigation_client = (navigation_client if navigation_client is not None else
             ActionClient(self, NavigateToPose, 'navigate_to_pose'))
+        self.follow_path_client = ActionClient(self, FollowPath, 'follow_path')
+        self._validated_legs = []          # per leg: what was re-validated and sent
         self.execution = ParkingExecutor(
             self.navigation_client, self._execution_context, self.planner_config,
             os.path.join(get_package_share_directory('ridgeback_autonomy'),
@@ -1033,6 +1193,13 @@ class MissionManagerNode(Node):
 
         with self._lock:
             now_s = self._monotonic() if now_s is None else float(now_s)
+            if (self.state == MissionState.LOCALIZE_G1
+                    and self.localization_adapter.pending_stamp_ns is not None):
+                retry_ns = self.get_clock().now().nanoseconds
+                retried = self.localization_adapter.retry_pending(retry_ns)
+                if retried is not None:
+                    self._handle_localization_result(
+                        retried[0], retried[1], retried[2], self.target_position, retry_ns)
             if now_s >= self._legend_next_s:
                 self._legend_next_s = now_s + 1.0
                 self.parking_legend_publisher.publish(self._legend)
@@ -1334,69 +1501,78 @@ class MissionManagerNode(Node):
                 known_ray=None if known is not None else self._confirmed_ray,
                 gate_known_target=True,
             )
-            if not result.accepted:
-                details = result.reason
-                if result.source_failures:
-                    details += ': ' + ', '.join(
-                        f'{source}={reason}'
-                        for source, reason in result.source_failures
-                    )
-                self._record_recoverable('localization_sample_rejected', details)
-                return
+            self._handle_localization_result(msg, association, result, known, now_ns)
 
-            # The head-region check reads this view's detection box (stationary view).
-            self._localization_box = (association.bbox_xyxy, (msg.image_width, msg.image_height))
-            if result.stabilized is None:
-                sample_count = self.localization_adapter.sample_count_for(
-                    result.observation.source
+    def _handle_localization_result(self, msg, association, result, known, now_ns):
+        """Shared by a measurement's first observation and a held measurement's retry (C5)."""
+        if result.reason == 'transform_pending':
+            # C5: held for its exact-stamp transform; retried from tick() until stale.
+            return
+        if not result.accepted:
+            details = result.reason
+            if result.source_failures:
+                details += ': ' + ', '.join(
+                    f'{source}={reason}'
+                    for source, reason in result.source_failures
                 )
-                self.get_logger().info(
-                    'Target localization sample accepted: '
-                    f'{sample_count}/{self.localization_adapter.sample_count}, '
-                    f'source={result.observation.source}'
-                )
-                return
+            self._record_recoverable('localization_sample_rejected', details)
+            return
 
-            self.target_position = result.stabilized
-            unverified = self._observe_target_body()
-            if unverified is not None:
-                # Nothing is planned or parked against a position depth does not show as G1.
-                # The samples start again; the localization deadline bounds the retries.
-                self.target_position = known
-                self.localization_adapter.reset()
-                self._record_recoverable('target_position_unverified', unverified)
-                self._diag('target_unverified', lambda: {'reason': unverified})
-                return
-            self._target_map_odom = self._map_odom(Time.from_msg(msg.header.stamp))
-            self._localization_deadline_s = None
-            self._clear_recoverable_issue()
-            self.get_logger().info(
-                'Target position stabilized: '
-                f'x={result.stabilized.map_x_m:.3f}, '
-                f'y={result.stabilized.map_y_m:.3f}, '
-                f'source={result.stabilized.source}, '
-                f'reference={result.stabilized.reference}, '
-                f'is_foot_midpoint={result.stabilized.is_foot_midpoint}'
+        # The head-region check reads this view's detection box (stationary view).
+        self._localization_box = (association.bbox_xyxy, (msg.image_width, msg.image_height))
+        if result.stabilized is None:
+            sample_count = self.localization_adapter.sample_count_for(
+                result.observation.source
             )
-            if self._transition(
-                MissionState.G1_LOCALIZED,
-                'generic target position stabilized',
-            ):
-                self.get_logger().warn(
-                    'Generic target position is not a validated G1 foot midpoint; '
-                    'planning uses the larger keep-out margin'
-                )
-                self._planning_deadline_s = self._phase_deadline(self.parking_input_timeout_s)
-                if self._step_back_before_planning():
-                    return
-                # A later relocalization falls back to the latest pose G1 was localized and
-                # verified from: the first one can be 10 m away (2026-11-09), and the return
-                # to it then ran past its deadline.
-                self._remember_observation_pose()
-                # Plan from the map at hand first; a planning failure that more mapping
-                # could resolve resumes the explorer instead (_fail_planning).
-                if self.parking_planning_enabled or not self._maybe_explore_around_g1():
-                    self.try_plan_parking(self._monotonic(), now_ns=now_ns)
+            self.get_logger().info(
+                'Target localization sample accepted: '
+                f'{sample_count}/{self.localization_adapter.sample_count}, '
+                f'source={result.observation.source}'
+            )
+            return
+
+        self.target_position = result.stabilized
+        unverified = self._observe_target_body()
+        if unverified is not None:
+            # Nothing is planned or parked against a position depth does not show as G1.
+            # The samples start again; the localization deadline bounds the retries.
+            self.target_position = known
+            self.localization_adapter.reset()
+            self._record_recoverable('target_position_unverified', unverified)
+            self._diag('target_unverified', lambda: {'reason': unverified})
+            return
+        self._target_map_odom = self._map_odom(Time.from_msg(msg.header.stamp))
+        self._localization_deadline_s = None
+        self._clear_recoverable_issue()
+        self.get_logger().info(
+            'Target position stabilized: '
+            f'x={result.stabilized.map_x_m:.3f}, '
+            f'y={result.stabilized.map_y_m:.3f}, '
+            f'source={result.stabilized.source}, '
+            f'reference={result.stabilized.reference}, '
+            f'is_foot_midpoint={result.stabilized.is_foot_midpoint}'
+        )
+        if self._transition(
+            MissionState.G1_LOCALIZED,
+            'generic target position stabilized',
+        ):
+            self.get_logger().warn(
+                'Generic target position is not a validated G1 foot midpoint; '
+                'planning uses the larger keep-out margin'
+            )
+            self._planning_deadline_s = self._phase_deadline(self.parking_input_timeout_s)
+            if self._gate_unverified_estimate():
+                return
+            if self._step_back_before_planning():
+                return
+            # A later relocalization falls back to the latest pose G1 was localized and
+            # verified from: the first one can be 10 m away (2026-11-09), and the return
+            # to it then ran past its deadline.
+            self._remember_observation_pose()
+            # Plan from the map at hand first; a planning failure that more mapping
+            # could resolve resumes the explorer instead (_fail_planning).
+            if self.parking_planning_enabled or not self._maybe_explore_around_g1():
+                self.try_plan_parking(self._monotonic(), now_ns=now_ns)
 
     def _refresh_target(self, msg, now_ns):
         """While the robot stands still for planning, a new observation of G1 within the
@@ -2196,6 +2372,13 @@ class MissionManagerNode(Node):
         self._publish_state(reason)
         self._diag('transition', lambda: {'previous': previous.name, 'current': new_state.name,
                                           'reason': reason})
+        if new_state in (MissionState.RETURNING_TO_START, MissionState.MISSION_COMPLETE,
+                         MissionState.MISSION_FAILED) \
+                and getattr(self, 'parking_marker_publisher', None) is not None:
+            # Post-meeting RViz cleanup: the latched plan (donut, selection, route, status) is consumed
+            # once the robot departs or the mission ends; leaving it latched showed a stale plan.
+            # (A cancel already clears them on its own path.)
+            self.parking_marker_publisher.publish(clear_markers())
         return True
 
     def _record_recoverable(self, code: str, reason: str) -> None:
@@ -2609,7 +2792,7 @@ class MissionManagerNode(Node):
                 stamp_ns=position.last_stamp_ns, reference=position.reference,
                 is_foot_midpoint=position.is_foot_midpoint, source=position.source,
                 facing_yaw_rad=self._facing_yaw_rad(), facing_sectors_rad=self.facing_sectors_rad,
-                heading_margin_rad=self.heading_margin_rad)
+                heading_margin_rad=self.heading_margin_rad, direction_ranking=self.direction_ranking)
             try:
                 grid = None if self.latest_map is None else self._planning_grid(self.latest_map)
             except ValueError as exc:
@@ -3282,7 +3465,10 @@ class MissionManagerNode(Node):
                 # Every higher class was checked in full; this is the best class with a route.
                 self._diag_end_batch('selection' if not (budget_spent or late) else
                                      'selection_budget_spent' if budget_spent else 'selection_deadline_near')
-                selected = select_path_candidate(self._path_valid, self.parking_plan.resolution_m)
+                robot_now = self._current_robot_pose()
+                selected, tie_break = select_path_candidate_explained(
+                    self._path_valid, self.parking_plan.resolution_m,
+                    None if robot_now is None else robot_now[:2], self.parking_plan.reach_tie_m)
                 plan = self.parking_plan
                 plan.selected, plan.selected_path, plan.ok = selected, self._paths[id(selected)], True
                 selected.status = 'selected'
@@ -3296,6 +3482,8 @@ class MissionManagerNode(Node):
                 self._diag('candidate_selected', lambda: {
                     'candidate_id': self._diag_candidate(selected),
                     'preference': selected.preference_label,
+                    'direction_order': self.direction_ranking.describe(),
+                    'tie_break': tie_break,
                     'final_pose_map': [selected.base_x, selected.base_y, selected.yaw],
                     'task_map': [selected.task_x, selected.task_y],
                     'preparking_pose_map': list(preparking_pose(
@@ -3345,7 +3533,9 @@ class MissionManagerNode(Node):
                 return
             self._path_queue = list(self._path_groups.pop(0))
             self._diag_new_batch(self._path_queue)
-            label = self._path_queue[0].preference_label
+            first = self._path_queue[0]
+            label = ranking_key(first.task_x, first.task_y, self.parking_plan.target,
+                                self._path_approach)[1]
             if label != self._path_class:
                 if self._path_class is not None:
                     self.get_logger().info(
@@ -3485,7 +3675,8 @@ class MissionManagerNode(Node):
                 else:
                     reason = path_rejection(route, candidate, robot, grid, self.parking_plan.target,
                                             self.planner_config, self.parking_plan.keepout_radius_m,
-                                            occupied=self._start_footprint_poses())
+                                            occupied=self._start_footprint_poses(),
+                                            heading_envelope_rad=self.parking_route_heading_envelope_rad)
             candidate.path_status = 'rejected' if reason else 'valid'
             candidate.path_reason = reason
             if reason:
@@ -3537,6 +3728,7 @@ class MissionManagerNode(Node):
 
     def _begin_parking_navigation(self):
         self._parking_attempts += 1
+        self._arrival_corrections = 0
         self._transition(MissionState.NAVIGATING_TO_PREPARKING,
                          f'path-feasible parking pose selected; parking attempt '
                          f'{self._parking_attempts}/{self.parking_max_attempts}')
@@ -3550,18 +3742,92 @@ class MissionManagerNode(Node):
         if not ok:
             self._parking_navigation_failed('goal_checker_tolerance_not_applied')
             return
+        self._driven_route = None
         sel = self.parking_plan.selected
         pose = preparking_pose(sel.base_x, sel.base_y, sel.yaw,
                                self.execution.limits.preparking_offset_m)
+        if self.parking_execute_validated_path:
+            self._follow_validated_leg('preparking')
+            return
         self._send_navigation_goal(pose, self.parking_navigation_timeout_s, protected=True)
 
     def _send_final_goal(self, ok):
         if not ok:
             self._parking_navigation_failed('final_goal_tolerance_not_applied')
             return
+        self._driven_route = None
         sel = self.parking_plan.selected
+        if self.parking_execute_validated_path:
+            self._follow_validated_leg('final')
+            return
         self._send_navigation_goal((sel.base_x, sel.base_y, sel.yaw),
                                    self.parking_navigation_timeout_s)
+
+    def _path_msg(self, poses):
+        path = Path()
+        path.header.frame_id = self.map_frame
+        path.header.stamp = self.get_clock().now().to_msg()
+        path.poses = [self._pose_stamped(*pose[:3]) for pose in poses]
+        return path
+
+    def _follow_validated_leg(self, leg):
+        """Validated-path execution: re-check, then send exactly the checked path to FollowPath.
+
+        preparking: the selected route (ComputePathToPose path + straight connector), re-checked
+        whole from the robot's current pose on the latest map; its pre-parking part is driven.
+        final (and a C7 corrective move): the straight connector from the current pose to the
+        parking pose, swept with the held yaw (the connector's measured behaviour).
+        Both then need a fresh LiDAR check of the route. Any failure fails the attempt with the
+        robot stopped; nothing unchecked is ever sent."""
+        plan, sel, robot = self.parking_plan, self.parking_plan.selected, self._current_robot_pose()
+        reason, route_msg, drive = None, None, None
+        if robot is None or self.latest_map is None:
+            reason = 'robot pose or map unavailable'
+        else:
+            try:
+                grid = self._planning_grid(self.latest_map)
+            except ValueError as exc:
+                grid, reason = None, f'map invalid: {exc}'
+            if grid is not None:
+                if leg == 'preparking':
+                    route_msg = plan.selected_path
+                    reason = path_rejection(route_msg, sel, robot, grid, plan.target, self.planner_config,
+                                            plan.keepout_radius_m, occupied=self._start_footprint_poses(),
+                                            heading_envelope_rad=self.parking_route_heading_envelope_rad)
+                    driven = driven_poses(route_msg, sel, robot)
+                    pre = preparking_pose(sel.base_x, sel.base_y, sel.yaw, self.execution.limits.preparking_offset_m)
+                    drive = [p for p in driven[:-1]]
+                    drive[-1] = (pre[0], pre[1], sel.yaw)
+                else:
+                    drive = self._straight_step(robot, (sel.base_x, sel.base_y, sel.yaw))
+                    route_msg = self._path_msg(drive)
+                    reason = path_rejection(route_msg, sel, robot, grid, plan.target, self.planner_config,
+                                            plan.keepout_radius_m, occupied=self._start_footprint_poses())
+        if reason is None:
+            check = self._lidar_clearance(lambda _robot: driven_poses(route_msg, sel, _robot)[1:],
+                                          (plan.target.x, plan.target.y),
+                                          plan.keepout_radius_m - self.final_xy_tolerance_m)
+            lidar = check.reason if isinstance(check, ClearanceResult) else check
+            reason = None if lidar is None else f'lidar_clearance: {lidar}'
+        record = {'leg': leg, 'state': self.state.value, 'result': reason or 'sent',
+                  'poses': 0 if drive is None else len(drive),
+                  'robot_map': None if robot is None else [round(v, 4) for v in robot[:3]],
+                  'heading_envelope_rad': self.parking_route_heading_envelope_rad if leg == 'preparking' else 0.0}
+        self._validated_legs.append(record)
+        self._diag('validated_leg', lambda: dict(record))
+        if reason is not None:
+            self.get_logger().error(f'{leg} leg not sent: re-validation failed ({reason})')
+            self._parking_navigation_failed(f'route_revalidation_failed: {reason}', stop_first=True)
+            return
+        if not self.follow_path_client.server_is_ready():
+            self._parking_navigation_failed('follow_path server unavailable', stop_first=True)
+            return
+        self._driven_route = route_msg
+        goal = FollowPath.Goal()
+        goal.path = self._path_msg(drive)
+        goal.controller_id = 'FollowPath'
+        self._send_goal(self.follow_path_client, goal, self._phase_deadline(self.parking_navigation_timeout_s),
+                        f'FollowPath validated {leg} path ({len(drive)} poses)')
 
     def _send_observation_goal(self, ok):
         if not ok:
@@ -3948,6 +4214,9 @@ class MissionManagerNode(Node):
     def _poll_parking_navigation(self, now_s):
         if self.state in _PARKING_LEGS and self._check_parking_clearance():
             return
+        if getattr(self, '_departure_settling', False):
+            self._poll_departure_clearance(now_s)
+            return
         if self.state == MissionState.RETURNING_TO_START and self._departure_stopping:
             self._poll_departure_stop(now_s)
             return
@@ -4006,6 +4275,8 @@ class MissionManagerNode(Node):
             return
         if self.state == MissionState.PARKED and self.motion.ready(
                 self.get_clock().now().nanoseconds, now_s):
+            if self._verify_settled_arrival():
+                return
             self._parked_settled_ns = self.get_clock().now().nanoseconds
             self._nav_deadline_s = None
             self.get_logger().info(f'Parked and stopped; waiting {self.parking_wait_s:.1f} s')
@@ -4041,7 +4312,7 @@ class MissionManagerNode(Node):
                 None if self.parking_plan is None else self.parking_plan.selected)})
         # A failed final leg leaves the robot near G1: once it has stopped, the departure
         # takes it straight back out to the pre-parking pose before the retry or return.
-        self._depart_after_stop = self.state == MissionState.NAVIGATING_TO_PARKING
+        self._depart_after_stop = self.state in (MissionState.NAVIGATING_TO_PARKING, MissionState.PARKED)
         stop_first = stop_first or self._depart_after_stop
         if self._retry_parking(reason, stop_first=stop_first):
             return
@@ -4056,7 +4327,8 @@ class MissionManagerNode(Node):
         plan = self.parking_plan
         if (not reason.startswith(_RETRYABLE_PARKING_FAILURES)
                 or self._parking_attempts >= self.parking_max_attempts
-                or self.state not in _PARKING_LEGS or self._observation_pose is None
+                or self.state not in _PARKING_LEGS + (MissionState.PARKED,)
+                or self._observation_pose is None
                 or plan is None or plan.selected is None):
             return False
         sel = plan.selected
@@ -4366,8 +4638,8 @@ class MissionManagerNode(Node):
         elif robot is None or sel is None or target is None:
             problem = 'robot pose, parking plan or G1 position unavailable'
         else:
-            goal = preparking_pose(sel.base_x, sel.base_y, sel.yaw,
-                                   self.execution.limits.preparking_offset_m)
+            offset = self._departure_offset(sel, target)
+            goal = preparking_pose(sel.base_x, sel.base_y, sel.yaw, offset)
             route = self._straight_step(robot, goal)
             polygon = rotated_footprint_vertices(self.planner_config.footprint, *robot[:3])
             gap = float(points_to_polygon_distance([target.map_x_m], [target.map_y_m], polygon)[0])
@@ -4394,7 +4666,10 @@ class MissionManagerNode(Node):
             'after': 'parking_wait' if then is None else 'failed_or_vetoed_attempt',
             'start_map': list(robot[:3]), 'goal_map': list(goal[:3]), 'distance_m': distance,
             'route_map': _diag_route(route), 'live_g1_gap_limit_m': live_gap,
-            'candidate_id': self._diag_candidate(sel)})
+            'candidate_id': self._diag_candidate(sel),
+            'interaction_radius_m': self.departure_interaction_radius_m,
+            'radius_allowance_m': self.departure_radius_allowance_m,
+            'goal_g1_gap_m': self._outline_gap(goal, target)})
         self._departure_route, self._departure_goal, self._departure_g1_gap_m = route, goal, live_gap
         self.departure = {'outcome': None, 'distance_m': round(distance, 2)}
         if then is None:
@@ -4411,9 +4686,42 @@ class MissionManagerNode(Node):
             self._set_goal_tolerance((limits.xy_tolerance_m, limits.yaw_tolerance_rad),
                                      self._send_departure_goal)
 
+    def _outline_gap(self, pose, target):
+        polygon = rotated_footprint_vertices(self.planner_config.footprint, *pose[:3])
+        return float(points_to_polygon_distance([target.map_x_m], [target.map_y_m], polygon)[0])
+
+    def _departure_offset(self, sel, target):
+        """The straight back-off from the parking pose (along its +x, away from G1): the
+        pre-parking offset, extended until the outline is departure_interaction_radius_m +
+        departure_radius_allowance_m from G1 (estimate) at the goal; at most 3 m."""
+        offset = self.execution.limits.preparking_offset_m
+        if self.departure_interaction_radius_m <= 0.0:
+            return offset
+        # The goal is planned beyond the requirement by the leg's accepted xy error plus a
+        # margin: pilot PC01 a03 (2026-12-10) stopped 0.108 m short of a goal 0.067 m beyond
+        # it and failed the (unchanged) sustained-clearance check at 0.709 < 0.723 m.
+        need = (self.departure_interaction_radius_m + self.departure_radius_allowance_m
+                + self.execution.limits.xy_tolerance_m + DEPARTURE_GOAL_MARGIN_M)
+        while offset < 3.0 and self._outline_gap(
+                preparking_pose(sel.base_x, sel.base_y, sel.yaw, offset), target) < need:
+            offset += 0.01
+        return round(offset, 3)
+
     def _send_departure_goal(self, ok):
         if not ok:
             self._end_departure(False, 'departure goal tolerance not applied')
+            return
+        if self.parking_execute_validated_path and self._departure_route is not None:
+            # The departure's straight route was checked when it started (_start_departure):
+            # drive exactly it.
+            if not self.follow_path_client.server_is_ready():
+                self._end_departure(False, 'follow_path server unavailable')
+                return
+            goal = FollowPath.Goal()
+            goal.path = self._path_msg(self._departure_route)
+            goal.controller_id = 'FollowPath'
+            self._send_goal(self.follow_path_client, goal, self._phase_deadline(self.parking_navigation_timeout_s),
+                            f'FollowPath validated departure route ({len(self._departure_route)} poses)')
             return
         self._send_navigation_goal(self._departure_goal, self.parking_navigation_timeout_s)
 
@@ -4457,6 +4765,13 @@ class MissionManagerNode(Node):
         if ok:
             self.departure['outcome'] = 'reached'
             self._record_arrival('departure', self._departure_goal)
+            if self.departure_interaction_radius_m > 0.0:
+                # Normal navigation resumes only once the robot has stopped outside the
+                # interaction region (sustained, not a momentary crossing).
+                self._departure_settling = True
+                self.motion.reset()
+                self._nav_deadline_s = self._phase_deadline(self.motion_settlement_timeout_s)
+                return
             then, self._departure_then = self._departure_then, None
             then()
             return
@@ -4466,6 +4781,36 @@ class MissionManagerNode(Node):
         self._departure_stopping = True
         if self._nav_goal_generation is None:
             self._settle_before_return()
+
+    def _poll_departure_clearance(self, now_s):
+        """After the departure leg: stopped, and the outline outside the interaction region
+        (+ allowance) from G1's estimate; then the planned continuation. Otherwise fail stopped."""
+        if self._nav_goal_generation is not None:
+            return
+        if not self.motion.ready(self.get_clock().now().nanoseconds, now_s):
+            if self._deadline_expired(self._nav_deadline_s, 'stop confirmation after the departure'):
+                self._departure_settling = False
+                self.last_issue = MissionIssue(FailureClass.TERMINAL, 'stop_not_confirmed', self.motion.explain())
+                self._transition(MissionState.MISSION_FAILED,
+                                 f'no confirmed stop after the departure: {self.motion.explain()}')
+            return
+        self._departure_settling = False
+        self._nav_deadline_s = None
+        robot, target = self._current_robot_pose(), self.target_position
+        need = self.departure_interaction_radius_m + self.departure_radius_allowance_m
+        gap = None if robot is None or target is None else self._outline_gap(robot, target)
+        self.departure['settled_g1_gap_m'] = None if gap is None else round(gap, 4)
+        self._diag('departure_clearance', lambda: {'settled_g1_gap_m': gap, 'required_m': need,
+                                                   'ok': gap is not None and gap >= need})
+        if gap is None or gap < need:
+            self.departure['outcome'] = f'interaction region not left: gap {gap} < {need:.3f} m'
+            self.last_issue = MissionIssue(FailureClass.TERMINAL, 'departure_clearance_not_sustained',
+                                           self.departure['outcome'])
+            self._transition(MissionState.MISSION_FAILED,
+                             f'departure from G1: {self.departure["outcome"]}; remaining stopped')
+            return
+        then, self._departure_then = self._departure_then, None
+        then()
 
     def _poll_departure_stop(self, now_s):
         if self._nav_goal_generation is not None:
@@ -4547,9 +4892,11 @@ class MissionManagerNode(Node):
     def _parking_clearance(self):
         plan, sel = self.parking_plan, self.parking_plan.selected
         # Without the robot pose driven_poses prepends, so remaining_route locates the
-        # robot on the checked route instead of sweeping back to its start.
+        # robot on the checked route instead of sweeping back to its start. With C6 the
+        # route is the validated Nav2 path the controller is following now.
+        route = self._driven_route if self._driven_route is not None else plan.selected_path
         return self._lidar_clearance(
-            lambda robot: driven_poses(plan.selected_path, sel, robot)[1:],
+            lambda robot: driven_poses(route, sel, robot)[1:],
             (plan.target.x, plan.target.y), plan.keepout_radius_m - self.final_xy_tolerance_m)
 
     def _lidar_clearance(self, route_from, g1_xy, g1_min_gap_m):
@@ -4697,6 +5044,61 @@ class MissionManagerNode(Node):
             return 'g1_keepout'
         return None
 
+    def _verify_settled_arrival(self):
+        """C7: True when the settled pose took the mission elsewhere (a validated corrective
+        move started, or the attempt failed); False when the wait may begin."""
+        if not self.parking_verify_settled_arrival:
+            return False
+        plan, sel, robot = self.parking_plan, self.parking_plan.selected, self._current_robot_pose()
+        target = self.target_position
+        if robot is None or sel is None or target is None:
+            self._parking_navigation_failed('settled_outside_budget: robot pose or plan unavailable')
+            return True
+        xy = math.hypot(robot[0] - sel.base_x, robot[1] - sel.base_y)
+        yaw = abs(normalize_angle(robot[2] - sel.yaw))
+        xy_budget, yaw_budget = self.final_xy_tolerance_m, self.execution.limits.yaw_tolerance_rad
+        c, s_ = math.cos(robot[2]), math.sin(robot[2])
+        task = (robot[0] + c * self.planner_config.task_point_x_base_m - s_ * self.planner_config.task_point_y_base_m,
+                robot[1] + s_ * self.planner_config.task_point_x_base_m + c * self.planner_config.task_point_y_base_m)
+        reach = math.hypot(task[0] - plan.target.x, task[1] - plan.target.y)
+        polygon = rotated_footprint_vertices(self.planner_config.footprint, *robot[:3])
+        gap = float(points_to_polygon_distance([plan.target.x], [plan.target.y], polygon)[0])
+        within = xy <= xy_budget and yaw <= yaw_budget
+        record = {'xy_m': round(xy, 4), 'yaw_rad': round(yaw, 4), 'xy_budget_m': xy_budget,
+                  'yaw_budget_rad': yaw_budget, 'within_budget': within,
+                  'settled_reach_m': round(reach, 4), 'planned_reach_m': round(sel.reach_m, 4),
+                  'settled_g1_gap_m': round(gap, 4), 'keepout_m': round(plan.keepout_radius_m, 4),
+                  'corrections_used': self._arrival_corrections}
+        self._arrival_errors['parking_settled'] = record
+        self._diag('settled_arrival', lambda: dict(record))
+        if within:
+            return False
+        why = (f'settled {xy:.3f} m / {yaw:.3f} rad from the parking pose; the plan reserved '
+               f'{xy_budget:.3f} m / {yaw_budget:.3f} rad')
+        problem = 'correction budget spent'
+        if self._arrival_corrections < self.parking_max_arrival_corrections:
+            route = self._straight_step(robot, (sel.base_x, sel.base_y, sel.yaw))
+            problem = self._step_back_route_problem(route, target, plan.keepout_radius_m)
+            if problem is None:
+                check = self._lidar_clearance(lambda _robot: route, (plan.target.x, plan.target.y),
+                                              plan.keepout_radius_m - self.final_xy_tolerance_m)
+                reason = check.reason if isinstance(check, ClearanceResult) else check
+                problem = None if reason is None else f'lidar_clearance: {reason}'
+            if problem is None:
+                self._arrival_corrections += 1
+                self.get_logger().warning(f'{why}: corrective move {self._arrival_corrections}/'
+                                          f'{self.parking_max_arrival_corrections} (route and clearance validated)')
+                self._diag('arrival_correction', lambda: {'why': why, 'route_poses': len(route)})
+                if self._transition(MissionState.NAVIGATING_TO_PARKING,
+                                    f'{why}; validated corrective move'):
+                    limits = self.execution.limits
+                    self._set_goal_tolerance((self.final_xy_tolerance_m, limits.yaw_tolerance_rad),
+                                             self._send_final_goal)
+                return True
+        self.get_logger().error(f'{why}; no corrective move ({problem})')
+        self._parking_navigation_failed(f'settled_outside_budget: {why}; {problem}')
+        return True
+
     def _record_arrival(self, label, goal):
         robot = self._current_robot_pose()
         if robot is None:
@@ -4745,7 +5147,7 @@ class MissionManagerNode(Node):
         target = TargetReference(position.map_x_m, position.map_y_m, self.map_frame, 0,
                                  position.reference, position.is_foot_midpoint, '',
                                  self._facing_yaw_rad(), self.facing_sectors_rad,
-                                 self.heading_margin_rad)
+                                 self.heading_margin_rad, self.direction_ranking)
         coverage = {
             'undecided_positions': undecided_parking_positions(grid, target, self.planner_config),
             'donut_cells': int(np.count_nonzero(donut)),
@@ -4929,7 +5331,7 @@ class MissionManagerNode(Node):
                                  position.last_stamp_ns, position.reference,
                                  position.is_foot_midpoint, position.source,
                                  self._facing_yaw_rad(), self.facing_sectors_rad,
-                                 self.heading_margin_rad)
+                                 self.heading_margin_rad, self.direction_ranking)
         preview = plan_parking(grid, target, self.planner_config,
                                self.approach_pose or self._current_robot_pose())
         if preview.selected is not None:
@@ -5078,6 +5480,7 @@ class MissionManagerNode(Node):
         clouds = [depth_to_map_points(d, self._camera_intrinsics, *rotation_translation)
                   for d in depths]
         head = None
+        box = None
         if self._localization_box is not None and depths:
             box_xyxy, image_size = self._localization_box
             box = box_pixels(box_xyxy, image_size, depths[0].shape)
@@ -5087,12 +5490,33 @@ class MissionManagerNode(Node):
             return (f'no consistent depth in the head region of the detection box '
                     f'({len(depths)} depth frames)')
         head_not_g1 = False
+        head_fallback = False
         if head is not None:
             offset = surface_offset_from_head(surface, head, camera_xy)
             if not surface_is_g1(offset):
                 reseed = head_axis(head, camera_xy)
                 above_head = [points_above_g1(points, reseed) for points in clouds]
-                if taller_than_g1(above_head):
+                wide = None
+                if taller_than_g1(above_head) and box is not None:
+                    # Fallback: the head may lie off the box's middle (side view, arms forward).
+                    wide = combined_head([head_observation(d, box, self._camera_intrinsics,
+                                                           *rotation_translation,
+                                                           columns_fraction=HEAD_WIDE_COLUMNS_FRACTION)
+                                          for d in depths])
+                    if wide is not None and surface_is_g1(surface_offset_from_head(surface, wide, camera_xy)) \
+                            and not taller_than_g1([points_above_g1(points, head_axis(wide, camera_xy))
+                                                    for points in clouds]):
+                        self.get_logger().info(
+                            f'G1 head found off the detection box\'s middle (full-width head rows) at '
+                            f'{wide.range_m:.2f} m; the middle columns showed the background at '
+                            f'{head.range_m:.2f} m')
+                        head = wide
+                        head_fallback = True
+                    else:
+                        wide = None
+                if wide is not None:
+                    pass
+                elif taller_than_g1(above_head):
                     # The head region missed G1's head (hidden, or off the box's middle) and
                     # measured what stands behind G1: keep the surface estimate.
                     head_not_g1 = True
@@ -5114,7 +5538,10 @@ class MissionManagerNode(Node):
         assessments = [assess_heading(points, center, lowest) for points in clouds]
         axis = combined_axis(axes)
         shift = None if axis is None else math.hypot(axis[0] - center[0], axis[1] - center[1])
-        if head_not_g1 and self.target_body_check and shift is not None and shift > self.target_axis_max_shift_m:
+        # A head found only by the full-width fallback may be the same wrong surface as the estimate (the
+        # 2026-11-17 ward view: G1's hands): it gets the same leg-axis check as a head region that missed.
+        if (head_not_g1 or head_fallback) and self.target_body_check and shift is not None \
+                and shift > self.target_axis_max_shift_m:
             return (f'G1\'s legs place its axis at ({axis[0]:.3f}, {axis[1]:.3f}), {shift:.2f} m from the '
                     f'surface estimate ({center[0]:.3f}, {center[1]:.3f}), and the head region shows '
                     f'another object: the view does not show where G1 stands')
@@ -5126,7 +5553,7 @@ class MissionManagerNode(Node):
             position = center
             self.get_logger().info(f'G1 position kept at ({center[0]:.3f}, {center[1]:.3f}): '
                                    f'body axis {axis} not usable')
-        torso = [torso_points(points, position) for points in clouds]
+        torso = [torso_points(points, position, band=self.target_torso_band_m) for points in clouds]
         if self.target_body_check and not torso_confirmed(torso):
             return (f'depth shows no G1 torso above ({position[0]:.3f}, {position[1]:.3f}): '
                     f'{torso} points in {len(clouds)} frames')
@@ -5143,6 +5570,13 @@ class MissionManagerNode(Node):
         quality = combined_heading(assessments)
         self.target_heading_quality = quality
         self.target_heading = quality.estimate
+        # C3: only a position from G1's body axis is verified; a seed (surface or head) is
+        # provisional, whatever else the view showed.
+        from_axis = axis is not None and position[0] == axis[0] and position[1] == axis[1]
+        self._target_evidence = {
+            'position_source': 'body_axis' if from_axis else 'surface_or_head_seed',
+            'heading_known': quality.estimate is not None,
+            'heading_status': quality.status}
         camera_range = math.hypot(position[0] - camera_xy[0], position[1] - camera_xy[1])
         reobservation = self.g1_reobservation
         if reobservation is not None and reobservation['started'] and 'heading_status_after' not in reobservation:
@@ -5152,6 +5586,9 @@ class MissionManagerNode(Node):
                 position_after=[round(position[0], 3), round(position[1], 3)])
         low, high = self.g1_reacquire_range_m
         reliable = head is not None and not head_not_g1 and low <= camera_range <= high
+        if self._target_evidence is not None:
+            self._target_evidence.update(reliable_view=reliable, camera_range_m=round(camera_range, 3),
+                                         head_verified=head is not None and not head_not_g1)
         self._last_view = (reliable, camera_range)
         if head is not None and head_not_g1:
             # The head region measured what stands behind G1: that is never G1's geometry.
@@ -5187,8 +5624,80 @@ class MissionManagerNode(Node):
             'heading_support_points': (None if self.target_heading is None
                                        else self.target_heading.support_points),
             'heading_inlier_fraction': (None if self.target_heading is None
-                                        else self.target_heading.inlier_fraction)})
+                                        else self.target_heading.inlier_fraction),
+            'estimate_class': self._estimate_class()[0],
+            'estimate_class_reason': self._estimate_class()[1],
+            'torso_band_m': list(self.target_torso_band_m)})
         return None
+
+    def _estimate_problems(self):
+        """Why the current G1 estimate is not verified, keyed by rule (C3; heading rule)."""
+        evidence, problems = self._target_evidence, {}
+        if evidence is None:
+            problems['evidence'] = 'no depth evidence for this estimate'
+            if self.parking_require_g1_heading and self.target_heading is None:
+                problems['heading'] = 'G1 heading unknown'
+            return problems
+        if evidence['position_source'] != 'body_axis':
+            problems['evidence'] = ('position from a surface or head seed: no body axis within '
+                                    f'{self.target_axis_max_shift_m:.2f} m')
+        if self.parking_require_g1_heading and not evidence['heading_known']:
+            problems['heading'] = (f'G1 heading unknown ({evidence["heading_status"]}): no parking '
+                                   'direction relative to G1 can be shown kinematically feasible')
+        if self.target_verified_requires_reliable_view and evidence.get('reliable_view') is False:
+            low, high = self.g1_reacquire_range_m
+            problems['evidence_view'] = (
+                f'view not reliable: head verified {evidence.get("head_verified")}, camera '
+                f'{evidence.get("camera_range_m")} m (reliable {low:.1f}-{high:.1f} m)')
+        return problems
+
+    def _estimate_class(self):
+        """('verified' | 'provisional', why) for the current G1 estimate (C3)."""
+        problems = self._estimate_problems()
+        if not problems:
+            return 'verified', 'body axis' + (' and heading' if self.target_heading is not None else '')
+        return 'provisional', '; '.join(problems.values())
+
+    def _gate_unverified_estimate(self):
+        """C4: True when the estimate is provisional and an active re-observation was started
+        or the mission refused safely; False when planning may proceed."""
+        problems = self._estimate_problems()
+        if not self.target_require_verified_estimate:
+            problems.pop('evidence', None)        # the heading rule still applies
+            problems.pop('evidence_view', None)
+        if not problems:
+            return False
+        estimate_class, why = 'provisional', '; '.join(problems.values())
+        used, budget = self._verification_reobservations, self.target_max_reobservations
+        self._diag('estimate_gate', lambda: {'class': estimate_class, 'reason': why,
+                                             'reobservations_used': used, 'budget': budget})
+        if used < budget:
+            # The existing moves: a step back when G1 is too close or its legs were out of
+            # view, else a closer view (both route- and LiDAR-checked before moving). The budget
+            # counts moves actually started (pilot PC01, 2026-12-10: it was spent although no
+            # move was possible, so a later closer view would have been refused).
+            if self._step_back_before_planning():
+                self._verification_reobservations += 1
+                return True
+            started = self._closer_view(f'provisional G1 estimate: {why}')
+            if started is True or started == 'deferred':
+                self._verification_reobservations += 1
+                return True
+            # No viewpoint is KNOWN free: a G1 first seen from far away (PC01: 8.1 m) stands in
+            # space the map has not covered yet. The existing bounded exploration around G1 maps
+            # it (its own rounds and deadline); the mission then relocalizes G1 and this gate
+            # judges the new view, with the re-observation budget still unspent.
+            if self._maybe_explore_around_g1(f'provisional G1 estimate ({why}); no closer view '
+                                             f'known free ({started})'):
+                return True
+            self.get_logger().warning(f'Provisional G1 estimate ({why}); no re-observation move '
+                                      f'possible ({started})')
+        detail = (f'G1 estimate provisional after {self._verification_reobservations}/{budget} '
+                  f're-observations and {self._g1_rounds} G1 exploration round(s): {why}')
+        self.get_logger().error(f'Parking refused: {detail}')
+        if not self._return_without_parking('g1_estimate_unverified', detail):
+            self._fail_planning('g1_estimate_unverified', detail)
+        return True
 
     def _camera_to_map(self):
         """(rotation, translation) from the colour optical frame depth is aligned to; the
@@ -5218,6 +5727,51 @@ class MissionManagerNode(Node):
         with self._lock:
             self.latest_map = msg
 
+    def _on_nav2_plan(self, msg: Path) -> None:
+        with self._lock:
+            self.revalidate_replanned_path(msg)
+
+    def revalidate_replanned_path(self, msg):
+        """C6: check one Nav2 path of a parking leg; True when it cancelled the leg."""
+        if (not self.parking_revalidate_replanned_paths or self.state not in _PARKING_LEGS
+                or self.parking_plan is None or self.parking_plan.selected is None
+                or not msg.poses):
+            return False
+        sel, plan = self.parking_plan.selected, self.parking_plan
+        leg = self._replans.setdefault(self.state.value, {'seen': 0, 'validated': 0, 'rejected': 0,
+                                                          'max_deviation_m': 0.0})
+        leg['seen'] += 1
+        route = deepcopy(msg)
+        route.poses.append(self._pose_stamped(sel.base_x, sel.base_y, sel.yaw))
+        robot = self._current_robot_pose()
+        reason = None
+        if robot is None:
+            reason = 'robot pose unavailable'
+        elif self.latest_map is None:
+            reason = 'map unavailable'
+        else:
+            try:
+                grid = self._planning_grid(self.latest_map)
+                reason = path_rejection(route, sel, robot, grid, plan.target, self.planner_config,
+                                        plan.keepout_radius_m, occupied=self._start_footprint_poses(),
+                                        heading_envelope_rad=self.parking_route_heading_envelope_rad)
+            except ValueError as exc:
+                reason = f'map invalid: {exc}'
+        deviation = route_deviation_m(route, plan.selected_path)
+        leg['max_deviation_m'] = round(max(leg['max_deviation_m'], deviation), 3)
+        self._diag('replan_check', lambda: {'leg': self.state.value, 'result': reason or 'valid',
+                                            'deviation_from_checked_m': round(deviation, 3),
+                                            'poses': len(msg.poses)})
+        if reason is None:
+            leg['validated'] += 1
+            self._driven_route = route
+            return False
+        leg['rejected'] += 1
+        self.get_logger().error(f'Nav2 replacement path in {self.state.name} fails the parking route '
+                                f'check: {reason}; cancelling the leg')
+        self._parking_navigation_failed(f'replanned_route_invalid: {reason}', stop_first=True)
+        return True
+
     def _on_detections(self, msg: TargetDetections) -> None:
         self.process_detection(msg)
 
@@ -5226,6 +5780,24 @@ class MissionManagerNode(Node):
 
     def _on_guard_status(self, msg: String) -> None:
         self.process_guard_status(msg)
+
+
+def route_deviation_m(route, reference):
+    """Largest distance of ``route``'s poses from the polyline of ``reference`` (nav Paths)."""
+    if reference is None or not reference.poses or not route.poses:
+        return 0.0
+    ref = [(p.pose.position.x, p.pose.position.y) for p in reference.poses]
+    worst = 0.0
+    for p in route.poses:
+        x, y = p.pose.position.x, p.pose.position.y
+        best = math.inf
+        for (x1, y1), (x2, y2) in zip(ref, ref[1:] or ref):
+            dx, dy = x2 - x1, y2 - y1
+            n = dx * dx + dy * dy
+            t = 0.0 if n == 0.0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / n))
+            best = min(best, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
+        worst = max(worst, best)
+    return worst
 
 
 def _yaw(q) -> float:

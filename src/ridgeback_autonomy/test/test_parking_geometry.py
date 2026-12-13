@@ -105,7 +105,9 @@ def test_the_parking_footprint_covers_the_basket_the_robot_description_builds():
         y, sx, sy = float(box.group(2)), float(box.group(3)), float(box.group(4))
         corners |= {(round(x + dx * sx / 2, 3), round(y + dy * sy / 2, 3))
                     for dx in (-1, 1) for dy in (-1, 1)}
-    assert len(corners) == 20
+    assert len(corners) == 12      # basket F: support, floor and end walls share the 0.40 x 0.38 plan
+    # The basket never extends past the hull's rear edge (vendor mesh x = -0.4706).
+    assert min(x for x, _ in corners) >= -0.4706
     hull = [(round(x, 3), round(y, 3)) for x, y in __import__(
         'ridgeback_autonomy.mission.parking_geometry', fromlist=['convex_hull']).convex_hull(corners)]
     assert set(hull) == {(round(x, 3), round(y, 3)) for x, y in BASKET_CORNERS_BASE}

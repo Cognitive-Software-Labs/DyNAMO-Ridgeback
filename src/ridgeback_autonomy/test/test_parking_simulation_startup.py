@@ -67,7 +67,7 @@ def test_the_warehouse_stays_an_explicit_gazebo_demo_world():
     assert defaults(backend='gz', demo_scene_enabled='true',
                     world='depot').launch_configurations['world'] == 'depot'
     assert demo_worlds('gz') == ('parking_demo', 'depot', 'robocup_hcc_arena')
-    assert demo_worlds('isaac') == ('parking_demo', 'parking_demo_s2')
+    assert demo_worlds('isaac') == ('parking_demo', 'parking_demo_s2', 'parking_room')   # + post-meeting room
 
 
 @pytest.mark.parametrize('backend', ['gz', 'isaac'])
@@ -199,12 +199,15 @@ def test_real_asset_catalogs_supply_the_two_models_and_world_floor_heights():
 def test_every_scenario_spawns_catalog_assets_in_both_simulators():
     from ridgeback_autonomy.mission.simulation_startup import load_scenarios
     names = load_scenarios(share=lambda package: str(ROOT/'src'/package))['scenarios']
-    assert set(names) == {'standard', 'right_blocked', 'left_blocked', 'both_sides_blocked',
+    # Validation stage 2026-12-10: the development pilot scenes (dev_*) are additions; they spawn
+    # through the same checks below.
+    # Post-meeting 2026-12-10: the generated single-room scenes (room_*) are additions too.
+    assert {n for n in names if not n.startswith(('dev_', 'room_'))} == {'standard', 'right_blocked', 'left_blocked', 'both_sides_blocked',
                           'restricted', 'no_feasible', 'heading_90', 'heading_away',
                           'open_space', 'standard_table_clear', 'wall_adjacent_a', 'wall_adjacent_b',
                           'right_blocked_clutter'}
     for backend, world in (('gz', 'parking_demo'), ('gz', 'depot'), ('isaac', 'parking_demo'),
-                           ('isaac', 'parking_demo_s2')):
+                           ('isaac', 'parking_demo_s2'), ('isaac', 'parking_room')):
         for name in names:
             if backend not in names[name].get('backends', ('gz', 'isaac')):
                 with pytest.raises(ValueError, match='does not fit'):

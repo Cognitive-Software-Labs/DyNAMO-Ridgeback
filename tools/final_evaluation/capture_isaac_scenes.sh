@@ -12,9 +12,11 @@ git rev-parse HEAD > "$D/commit.txt"; git status --short >> "$D/commit.txt"
 for spec in "$@"; do
   IFS=: read -r W SC POSE <<< "$spec"
   LOG="$D/console_${W}_${SC}.log"
-  while pgrep -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null; do timeout 5 tail -n0 -f /dev/null; done
+  # dev copy: waits for this user's own simulators only
+  while pgrep -u "$(id -u)" -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null; do timeout 5 tail -n0 -f /dev/null; done
   LOCK="${XDG_RUNTIME_DIR:-/tmp}/ridgeback-parking-${UID}.lock"
   until flock -n "$LOCK" true 2>/dev/null; do timeout 2 tail -n0 -f /dev/null; done
+  [ -n "$POSE" ] && export ISAAC_VIEW_START="$POSE"
   python3 -B "$P/isaac_scene_views.py" views "$SC" "$W" "$D/views_${W}_${SC}.json" || { echo "$W $SC views_failed" | tee -a "$D/captures.txt"; continue; }
   export RIDGEBACK_ISAAC_VIEW_CAMERAS="$D/views_${W}_${SC}.json"
   ARGS=("demo_scenario:=$SC" "world:=$W")

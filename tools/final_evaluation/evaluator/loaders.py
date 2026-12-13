@@ -160,3 +160,75 @@ def planning_grids(extracted):
         for p in root.glob('*.npz'):
             out[p.stem] = p
     return out
+
+
+CONTACT_REQUIRED = ('basket_support', 'basket_floor', 'basket_front_wall', 'basket_rear_wall', 'basket_left_wall',
+                    'basket_right_wall', 'chassis')
+
+
+def load_contacts(run_dir, window_s=None):
+    """(rows, reason). ``rows`` = robot contacts with G1 or scene objects from <run_dir>/isaac_contacts.csv,
+    or None ("not evaluable") with the reason, whenever the recording's health is not established:
+    no recording, health file missing or not 'complete', not subscribed, a required collider (basket
+    walls and floor, chassis) not monitored, callback errors, CSV missing/modified/truncated (SHA-256 and
+    row count), malformed rows, or a recorded interval that does not cover ``window_s`` (sim s). An
+    empty CSV counts as "no contact" only when all of this holds."""
+    import hashlib, json
+    path = Path(run_dir) / 'isaac_contacts.csv'
+    health_path = Path(str(path) + '.health.json')
+    if not health_path.exists():
+        return None, 'no contact recording (health file missing)'
+    try:
+        h = json.loads(health_path.read_text())
+    except (OSError, ValueError) as exc:
+        return None, f'contact health unreadable: {exc}'
+    note = None
+    if h.get('status') == 'recording' and h.get('heartbeat_sim_s') is not None and window_s is not None:
+        # Strict (final method): without a clean detach the recording counts only if its start precedes the
+        # evaluated interval and its last heartbeat (CSV flushed, rows hashed) is at or after the interval's
+        # end, i.e. the mission's terminal state. A heartbeat before that end leaves the tail uncovered.
+        t0, t1 = window_s
+        if h.get('start_sim_s') is None or h['start_sim_s'] > t0 + 1e-6:
+            return None, f"contact recording started at {h.get('start_sim_s')} s, after the evaluated interval start {t0:.2f} s"
+        if h['heartbeat_sim_s'] < t1 - 1e-6:
+            return None, (f"contact recording ended without detach; last heartbeat {h['heartbeat_sim_s']:.2f} s precedes "
+                          f'the end of the evaluated interval {t1:.2f} s: coverage not established')
+        if not path.exists():
+            return None, 'contact CSV missing'
+        rows_all = read_csv(path)
+        if len(rows_all) < h.get('heartbeat_rows', 0):
+            return None, 'contact CSV shorter than at the last heartbeat'
+        note = (f"accepted without clean detach: heartbeat at {h['heartbeat_sim_s']:.2f} s covers the evaluated interval "
+                f'{t0:.2f}-{t1:.2f} s')
+        h = dict(h, status='complete', rows=len(rows_all), csv_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                 end_sim_s=h['heartbeat_sim_s'])
+    elif h.get('status') == 'recording':
+        return None, 'contact recording without clean detach and no evaluated interval to check its coverage'
+    if h.get('status') != 'complete':
+        return None, f"contact recording {h.get('status')}: {h.get('last_error')}"
+    if not h.get('subscribed') or not h.get('monitored_bodies'):
+        return None, 'contact subscription or monitored bodies missing'
+    missing = [c for c in CONTACT_REQUIRED if not (h.get('coverage') or {}).get(c)]
+    if missing:
+        return None, f'contact coverage incomplete: {missing}'
+    if h.get('callback_errors'):
+        return None, f"{h['callback_errors']} contact callback errors: {h.get('last_error')}"
+    if not path.exists():
+        return None, 'contact CSV missing'
+    if hashlib.sha256(path.read_bytes()).hexdigest() != h.get('csv_sha256'):
+        return None, 'contact CSV modified or truncated (SHA-256 mismatch)'
+    try:
+        rows = read_csv(path)
+        for r in rows:
+            float(r['sim_time_s']); r['category']; r['other_path']
+    except (KeyError, ValueError, TypeError) as exc:
+        return None, f'contact CSV malformed: {exc}'
+    if len(rows) != h.get('rows'):
+        return None, f"contact CSV has {len(rows)} rows, health {h.get('rows')}"
+    if window_s is not None:
+        t0, t1 = window_s
+        if h.get('start_sim_s') is None or h.get('end_sim_s') is None or h['start_sim_s'] > t0 + 1e-6 \
+                or h['end_sim_s'] < t1 - 1e-6:
+            return None, (f"contact recording {h.get('start_sim_s')}-{h.get('end_sim_s')} s does not cover "
+                          f'the evaluated interval {t0:.1f}-{t1:.1f} s')
+    return [r for r in rows if r.get('category') in ('robot_g1', 'robot_object')], note

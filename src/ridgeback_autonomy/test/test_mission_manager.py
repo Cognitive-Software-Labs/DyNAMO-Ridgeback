@@ -55,6 +55,9 @@ class FakeTfBuffer:
         self.valid_rotation = valid_rotation
         self.calls = []
 
+    def can_transform(self, target_frame, source_frame, lookup_time, *args, **kwargs):
+        return self.available
+
     def lookup_transform(self, target_frame, source_frame, lookup_time):
         self.calls.append((target_frame, source_frame, lookup_time.nanoseconds))
         if not self.available:
@@ -118,6 +121,19 @@ def manager_factory():
         overrides = list(overrides or [])
         if not any(p.name == 'target_body_check' for p in overrides):
             overrides.append(Parameter('target_body_check', value=False))
+        # Without depth images there is no body-axis or heading evidence: the C3/C4 gate and the
+        # heading rule have their own tests (test_estimate_gate.py), which set them explicitly.
+        for name in ('target_require_verified_estimate', 'parking_require_g1_heading',
+                     # FollowPath execution of validated legs has its own tests (test_validation_stage.py)
+                     'parking_execute_validated_path'):
+            if not any(p.name == name for p in overrides):
+                overrides.append(Parameter(name, value=False))
+        if not any(p.name == 'parking_candidate_generator' for p in overrides):
+            overrides.append(Parameter('parking_candidate_generator', value='grid'))
+        # a08636e departure (pre-parking pose); the sustained interaction-region departure has its
+        # own tests in test_validation_stage.py
+        if not any(p.name == 'departure_interaction_radius_m' for p in overrides):
+            overrides.append(Parameter('departure_interaction_radius_m', value=0.0))
         manager = MissionManagerNode(
             tf_buffer=tf_buffer or FakeTfBuffer(),
             pause_client=pause_client or FakePauseClient(),
@@ -498,10 +514,12 @@ def test_successful_localization_clears_old_recoverable_issue(manager_factory):
 
 
 def test_localization_tf_failure_is_recoverable(manager_factory):
+    # a08636e behaviour (target_transform_wait false): one exact-stamp lookup.
     tf_buffer = FakeTfBuffer()
     manager = manager_factory(
         tf_buffer=tf_buffer,
         pause_client=FakePauseClient(trigger_response(True, 'safe')),
+        overrides=[Parameter('target_transform_wait', value=False)],
     )
     enter_localization(manager)
     tf_buffer.available = False
@@ -511,6 +529,27 @@ def test_localization_tf_failure_is_recoverable(manager_factory):
     manager.process_measurement(measurement(stamp_ns), now_ns=stamp_ns)
 
     assert manager.state == MissionState.LOCALIZE_G1
+    assert 'transform_unavailable' in manager.last_issue.reason
+
+
+def test_localization_tf_failure_is_held_then_expires(manager_factory):
+    # C5: the measurement waits for its own stamp's transform, then is rejected when stale.
+    tf_buffer = FakeTfBuffer()
+    manager = manager_factory(
+        tf_buffer=tf_buffer,
+        pause_client=FakePauseClient(trigger_response(True, 'safe')),
+    )
+    enter_localization(manager)
+    tf_buffer.available = False
+    stamp_ns = 4_000_000_000
+    manager.process_detection(detection(stamp_ns))
+    manager.process_measurement(measurement(stamp_ns), now_ns=stamp_ns)
+    assert manager.state == MissionState.LOCALIZE_G1
+    assert manager.last_issue is None                          # held, not rejected
+    assert manager.localization_adapter.pending_stamp_ns == stamp_ns
+    manager.test_ros_ns = stamp_ns + manager.localization_adapter.max_measurement_age_ns + 1
+    manager.tick()
+    assert manager.localization_adapter.pending_stamp_ns is None
     assert 'transform_unavailable' in manager.last_issue.reason
 
 

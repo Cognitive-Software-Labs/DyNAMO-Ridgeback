@@ -20,9 +20,16 @@ PARKING_NAMESPACES = (
     'parking/g1_position', 'parking/g1_keepout', 'parking/donut_boundaries',
     'parking/radial_1deg',
     'parking/selected_pose', 'parking/selected_footprint', 'parking/selected_task_point',
-    'parking/status', 'parking/selected_path',
+    'parking/selected_path',
 )
-PARKING_HIDDEN_NAMESPACES = ()
+# The plan's status text (TEXT_VIEW_FACING) renders as rows of scattered words across the middle of the
+# top-down view and repeats the mission-state overlay: published and recorded, hidden in the layout.
+PARKING_HIDDEN_NAMESPACES = ('parking/status',)
+# Shared exploration displays disabled in the parking layout only (topics still published): the
+# polar-profiling estimator's bearing wedge and rays (visualization/target/polar_rays) draw two long
+# lines from the camera through G1 across the map whenever G1 is observed; the parking mission does
+# not plan with that estimator.
+PARKING_DISABLED_DISPLAYS = ('Target Polar Rays',)
 
 
 def with_parking_display(layout: dict, topic: str, legend_topic: str = LEGEND_TOPIC,
@@ -32,6 +39,9 @@ def with_parking_display(layout: dict, topic: str, legend_topic: str = LEGEND_TO
     displays = layout['Visualization Manager']['Displays']
     if any(d.get('Name') == PARKING_DISPLAY_NAME for d in displays):
         return layout
+    for d in displays:
+        if d.get('Name') in PARKING_DISABLED_DISPLAYS:
+            d['Enabled'] = False
     displays.append({
         'Class': 'rviz_default_plugins/MarkerArray',
         'Enabled': True,

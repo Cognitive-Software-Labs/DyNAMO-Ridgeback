@@ -28,6 +28,7 @@ from ridgeback_autonomy.mission.parking_rviz import COMPACT_VIEW_AREA_PX, parkin
 from ridgeback_autonomy.mission.simulation_config import demo_worlds, simulation_setup_path
 from ridgeback_autonomy.mission.target_detection import RELOCALIZATION_DETECTION_THRESHOLD
 from ridgeback_common.detector_config import DETECTION_THRESHOLD_DEFAULT
+from ridgeback_localization.core.vehicle_frame import ROBOT_FRONT_OFFSET_M
 
 
 def _reject_conflicting_handoff(context):
@@ -179,7 +180,15 @@ def _startup_nodes(context):
             'narrow_passage_odometry_topic': LaunchConfiguration('odometry_topic'),
             **{name: LaunchConfiguration(name) for name in (
                 'map_frame', 'robot_base_frame', 'handoff_timeout_s',
-                'target_localization_timeout_s', 'parking_navigation_enabled', 'odometry_topic')}}],
+                'target_localization_timeout_s', 'parking_navigation_enabled', 'odometry_topic')},
+            # The one reporting origin the measurement nodes use (forwarded to the exploration
+            # include below), so the mission removes exactly what they subtracted.
+            'target_front_offset_m': LaunchConfiguration('front_offset_m'),
+            # Validation stage: the generated basket-D placement region (development candidate).
+            'parking_placement_region_file': LaunchConfiguration('parking_placement_region_file')}]
+            # Development tests only (post-meeting V3): an optional extra parameter file, e.g. an
+            # operator side preference. Empty (default) changes nothing.
+            + ([value('mission_params_file')] if value('mission_params_file') else []),
         remappings=[('/tf', 'tf'), ('/tf_static', 'tf_static')], output='screen')
     return [RegisterEventHandler(OnProcessExit(target_action=prepare,
                 on_exit=lambda event, context: _after_gate(event, context, [manager, release]))),
@@ -228,6 +237,17 @@ def generate_launch_description():
         # compact: for screens below 1920 x 1080 (e.g. a 1280 x 598 remote session).
         DeclareLaunchArgument('rviz_layout', default_value='wide', choices=['wide', 'compact']),
         DeclareLaunchArgument('target_localization_enabled', default_value='true'),
+        DeclareLaunchArgument('front_offset_m', default_value=str(ROBOT_FRONT_OFFSET_M),
+                              description='Measurement reporting origin ahead of base_link; '
+                                          'passed to the measurement nodes and the mission'),
+        DeclareLaunchArgument('mission_params_file', default_value='',
+                              description='Optional extra mission parameter YAML (development tests)'),
+        DeclareLaunchArgument(
+            'parking_placement_region_file',
+            default_value=os.path.join(get_package_share_directory('ridgeback_autonomy'), 'config',
+                                       'placement_region_F.yaml'),
+            description='Generated placement region (basket F, post-meeting proposal, all-around); '
+                        'empty = the a08636e annulus'),
         DeclareLaunchArgument('localization_mode', default_value='local'),
         DeclareLaunchArgument('estimators', default_value='all'),
         DeclareLaunchArgument('detector_debug', default_value='false'),
@@ -302,6 +322,8 @@ def generate_launch_description():
                 'world': LaunchConfiguration('world'),
                 # Ground-truth-assisted overhead obstacles: the RoboCup arena only (simulation).
                 'overhead_obstacles_map': LaunchConfiguration('overhead_obstacles_map', default=''),
+                # Development candidate (pilot P-D), opt-in; forward camera only.
+                'elevated_obstacle_protection': LaunchConfiguration('elevated_obstacle_protection', default='false'),
                 'namespace': namespace,
                 'use_sim_time': use_sim_time,
                 'setup_path': LaunchConfiguration('setup_path'),
@@ -309,6 +331,7 @@ def generate_launch_description():
                 'exploration_rviz': 'false',
                 'target_localization_enabled': LaunchConfiguration(
                     'target_localization_enabled'),
+                'front_offset_m': LaunchConfiguration('front_offset_m'),
                 'localization_mode': LaunchConfiguration('localization_mode'),
                 'base_frame': LaunchConfiguration('robot_base_frame'),
                 'estimators': LaunchConfiguration('estimators'),

@@ -1,0 +1,15 @@
+# Rollback: mission_manager_node parameters that reproduce the a08636e behaviour of every
+# development correction (C2-C7, C12, C13). C1 (front offset) is a contract fix with no legacy switch.
+# Use as an additional parameter file for the mission node.
+mission_manager_node:
+  ros__parameters:
+    target_transform_wait: false                 # C5
+    target_torso_min_height_m: 0.85              # C2
+    target_require_verified_estimate: false      # C3/C4
+    parking_require_g1_heading: false            # heading rule
+    parking_revalidate_replanned_paths: false    # C6
+    parking_verify_settled_arrival: false        # C7
+    departure_interaction_radius_m: 0.0          # C13: pre-parking-pose departure
+    parking_direction_tiers: ['lateral', 'front', 'rear', 'other']   # C12 legacy order ...
+    parking_side_preference_enabled: true        # ... right before left
+    parking_preferred_side: 'right'

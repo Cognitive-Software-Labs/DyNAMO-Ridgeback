@@ -121,6 +121,7 @@ def generate_launch_description():
              '--rtf', rtf,
              '--odom-noise', odom_noise,
              '--noise-seed', noise_seed,
+             '--contacts-csv', LaunchConfiguration('contacts_csv'),
              '--camera', camera,
              '--camera-profile', camera_profile,
              '--depth-fidelity', depth_fidelity,
@@ -162,6 +163,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'noise_seed', default_value='0',
             description='reproducible Isaac odometry/IMU noise seed'),
+        DeclareLaunchArgument(
+            'contacts_csv', default_value='',
+            description='evaluation contact recording CSV (contact_recorder.py); empty = off'),
         DeclareLaunchArgument('camera', default_value='true',
                               description='attach D455 camera; false = '
                                           'lidar-only (saves GPU/RTF)'),

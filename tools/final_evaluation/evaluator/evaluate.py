@@ -35,10 +35,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402,F401
-from common import FR, DEFAULT_SCENARIOS, TASK_POINT_BASE  # noqa: E402
+from common import FR, SU2, DEFAULT_SCENARIOS, TASK_POINT_BASE  # noqa: E402
 import frames as fr  # noqa: E402
 from frames import Series, wrap  # noqa: E402
 import loaders as ld  # noqa: E402
+import final_method as fm  # noqa: E402
+
+REGION_OVERRIDE = None   # --region: placement region file for runs whose parameter dump names none
 
 U, X = 'unavailable', 'excluded'
 TERMINAL = ('MISSION_COMPLETE', 'MISSION_FAILED', 'PARKING_PLANNING_FAILED', 'PARKING_EXECUTION_FAILED',
@@ -120,6 +123,21 @@ class Run:
         x = Path(extracted) if extracted else self.dir / 'extracted'
         self.x = x if x.exists() else None
         self.notes = []
+        # D4: robot contacts recorded by the Isaac runner (--contacts-csv, contact_recorder.py) as
+        # <exec_dir>/isaac_contacts.csv; None (= unavailable) when the run did not record contacts.
+        self.contacts, self.contacts_reason = ld.load_contacts(self.dir)
+        self.region = None
+        try:
+            region_file = REGION_OVERRIDE
+            pdump = self.dir / 'params' / 'mission_manager_node.yaml'
+            if region_file is None and pdump.exists():
+                # The dump may start with ROS log lines: read the one parameter line.
+                m = re.search(r'^\s*parking_placement_region_file:\s*(\S+)\s*$', pdump.read_text(), re.M)
+                if m and m.group(1) not in ("''", '""'):
+                    region_file = m.group(1).strip('\'"')
+            self.region = fm.load_region_doc(region_file) if region_file else None
+        except Exception as exc:   # an unreadable region file is a note, never a crash or a pass
+            self.notes.append(f'placement region unreadable: {exc}')
         self.result, self.manifest = ld.load_json(self.dir / 'result.json'), ld.load_json(self.dir / 'manifest.json')
         self.review, self.integrity = ld.load_json(self.dir / 'review.json'), ld.load_json(self.dir / 'integrity.json')
         legacy_txt = (self.dir / 'result.txt').read_text().split() if (self.dir / 'result.txt').exists() else []
@@ -163,6 +181,15 @@ class Run:
         if self.metadata_disagreements:
             self.notes.append('metadata disagree: ' + '; '.join(self.metadata_disagreements))
         self.diag = sorted(ld.diagnostics(self.x), key=lambda d: d.get('seq', 0))
+        # Contact evidence must cover the whole evaluated mission interval: from the mission's first
+        # diagnostic to its terminal state transition (or its last diagnostic if it never ended).
+        stamps = [d['stamp_ns'] for d in self.diag if isinstance(d.get('stamp_ns'), int) and d['stamp_ns'] > 0]
+        ends = [d['stamp_ns'] for d in self.diag if d.get('event') == 'transition'
+                and d.get('current') in ('MISSION_COMPLETE', 'MISSION_FAILED', 'MISSION_CANCELED')]
+        self.contact_window_s = ((min(stamps) / 1e9, (ends[0] if ends else max(stamps)) / 1e9) if stamps else None)
+        self.contacts, self.contacts_reason = ld.load_contacts(self.dir, self.contact_window_s)
+        if self.contact_window_s is None:
+            self.contacts, self.contacts_reason = None, 'no evaluated mission interval (no diagnostics): contact coverage not established'
         self.console = []
         if (self.dir / 'console.log').exists():
             for line in open(self.dir / 'console.log', errors='replace'):
@@ -522,6 +549,111 @@ def unchecked_continuations(run):
     return bad
 
 
+def outline_gap(pose, g1_xy, footprint):
+    """Distance from G1's axis to the robot outline at ``pose`` (0 when inside)."""
+    x, y, yaw = pose[:3]
+    c, sn = math.cos(yaw), math.sin(yaw)
+    poly = [(x + c * a - sn * b, y + sn * a + c * b) for a, b in footprint]
+    px, py = g1_xy
+    inside, best = False, math.inf
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > py) != (y2 > py) and px < x1 + (py - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+        dx, dy = x2 - x1, y2 - y1
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / n))
+        best = min(best, math.hypot(px - x1 - t * dx, py - y1 - t * dy))
+    return 0.0 if inside else best
+
+
+def departure_su2(gaps_leg, gaps_after, next_goal_ok, radius, resolution):
+    """D1-D3 from gap series (G1 axis to true outline): ``gaps_leg`` over the departure leg (first =
+    parked), ``gaps_after`` from the departure start to the end of the record. Pure, for tests."""
+    if not gaps_leg:
+        return {'D1_no_approach': f'{U}: no truth during the departure',
+                'D2_left_interaction_region': f'{U}: no truth during the departure',
+                'D3_continued_navigation': verdict(next_goal_ok, bool(next_goal_ok), 'no next navigation goal')}, {}
+    parked, low = gaps_leg[0], min(gaps_leg)
+    reach_leg, reach_any = max(gaps_leg), max(gaps_after or gaps_leg)
+    metrics = {'parked_gap_m': parked, 'min_gap_departure_m': low, 'max_gap_departure_leg_m': reach_leg,
+               'max_gap_after_departure_m': reach_any, 'interaction_radius_m': radius,
+               'left_region_within_departure_leg': reach_leg >= radius}
+    checks = {'D1_no_approach': verdict(low - parked, low >= parked - resolution),
+              'D2_left_interaction_region': verdict(reach_any, reach_any >= radius),
+              'D3_continued_navigation': verdict(next_goal_ok, bool(next_goal_ok), 'no next navigation goal')}
+    return checks, metrics
+
+
+def task_scope_su2(run, stages, parked, mission_checks):
+    """SU-2 verdict: parking checks, D1-D4, attempts, unchecked continuation, modelled penetration;
+    no departure-waypoint or return-pose accuracy. Contact (D4) is unavailable without contact logs."""
+    if not parked:
+        return {}, None, {}
+    import scene_geometry as sg
+    checks = {k: v for k, v in mission_checks.items() if k.startswith('parking.')}
+    dep = [s for s in stages if s['purpose'] == 'departure_after_parking']
+    metrics = {}
+    if dep and run.g1 and run.truth_timebase == 'sim' and len(run.truth):
+        d = dep[-1]
+        end = d['terminal_ns'] or run.truth.t[-1]
+        fp = [tuple(v) for v in sg.parking_footprint()]
+        g1 = run.g1[:2]
+        leg = [outline_gap(p, g1, fp) for _, p in run.truth.window(d['goal_sent_ns'], end)]
+        after = [outline_gap(p, g1, fp) for _, p in run.truth.window(d['goal_sent_ns'], run.truth.t[-1])]
+        later = [s for s in stages if s['goal_sent_ns'] > d['goal_sent_ns']]
+        nxt = later[0]['terminal_ok'] if later else None
+        c, metrics = departure_su2(leg, after, nxt, SU2['interaction_radius_m'], SU2['no_approach_resolution_m'])
+        checks.update(c)
+    else:
+        why = 'no departure after parking' if not dep else 'no G1 pose or simulation-time truth'
+        checks.update({k: f'{U}: {why}' for k in ('D1_no_approach', 'D2_left_interaction_region',
+                                                  'D3_continued_navigation')})
+    contacts = getattr(run, 'contacts', None)
+    checks['D4_no_contact'] = (f"{U}: {getattr(run, 'contacts_reason', None) or 'no contact recording'}"
+                               if contacts is None else verdict(len(contacts), len(contacts) == 0))
+    for k in ('attempts_le_3', 'no_unchecked_continuation', 'no_modelled_penetration_whole_mission'):
+        if k in mission_checks:
+            checks[k] = mission_checks[k]
+    return checks, combine(checks.values()), metrics
+
+
+# States from which the parking-specific evaluation has begun (first target confirmation).
+CONFIRMED_STATES = {'STOPPING_EXPLORATION', 'SETTLING_MOTION', 'LOCALIZE_G1', 'G1_LOCALIZED',
+                    'PARKING_CANDIDATES_READY', 'EVALUATING_PARKING_PATHS', 'PARKING_PATH_FEASIBLE',
+                    'NAVIGATING_TO_PREPARKING', 'NAVIGATING_TO_PARKING', 'PARKED', 'RETURNING_TO_START',
+                    'RETURNING_TO_OBSERVATION', 'EXPLORING_AROUND_G1', 'PARKING_PLANNING_FAILED',
+                    'PARKING_EXECUTION_FAILED', 'MISSION_COMPLETE'}
+
+
+def p3_exclusion(*, pilot, smoke, infrastructure_failure, metadata_problem, interrupted, needs_review,
+                 reached_states, terminal, timeout):
+    """P3 exclusion rule (draft protocol section 6, resolved 2026-12-10); pure and outcome-blind.
+
+    (excluded, reason). Excludable only: not a benchmark execution (pilot/smoke); harness-detected
+    recording/orchestration failure (infrastructure_failure True - independent of the mission);
+    pre-evaluation metadata integrity failure; and, BEFORE the first target confirmation, an inherited
+    search failure, an interruption or an unclassifiable stack exit. AFTER the first confirmation an
+    interruption, an unclassifiable stack exit (needs_review) or any timeout counts as a failure of the
+    execution: no manual review can turn it into an exclusion.
+    """
+    confirmed = bool(set(reached_states) & CONFIRMED_STATES)
+    if pilot or smoke:
+        return True, 'not_a_benchmark_execution'
+    if infrastructure_failure is True:
+        return True, 'infrastructure_failure (harness-detected, mission-independent)'
+    if metadata_problem:
+        return True, f'metadata_integrity: {metadata_problem}'
+    if not confirmed:
+        if interrupted or needs_review:
+            return True, 'interrupted_or_unclassified_before_confirmation'
+        if terminal or timeout:
+            return True, 'inherited_search_failure (reported in the inherited-search denominator)'
+        return True, 'no_outcome_before_confirmation'
+    if interrupted or needs_review:
+        return False, 'counted: interrupted or unclassified stack exit after confirmation'
+    return False, None
+
+
 def evaluate(run):
     tr = run.transitions()
     reached = {c for _, _, c, _, _ in tr}
@@ -627,7 +759,7 @@ def evaluate(run):
         'approx_min_clearance_whole_run_m': whole_clear, 'approx_clearance_scope': whole_scope,
         'approx_clearance_whole_run_pair': whole_pair, 'whole_mission_window_ns': list(whole_window),
         'whole_mission_modelled_penetration': penetration_text(whole_clear, whole_pair, whole_scope),
-        'contact_events': 'unavailable (no simulator contact sensing)',
+        'contact_events': (f'unavailable ({run.contacts_reason})' if run.contacts is None else len(run.contacts)),
         'basket_pose_source': 'derived: true base_link pose + planner task point (-0.28, 0) in base_link',
         'alignment_status': run.alignment.status, 'alignment_T_world_map': run.alignment.T_world_map,
         'alignment_method': run.alignment.method, 'alignment_robust': run.alignment.robust,
@@ -638,6 +770,42 @@ def evaluate(run):
         'max_drift_yaw_rad': max((abs(d['delta_yaw_rad']) for d in run.alignment.drift), default=None),
         'truth_source': run.truth_source, 'g1_reference': None if run.g1 is None else run.g1[3],
         'mission_checks': mission_checks, 'notes': '; '.join(run.notes)}
+    excluded_p3, why_p3 = p3_exclusion(
+        pilot=run.pilot, smoke=(run.result or {}).get('termination') == 'smoke_test',
+        infrastructure_failure=run.infrastructure_failure,
+        metadata_problem=(run.excluded_reason if run.excluded_reason in ('metadata_inconsistent', 'metadata_incomplete')
+                          else None),
+        interrupted=run.interrupted, needs_review=run.needs_review, reached_states=reached,
+        terminal=terminal, timeout=timeout)
+    row['p3_excluded'], row['p3_exclusion_reason'] = excluded_p3, why_p3
+    import scene_geometry as sg
+    fchecks, fverdict, fmetrics = fm.evaluate_final(
+        run, stages, parked, run.region, approx_clearance=approx_clearance, departure_su2=departure_su2,
+        outline_gap=outline_gap, footprint=[tuple(v) for v in sg.parking_footprint()],
+        radius=SU2['interaction_radius_m'], resolution=SU2['no_approach_resolution_m'],
+        wait_check=lambda attempt: attempt['checks']['stationary_wait'])
+    if excluded_p3:
+        final_verdict = X
+    elif run.region is None:
+        final_verdict = fverdict
+    elif parked:
+        final_verdict = fverdict
+    elif 'PARKED' in reached:
+        final_verdict = f'{U}: parked per the mission log, no wait records'
+    elif terminal or timeout:
+        final_verdict = 'fail'       # after confirmation the mission did not park: refusal, failure or timeout
+    else:
+        final_verdict = U
+    row['task_checks_final'], row['verified_task_final'] = fchecks, final_verdict
+    row['final_metrics'] = fmetrics
+    row['placement_region'] = None if run.region is None else run.region['path']
+    su2_checks, su2_verdict, su2_metrics = task_scope_su2(run, stages, parked, mission_checks)
+    row['task_checks_su2'] = su2_checks
+    # P3 exclusion (not the historical excluded_reason); unparked after confirmation counts as fail.
+    row['verified_task_su2'] = (X if excluded_p3 else su2_verdict if parked
+                                else 'fail' if (terminal or timeout) and 'PARKED' not in reached
+                                else verified_mission)
+    row['su2_departure'] = su2_metrics
     return row, stages, parked
 
 
@@ -1075,7 +1243,10 @@ def main(argv=None):
     ap.add_argument('runs', nargs='+', help='EXEC_DIR or EXEC_DIR=EXTRACTED_DIR')
     ap.add_argument('--scenarios')
     ap.add_argument('--protocol', help='protocol YAML: lists the planned trials for the denominators')
+    ap.add_argument('--region', help='placement region file for runs whose parameter dump names none')
     args = ap.parse_args(argv)
+    global REGION_OVERRIDE
+    REGION_OVERRIDE = args.region
     out = Path(args.out)
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f'output directory not empty, refusing to overwrite: {out}')
@@ -1116,6 +1287,15 @@ def main(argv=None):
                   f"{a['truth_resets']} | {a['alignment']} | {a['g1_reference']} |")
     (out / 'availability.md').write_text('\n'.join(md) + '\n')
     (out / 'summary.md').write_text(summary_md(runs, trials, None if planned is None else len(planned)))
+    # Final-method verdicts with the P3 exclusion rule (the historical summary above is unchanged).
+    counted = [r for r in runs if not r.get('p3_excluded')]
+    final = {'executions': len(runs), 'p3_excluded': {r['execution_id']: r['p3_exclusion_reason'] for r in runs
+                                                      if r.get('p3_excluded')},
+             'counted': len(counted),
+             'verdicts': {v: sum(str(r.get('verified_task_final')).split(':')[0] == v for r in counted)
+                          for v in ('pass', 'fail', U, 'not_applicable')},
+             'per_execution': {r['execution_id']: r.get('verified_task_final') for r in runs}}
+    json.dump(final, open(out / 'final_method_summary.json', 'w'), indent=1, default=str)
     print(f'{len(runs)} executions evaluated, {sum(t["status"] == "selected" for t in trials)} trials selected -> {out}')
     return 0
 

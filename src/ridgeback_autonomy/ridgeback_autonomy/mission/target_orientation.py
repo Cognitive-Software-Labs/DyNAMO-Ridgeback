@@ -162,6 +162,12 @@ def estimate_body_axis(points_map, seed_xy, camera_xy, floor_z=0.0):
 HEAD_ROWS_FRACTION = 0.25
 HEAD_COLUMNS_FRACTION = 0.40
 HEAD_RANGE_PERCENTILE = 20.0
+# Fallback window (post-meeting single room, 2026-12-10, room_dev_005 a01): seen from G1's side,
+# its forward-extended arms widen the box and the head lies off the middle 40 %, which then
+# measures the background (a 2 m wall at 6.5 m: "taller than G1"). The full width of the same
+# top rows found G1 at 1.56 m (camera 1.58 m). Used only after the middle window measured an
+# object taller than G1, and accepted only if it agrees with G1's surface estimate.
+HEAD_WIDE_COLUMNS_FRACTION = 1.0
 HEAD_SURFACE_BAND_M = (0.05, 0.15)   # around that range: the head and torso surface
 MIN_HEAD_POINTS = 12
 HEAD_DEPTH_M = 0.07                  # head surface to G1's vertical axis
@@ -202,16 +208,18 @@ def box_pixels(box_xyxy, image_size, depth_shape):
             min(depth_shape[0], int(math.ceil(y1 * sy)) + 1))
 
 
-def head_observation(depth_m, box, intrinsics, rotation, translation):
+def head_observation(depth_m, box, intrinsics, rotation, translation, columns_fraction=None):
     """G1's head-region surface in the map from one depth frame, or None without enough of it.
 
-    ``box`` is (x0, y0, x1, y1) in depth pixels."""
+    ``box`` is (x0, y0, x1, y1) in depth pixels. ``columns_fraction`` widens the window (default
+    HEAD_COLUMNS_FRACTION); the mission uses the full width only as a fallback (see
+    HEAD_WIDE_COLUMNS_FRACTION)."""
     x0, y0, x1, y1 = box
     width, height = x1 - x0, y1 - y0
     if width < 3 or height < 3:
         return None
     rows = (y0, y0 + max(2, int(round(HEAD_ROWS_FRACTION * height))))
-    margin = (1.0 - HEAD_COLUMNS_FRACTION) / 2.0
+    margin = (1.0 - (HEAD_COLUMNS_FRACTION if columns_fraction is None else columns_fraction)) / 2.0
     cols = (x0 + int(round(margin * width)), x1 - int(round(margin * width)))
     if cols[1] - cols[0] < 1:
         return None
@@ -260,15 +268,20 @@ def surface_is_g1(offset_m):
     return -MAX_SURFACE_BEHIND_HEAD_M <= offset_m <= MAX_SURFACE_AHEAD_OF_HEAD_M
 
 
-def torso_points(points_map, axis_xy, floor_z=0.0):
-    """How many depth points stand above ``axis_xy`` at G1's torso and head height."""
+def torso_points(points_map, axis_xy, floor_z=0.0, band=TORSO_HEIGHT_M):
+    """How many depth points stand above ``axis_xy`` at G1's torso and head height.
+
+    ``band`` (C2): the mission passes ``(target_torso_min_height_m, TORSO_HEIGHT_M[1])``. The
+    development candidate 0.93 m is the Isaac G1 forearm top (0.927 m) rounded up: points
+    below it can be forearms held forward, which verified a 0.577 m wrong axis in the
+    final benchmark. It is a model-derived value; the physical G1 must be measured."""
     points = np.asarray(points_map, dtype=float)
     if points.size == 0:
         return 0
     radius = np.hypot(points[:, 0] - axis_xy[0], points[:, 1] - axis_xy[1])
     height = points[:, 2] - floor_z
-    return int(np.count_nonzero((radius <= TORSO_RADIUS_M) & (height >= TORSO_HEIGHT_M[0])
-                                & (height <= TORSO_HEIGHT_M[1])))
+    return int(np.count_nonzero((radius <= TORSO_RADIUS_M) & (height >= band[0])
+                                & (height <= band[1])))
 
 
 def torso_confirmed(counts):

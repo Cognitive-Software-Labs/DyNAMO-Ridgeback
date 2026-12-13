@@ -47,6 +47,10 @@ LAUNCH_ARGS=("demo_scenario:=$SC" "world:=$WORLD")
 # Both backends read the spawn pose from x:=/y:=/yaw:= (Isaac: backend.launch.py -> runner --spawn).
 if [ -n "${START_X:-}" ]; then LAUNCH_ARGS+=("x:=$START_X" "y:=${START_Y:?}" "yaw:=${START_YAW:?}"); fi
 if [ "$B" = isaac ] && [ -n "${NOISE_SEED:-}" ]; then LAUNCH_ARGS+=("noise_seed:=$NOISE_SEED"); fi
+# D4: Isaac records robot contacts with G1 and scene objects (contact_recorder.py); the evaluator reads them.
+if [ "$B" = isaac ] && [ "${RECORD_CONTACTS:-1}" != 0 ]; then LAUNCH_ARGS+=("contacts_csv:=$D/isaac_contacts.csv"); fi
+# Development pilots (validation stage 2026-12-10): extra key:=value launch arguments, word-split.
+if [ -n "${DEV_EXTRA_LAUNCH_ARGS:-}" ]; then for a in $DEV_EXTRA_LAUNCH_ARGS; do LAUNCH_ARGS+=("$a"); done; fi
 for a in "${LAUNCH_ARGS[@]}"; do case "$a" in --parallel*) echo "--parallel refused" >&2; exit 2 ;; esac; done
 mapfile -t TOPICS < <(python3 -B -c "
 import yaml
@@ -99,9 +103,15 @@ alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 teardown() {   # idempotent: the stack first (its end is recorded), then the recorders
   [ $TORN = 1 ] && return; TORN=1
   if [ -n "$LPID" ]; then
+    # Development harness (2026-12-10): teardown timing and any SIGKILL are logged (contact recording
+    # completes only on the runner's normal exit).
+    echo "$(date +%s.%N) TERM session $LPID; runner pids: $(pgrep -s "$LPID" -f isaac_runner.py | tr '\n' ' ')" >> "$D/teardown.log"
     kill -TERM -- -"$LPID" 2>/dev/null
     for k in $(seq 60); do ps -eo sid= | awk -v g="$LPID" '$1==g' | grep -q . || break; timeout 1 tail -n0 -f /dev/null; done
-    ps -eo sid= | awk -v g="$LPID" '$1==g' | grep -q . && kill -KILL -- -"$LPID" 2>/dev/null
+    if ps -eo sid= | awk -v g="$LPID" '$1==g' | grep -q .; then
+      echo "$(date +%s.%N) KILL after 60 s; still alive: $(ps -o pid=,comm= -s "$LPID" | tr '\n' ';')" >> "$D/teardown.log"
+      kill -KILL -- -"$LPID" 2>/dev/null
+    else echo "$(date +%s.%N) session ended after TERM" >> "$D/teardown.log"; fi
   fi
   for p in "${PIDS[@]}"; do kill -TERM "$p" 2>/dev/null; pkill -TERM -P "$p" 2>/dev/null; done
   for p in "${PIDS[@]}"; do timeout 30 tail --pid="$p" -f /dev/null; done
@@ -127,7 +137,7 @@ trap on_signal INT TERM
 # 1. Free workstation (no simulator, demo lock free), bounded.
 if [ "$STUB" != 1 ] && [ "$SMOKE" != 1 ]; then
   LOCK="${XDG_RUNTIME_DIR:-/tmp}/ridgeback-parking-$(id -u).lock"; waited=0
-  while pgrep -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null || ! flock -n "$LOCK" true 2>/dev/null; do
+  while pgrep -u "$(id -u)" -f '(^|/)(isaac_runner\.py|gzserver)( |$)|[/ ]gz sim( |$)' >/dev/null || ! flock -n "$LOCK" true 2>/dev/null; do
     [ $waited -ge "$WAIT_FREE_S" ] && { finalize workstation_busy "simulator or demo lock still held after ${WAIT_FREE_S}s"; exit 5; }
     timeout 2 tail -n0 -f /dev/null; waited=$((waited + 2)); done
 fi

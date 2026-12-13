@@ -535,6 +535,20 @@ def Xform "tn__r1000001_bC" (
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
 
+                def Cube "basket_support" (
+                    prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+                    customData = {
+                        string geometry_source = "ridgeback_common/urdf/camera_support.urdf.xacro"
+                    }
+                )
+                {
+                    rel material:binding = </tn__r1000001_bC/Materials/basket_support_dark>
+                    double size = 1
+                    float3 xformOp:scale = (0.40000, 0.38000, 0.32983)
+                    double3 xformOp:translate = (-0.270000, 0.000000, 0.444915)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+                }
+
                 def Cube "basket_floor" (
                     prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
                     customData = {
@@ -544,8 +558,8 @@ def Xform "tn__r1000001_bC" (
                 {
                     rel material:binding = </tn__r1000001_bC/Materials/basket_grey>
                     double size = 1
-                    float3 xformOp:scale = (0.36, 0.34, 0.03)
-                    double3 xformOp:translate = (-0.28, 0, 0.44500000000000006)
+                    float3 xformOp:scale = (0.40000, 0.38000, 0.03000)
+                    double3 xformOp:translate = (-0.270000, 0.000000, 0.624830)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
 
@@ -558,8 +572,8 @@ def Xform "tn__r1000001_bC" (
                 {
                     rel material:binding = </tn__r1000001_bC/Materials/basket_grey>
                     double size = 1
-                    float3 xformOp:scale = (0.04, 0.34, 0.36)
-                    double3 xformOp:translate = (-0.10000000000000003, 0, 0.46)
+                    float3 xformOp:scale = (0.04000, 0.38000, 0.15000)
+                    double3 xformOp:translate = (-0.090000, 0.000000, 0.714830)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
 
@@ -572,8 +586,8 @@ def Xform "tn__r1000001_bC" (
                 {
                     rel material:binding = </tn__r1000001_bC/Materials/basket_grey>
                     double size = 1
-                    float3 xformOp:scale = (0.04, 0.34, 0.36)
-                    double3 xformOp:translate = (-0.46, 0, 0.46)
+                    float3 xformOp:scale = (0.04000, 0.38000, 0.15000)
+                    double3 xformOp:translate = (-0.450000, 0.000000, 0.714830)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
 
@@ -586,8 +600,8 @@ def Xform "tn__r1000001_bC" (
                 {
                     rel material:binding = </tn__r1000001_bC/Materials/basket_grey>
                     double size = 1
-                    float3 xformOp:scale = (0.36, 0.04, 0.36)
-                    double3 xformOp:translate = (-0.28, 0.17, 0.46)
+                    float3 xformOp:scale = (0.32000, 0.04000, 0.15000)
+                    double3 xformOp:translate = (-0.270000, 0.170000, 0.714830)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
 
@@ -600,8 +614,8 @@ def Xform "tn__r1000001_bC" (
                 {
                     rel material:binding = </tn__r1000001_bC/Materials/basket_grey>
                     double size = 1
-                    float3 xformOp:scale = (0.36, 0.04, 0.36)
-                    double3 xformOp:translate = (-0.28, -0.17, 0.46)
+                    float3 xformOp:scale = (0.32000, 0.04000, 0.15000)
+                    double3 xformOp:translate = (-0.270000, -0.170000, 0.714830)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
             }
@@ -693,6 +707,20 @@ def Xform "tn__r1000001_bC" (
                 color3f inputs:diffuseColor = (0.8, 0.81, 0.83)
                 float inputs:metallic = 0.9
                 float inputs:roughness = 0.22
+                token outputs:surface
+            }
+        }
+
+        def Material "basket_support_dark"
+        {
+            token outputs:surface.connect = </tn__r1000001_bC/Materials/basket_support_dark/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.30, 0.32, 0.36)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
                 token outputs:surface
             }
         }

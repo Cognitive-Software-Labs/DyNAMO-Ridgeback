@@ -17,6 +17,12 @@ install(DIRECTORY
 
 
 install(PROGRAMS
+  ridgeback_autonomy/mission/depth_obstacle_filter.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME depth_obstacle_filter
+)
+
+install(PROGRAMS
   ridgeback_autonomy/benchmarking/target_distance_benchmark_runner_node.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME target_distance_benchmark_runner
@@ -284,6 +290,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_scene_rollback_signals test/test_scene_rollback_signals.py)
   ament_add_pytest_test(test_localization_node_shutdown test/test_localization_node_shutdown.py)
   ament_add_pytest_test(test_check_dependencies test/test_check_dependencies.py)
+  # 2026-12-10 development corrections (C1, C2-C7, C11-C14, elevated-obstacle source)
+  ament_add_pytest_test(test_front_offset_contract test/test_front_offset_contract.py)
+  ament_add_pytest_test(test_parking_direction_ranking test/test_parking_direction_ranking.py)
+  ament_add_pytest_test(test_dev_corrections test/test_dev_corrections.py)
+  ament_add_pytest_test(test_depth_obstacle_filter test/test_depth_obstacle_filter.py)
+  ament_add_pytest_test(test_validation_stage test/test_validation_stage.py)
+  ament_add_pytest_test(test_post_meeting test/test_post_meeting.py)
 endif()
 
 install(PROGRAMS ridgeback_autonomy/diagnostics/localization_status_node.py

@@ -13,7 +13,7 @@ from ridgeback_autonomy.mission.parking_geometry import (
     normalize_angle, planar_path_length, rotated_footprint_vertices,
 )
 from ridgeback_autonomy.mission.parking_planner import (
-    PREFERENCE_RANKS, footprint_rejection_reason, points_to_polygon_distance, preference,
+    footprint_rejection_reason, points_to_polygon_distance, ranking_key,
 )
 
 
@@ -30,22 +30,26 @@ def pose_xyyaw(pose):
 def candidate_groups(plan, approach, per_class=6):
     """Every geometrically valid goal, in batches of at most ``per_class``, class by class.
 
-    Classes follow ``preference`` (with G1's heading: right, left, front, rear, other).
-    A class's first batch covers its angular sectors with each sector's best-ranked
-    candidate (the route is checked via the pre-parking pose and a straight approach,
-    so outer-reach poses gain no turning room), then fills spare slots in the
+    Classes follow ``ranking_key``: the direction tiers of ``plan.target.direction_ranking``
+    (G1's right and left share one class unless a side preference splits it, preferred
+    side first). A class's first batch covers its angular sectors with each sector's
+    best-ranked candidate (the route is checked via the pre-parking pose and a straight
+    approach, so outer-reach poses gain no turning room), then fills spare slots in the
     existing reach/clearance order; its later batches hold the rest in that order.
     The caller moves to a lower class only after every batch of the higher one; how
     far it got is ``route_search_summary``.
     """
+    keyed = {}
+    for c in plan.candidates:
+        if c.status in ('valid', 'selected'):
+            keyed.setdefault(ranking_key(c.task_x, c.task_y, plan.target, approach)[0], []).append(c)
     groups = []
-    for rank in range(PREFERENCE_RANKS):
-        pool = [c for c in plan.candidates if c.status in ('valid', 'selected')
-                and preference(c.task_x, c.task_y, plan.target, approach)[0] == rank]
+    for key in sorted(keyed):
+        pool = keyed[key]
         ordered = []
         while pool:
             best = min(c.reach_error_m for c in pool)
-            tier = [c for c in pool if c.reach_error_m <= best + plan.resolution_m]
+            tier = [c for c in pool if c.reach_error_m <= best + (plan.reach_tie_m or plan.resolution_m)]
             clearance = max(c.clearance_m for c in tier)
             tier = [c for c in tier if c.clearance_m >= clearance - plan.resolution_m]
             chosen = tier[0]
@@ -74,14 +78,14 @@ def route_search_summary(plan, approach):
     classes = {}
     for c in plan.candidates:
         if c.status in ('valid', 'selected') or c.path_status != 'unchecked':
-            rank, label = preference(c.task_x, c.task_y, plan.target, approach)
-            entry = classes.setdefault(rank, {'class': label, 'valid': 0, 'checked': 0, 'feasible': 0})
+            key, name, _ = ranking_key(c.task_x, c.task_y, plan.target, approach)
+            entry = classes.setdefault(key, {'class': name, 'valid': 0, 'checked': 0, 'feasible': 0})
             entry['valid'] += 1
             entry['checked'] += c.path_status != 'unchecked'
             entry['feasible'] += c.path_status == 'valid'
     summary = []
-    for rank in sorted(classes):
-        entry = classes[rank]
+    for key in sorted(classes):
+        entry = classes[key]
         entry['outcome'] = ('feasible' if entry['feasible'] else 'unchecked' if not entry['checked']
                             else 'none_feasible' if entry['checked'] == entry['valid'] else 'incomplete')
         summary.append(entry)
@@ -98,16 +102,46 @@ def describe_route_search(summary):
 START_SNAP_TOLERANCE_M = 0.10
 
 
-def select_path_candidate(candidates, resolution):
-    best_error = min(c.reach_error_m for c in candidates)
-    tier = [c for c in candidates if c.reach_error_m <= best_error + resolution]
+def select_path_candidate(candidates, resolution, robot_xy=None, reach_tie=None):
+    """The selected candidate of a batch; ``select_path_candidate_explained`` says why."""
+    return select_path_candidate_explained(candidates, resolution, robot_xy, reach_tie)[0]
+
+
+def select_path_candidate_explained(candidates, resolution, robot_xy=None, reach_tie=None):
+    """Pick among route-feasible candidates of one class, with the deciding criterion.
+
+    In order, each within one grid cell counting as equal (the map cannot resolve
+    less): reach tier, larger footprint clearance, shorter validated route; then the
+    smaller straight-line distance from the robot (``robot_xy``); then the earliest
+    candidate in checking order, reported as ``residual_order`` so a decision the
+    criteria could not make is visible. None of these steps looks at G1's left or right.
+    """
+    tier = list(candidates)
+    if len(tier) == 1:
+        return tier[0], 'only_candidate'
+    best_error = min(c.reach_error_m for c in tier)
+    tier = [c for c in tier if c.reach_error_m <= best_error + (reach_tie or resolution)]
+    if len(tier) == 1:
+        return tier[0], 'reach'
     best_clearance = max(c.clearance_m for c in tier)
     tier = [c for c in tier if c.clearance_m >= best_clearance - resolution]
+    if len(tier) == 1:
+        return tier[0], 'clearance'
     best_length = min(c.path_length_m for c in tier)
-    return next(c for c in tier if c.path_length_m <= best_length + resolution)
+    tier = [c for c in tier if c.path_length_m <= best_length + resolution]
+    if len(tier) == 1:
+        return tier[0], 'route_length'
+    if robot_xy is not None:
+        d = lambda c: math.hypot(c.base_x - robot_xy[0], c.base_y - robot_xy[1])
+        best = min(map(d, tier))
+        tier = [c for c in tier if d(c) <= best + resolution]
+        if len(tier) == 1:
+            return tier[0], 'robot_distance'
+    return tier[0], 'residual_order'
 
 
-def path_rejection(path, candidate, start, grid, target, config, keepout, *, occupied=()):
+def path_rejection(path, candidate, start, grid, target, config, keepout, *, occupied=(),
+                   heading_envelope_rad=0.0):
     """Check endpoints and swept footprints at <=half-cell / 0.05 rad steps.
 
     The swept route starts at the robot's actual pose and yaw in place of the
@@ -115,6 +149,13 @@ def path_rejection(path, candidate, start, grid, target, config, keepout, *, occ
     intermediate poses are planner placeholders and inherit the previous heading;
     every other yaw change is swept with the rotated footprint. ``occupied`` are
     further poses the robot physically stood at (the mission start).
+
+    ``heading_envelope_rad`` > 0 (validation stage, 2026-12-10): on every segment except the
+    final straight connector, the footprint is also checked at the headings the controller can
+    take there: the segment's travel direction, forwards and reversed, each within +-the envelope
+    (5 samples). In the 32 recorded pre-parking legs the executed heading turned up to 169 deg
+    from the start yaw (the held-yaw model alone) but stayed within 34 deg of the travel
+    direction; the final connector kept its yaw within 6.6 deg, so it keeps the held-yaw model.
     """
     if path is None or not path.poses:
         return 'empty_path'
@@ -138,23 +179,189 @@ def path_rejection(path, candidate, start, grid, target, config, keepout, *, occ
     for stood in (start,) + tuple(occupied):
         grid = _start_footprint_known(grid, stood, config)
     poses = driven_poses(path, candidate, start, poses)
-    budget = 2000
-    for a, b in zip(poses, poses[1:]):
+    # Same samples, same order and the same arithmetic as the per-footprint loop
+    # (_swept_reference), evaluated in one vectorized pass (pilot PC01, 2026-12-10: the
+    # envelope's 11 footprints per sample took 2.55 s for one route and blocked the node).
+    samples, exceeded = _route_samples(poses, grid, heading_envelope_rad)
+    reason = _first_failure(samples, grid, config, target, keepout)
+    if reason is not None:
+        return reason
+    return 'path_sampling_budget_exceeded' if exceeded else None
+
+
+def _connector_index(poses):
+    """Index of the final straight connector: the last segment that moves. The mission's route
+    already ends with the parking pose and driven_poses appends it once more, so the last
+    segment can be zero-length (pilot PC01, 2026-12-10: the envelope was then applied to the
+    rear-first connector beside G1 and rejected every route with path_heading_envelope_g1_keepout)."""
+    for i in range(len(poses) - 2, -1, -1):
+        a, b = poses[i], poses[i + 1]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3:
+            return i
+    return len(poses) - 2
+
+
+def _route_samples(poses, grid, heading_envelope_rad):
+    """([(x, y, yaw, label)], budget_exceeded) in path_rejection's order; sampling stops at the
+    segment whose samples would exceed the budget (as the loop did before checking it)."""
+    budget = 2000 if heading_envelope_rad <= 0.0 else 12000
+    last = _connector_index(poses)   # the final straight connector keeps the held-yaw model
+    out = []
+    for index, (a, b) in enumerate(zip(poses, poses[1:])):
+        extra = ()
+        if (heading_envelope_rad > 0.0 and index < last
+                and math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3):
+            tangent = math.atan2(b[1] - a[1], b[0] - a[0])
+            extra = tuple(tangent + flip + heading_envelope_rad * k / 2.0
+                          for flip in (0.0, math.pi) for k in (-2, -1, 0, 1, 2))
         dyaw = normalize_angle(b[2] - a[2])
         n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (grid.resolution * 0.5)),
                 math.ceil(abs(dyaw) / 0.05))
-        budget -= n + 1
+        budget -= (n + 1) * (1 + len(extra))
+        if budget < 0:
+            return out, True
+        for k in range(n + 1):
+            f = k / n
+            x, y = a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])
+            out.append((x, y, a[2] + f * dyaw, ''))
+            out.extend((x, y, h, 'heading_envelope_') for h in extra)
+    return out, False
+
+
+def _first_failure(samples, grid, config, target, keepout, chunk=256):
+    """path_rejection's reason for the first failing sample, or None, evaluated in chunks of
+    ``chunk`` samples in order (an early failure returns without sweeping the rest)."""
+    for k in range(0, len(samples), chunk):
+        reason = _first_failure_chunk(samples[k:k + chunk], grid, config, target, keepout)
+        if reason is not None:
+            return reason
+    return None
+
+
+def _first_failure_chunk(samples, grid, config, target, keepout):
+    """The first failing sample of ``samples``, or None. Per sample exactly
+    footprint_rejection_reason (out of bounds; occupied > unknown > other among cells within
+    sqrt(2)/2 cell of the polygon) and then the G1 keep-out, with the same formulas; cells far
+    from a sample are skipped by a k-d tree query that cannot exclude a touching cell."""
+    if not samples:
+        return None
+    fp = config.footprint
+    if len(fp) < 3:
+        return f'path_{samples[0][3]}footprint_other'
+    n = len(samples)
+    vx = np.empty((n, len(fp))); vy = np.empty((n, len(fp)))
+    for i, (x, y, yaw, _) in enumerate(samples):
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        for j, (lx, ly) in enumerate(fp):
+            vx[i, j] = x + c * lx - s_ * ly
+            vy[i, j] = y + s_ * lx + c * ly
+    res = grid.resolution
+    fail = np.zeros(n, dtype=np.int8)        # 0 ok, 1 out_of_bounds, 2 occupied, 3 unknown, 4 other, 5 keep-out
+    gx, gy = grid.map_to_local(vx, vy)
+    oob = (np.any(gx < 0.0, axis=1) | np.any(gy < 0.0, axis=1) | np.any(gx >= grid.width * res, axis=1)
+           | np.any(gy >= grid.height * res, axis=1))
+    fail[oob] = 1
+    tol = math.sqrt(2.0) * res * 0.5
+    # Only cells inside the samples' polygons' bounding box grown by one cell can touch them
+    # (the window footprint_rejection_reason reads is the polygon's box +-1 cell).
+    inb = ~oob
+    if inb.any():
+        c0 = max(0, int(math.floor(gx[inb].min() / res)) - 1)
+        c1 = min(grid.width - 1, int(math.ceil(gx[inb].max() / res)) + 1)
+        r0 = max(0, int(math.floor(gy[inb].min() / res)) - 1)
+        r1 = min(grid.height - 1, int(math.ceil(gy[inb].max() / res)) + 1)
+        window = grid.data[r0:r1 + 1, c0:c1 + 1]
+        rows, cols = np.nonzero((window >= config.occupied_threshold) | (window < 0))
+        rows, cols = rows + r0, cols + c0
+    else:
+        rows = cols = np.zeros(0, dtype=np.int64)
+    if rows.size:
+        cx, cy = grid.cell_centers(cols, rows)
+        values = grid.data[rows, cols]
+        centre_x = np.array([s[0] for s in samples]); centre_y = np.array([s[1] for s in samples])
+        reach = max(math.hypot(lx, ly) for lx, ly in fp) + tol + 1e-6
+        from scipy.spatial import cKDTree
+        near = cKDTree(np.column_stack([cx, cy])).query_ball_point(np.column_stack([centre_x, centre_y]), reach)
+        pi = np.fromiter((i for i, js in enumerate(near) for _ in js), dtype=np.int64)
+        pj = np.fromiter((j for js in near for j in js), dtype=np.int64)
+        keep = fail[pi] == 0
+        pi, pj = pi[keep], pj[keep]
+        if pi.size:
+            d = _pair_polygon_distance(cx[pj], cy[pj], vx[pi], vy[pi])
+            touching = d <= tol
+            pi, val = pi[touching], values[pj[touching]]
+            for code, mask in ((2, val >= config.occupied_threshold), (3, val == -1), (4, val < 0)):
+                idx = np.unique(pi[mask])
+                idx = idx[fail[idx] == 0]
+                fail[idx] = code
+    ok = np.flatnonzero(fail == 0)
+    if ok.size:
+        tx = np.full(ok.size, float(target.x)); ty = np.full(ok.size, float(target.y))
+        dk = _pair_polygon_distance(tx, ty, vx[ok], vy[ok])
+        fail[ok[dk < keepout]] = 5
+    bad = np.flatnonzero(fail)
+    if not bad.size:
+        return None
+    i = int(bad[0])
+    label = samples[i][3]
+    return {1: f'path_{label}footprint_out_of_bounds', 2: f'path_{label}footprint_occupied',
+            3: f'path_{label}footprint_unknown', 4: f'path_{label}footprint_other',
+            5: f'path_{label}g1_keepout'}[int(fail[i])]
+
+
+def _pair_polygon_distance(px, py, vx, vy):
+    """points_to_polygon_distance for point k against polygon k (rows of vx, vy), same formulas."""
+    best = np.full(px.shape, np.inf)
+    inside = np.zeros(px.shape, dtype=bool)
+    on_edge = np.zeros(px.shape, dtype=bool)
+    m = vx.shape[1]
+    for j in range(m):
+        prev_x, prev_y = vx[:, j - 1], vy[:, j - 1]
+        cur_x, cur_y = vx[:, j], vy[:, j]
+        sx, sy = cur_x - prev_x, cur_y - prev_y
+        length2 = sx * sx + sy * sy
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = np.clip(((px - prev_x) * sx + (py - prev_y) * sy) / length2, 0.0, 1.0)
+        d = np.where(length2 == 0.0, np.hypot(px - prev_x, py - prev_y),
+                     np.hypot(px - (prev_x + t * sx), py - (prev_y + t * sy)))
+        best = np.minimum(best, d)
+        cross = (py - prev_y) * sx - (px - prev_x) * sy
+        dot = (px - prev_x) * sx + (py - prev_y) * sy
+        on_edge |= (np.abs(cross) <= 1e-9) & (dot >= 0.0) & (dot <= sx * sx + sy * sy)
+        straddle = (cur_y > py) != (prev_y > py)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            ix = (prev_x - cur_x) * (py - cur_y) / (prev_y - cur_y) + cur_x
+        inside ^= straddle & (px < ix)
+    return np.where(inside | on_edge, 0.0, best)
+
+
+def _swept_reference(poses, grid, config, target, keepout, heading_envelope_rad):
+    """The per-footprint loop path_rejection used until 2026-12-10 (tests: equivalence)."""
+    budget = 2000 if heading_envelope_rad <= 0.0 else 12000
+    last = _connector_index(poses)   # the final straight connector keeps the held-yaw model
+    for index, (a, b) in enumerate(zip(poses, poses[1:])):
+        extra = ()
+        if (heading_envelope_rad > 0.0 and index < last
+                and math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-3):
+            tangent = math.atan2(b[1] - a[1], b[0] - a[0])
+            extra = tuple(tangent + flip + heading_envelope_rad * k / 2.0
+                          for flip in (0.0, math.pi) for k in (-2, -1, 0, 1, 2))
+        dyaw = normalize_angle(b[2] - a[2])
+        n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (grid.resolution * 0.5)),
+                math.ceil(abs(dyaw) / 0.05))
+        budget -= (n + 1) * (1 + len(extra))
         if budget < 0:
             return 'path_sampling_budget_exceeded'
         for k in range(n + 1):
             f = k / n
-            polygon = rotated_footprint_vertices(config.footprint, a[0] + f * (b[0] - a[0]),
-                                                 a[1] + f * (b[1] - a[1]), a[2] + f * dyaw)
-            reason = footprint_rejection_reason(polygon, grid, config.occupied_threshold)
-            if reason:
-                return f'path_footprint_{reason}'
-            if points_to_polygon_distance([target.x], [target.y], polygon)[0] < keepout:
-                return 'path_g1_keepout'
+            x, y = a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])
+            for yaw, label in ((a[2] + f * dyaw, ''),) + tuple((h, 'heading_envelope_') for h in extra):
+                polygon = rotated_footprint_vertices(config.footprint, x, y, yaw)
+                reason = footprint_rejection_reason(polygon, grid, config.occupied_threshold)
+                if reason:
+                    return f'path_{label}footprint_{reason}'
+                if points_to_polygon_distance([target.x], [target.y], polygon)[0] < keepout:
+                    return f'path_{label}g1_keepout'
     return None
 
 

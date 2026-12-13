@@ -128,6 +128,9 @@ def parse_args():
                          "for benchmarks; the calibration targets must not "
                          "move (real pedestrian animation is a planned "
                          "post-port addon)")
+    ap.add_argument("--contacts-csv", default="",
+                    help="evaluation: record PhysX contacts between the robot and G1 or scene objects "
+                         "to this CSV (contact_recorder.py); empty = off")
     ap.add_argument("--spawn", default="0,0,0",
                     help="robot spawn x,y,yaw in the world frame")
     ap.add_argument("--spawn-z", type=float, default=None,
@@ -364,6 +367,13 @@ def run(app, args) -> int:
     # requested spawn pose with zero velocity.
     rig.set_planar_pose(x0, y0, yaw0)
 
+    contacts = None
+    if args.contacts_csv:
+        from contact_recorder import ContactRecorder
+        contacts = ContactRecorder(stage, timeline, args.contacts_csv, robot_prim_path)
+        if not contacts.attach():
+            print("CONTACT RECORDING UNAVAILABLE: D4 will be reported unavailable", flush=True)
+
     # optional demo idle for world-authored G1 figures (children of the
     # world's default prim whose name mentions g1 — the robot lives at
     # /ridgeback, outside that subtree)
@@ -470,6 +480,8 @@ def run(app, args) -> int:
             gt_x, gt_y, spawn_z, gt_yaw,
             *world_twist(body_twist, gt_yaw))))
         ros.spin_once()
+        if contacts is not None:
+            contacts.heartbeat(sim_time)
 
         if args.rtf > 0:
             target_wall = wall_start + sim_time / args.rtf
@@ -483,6 +495,9 @@ def run(app, args) -> int:
           f"achieved RTF {achieved:.2f}", flush=True)
     if depth_writer is not None:
         depth_writer.detach()
+    if contacts is not None:
+        print(f"contact recorder: {contacts.csv.rows} contact rows -> {args.contacts_csv}", flush=True)
+        contacts.detach()
     scene_control.shutdown()
     ros.shutdown()
     return 0

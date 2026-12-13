@@ -77,6 +77,21 @@ def clear_markers() -> MarkerArray:
     return MarkerArray(markers=[clear])
 
 
+def display_band(config: PlannerConfig, plan: ParkingPlan | None = None):
+    """(inner, outer) radii of the ACTIVE planning band, for display. With a generated region: the
+    keep-out-admissible near edge (the plan's, else the generic-reference keep-out 0.19 + 0.10 m) to the
+    region's upper edge (0.5051-0.533 m for region F); without one, the annulus reach_min..reach_max.
+    Display only: candidates and ray classes come from the planner's own checks."""
+    if config.region is None:
+        return config.reach_min_m, config.reach_max_m
+    from ridgeback_autonomy.mission.parking_planner import (
+        G1_LOWER_BODY_RADIUS_M, GENERIC_TARGET_REFERENCE, REFERENCE_MARGIN_M)
+    inner = plan.near_edge_m if plan is not None and plan.near_edge_m is not None else (
+        G1_LOWER_BODY_RADIUS_M + REFERENCE_MARGIN_M[GENERIC_TARGET_REFERENCE]
+        + config.task_point_x_base_m - min(x for x, _ in config.footprint))
+    return max(config.reach_min_m, inner), max(r for _, r in config.region.upper_edge)
+
+
 def plan_markers(plan: ParkingPlan, config: PlannerConfig, stamp) -> MarkerArray:
     frame = plan.target.frame_id
     t = plan.target
@@ -89,7 +104,8 @@ def plan_markers(plan: ParkingPlan, config: PlannerConfig, stamp) -> MarkerArray
     keepout = _marker('parking/g1_keepout', 0, Marker.LINE_STRIP, frame, stamp, RED, (0.02, 0, 0))
     keepout.points = _circle(t.x, t.y, plan.keepout_radius_m, 0.03)
     add(keepout)
-    for marker_id, radius in enumerate((config.reach_min_m, config.reach_max_m)):
+    band = display_band(config, plan)
+    for marker_id, radius in enumerate(band):
         ring = _marker('parking/donut_boundaries', marker_id, Marker.LINE_STRIP, frame, stamp,
                        RING, (0.006, 0, 0))
         ring.points = _circle(t.x, t.y, radius, 0.04)
@@ -101,8 +117,7 @@ def plan_markers(plan: ParkingPlan, config: PlannerConfig, stamp) -> MarkerArray
         for angle, ray_status in plan.radial_rays:
             if ray_status == status:
                 c, s = math.cos(angle), math.sin(angle)
-                rays.points += [Point(x=t.x + r * c, y=t.y + r * s, z=0.05)
-                                for r in (config.reach_min_m, config.reach_max_m)]
+                rays.points += [Point(x=t.x + r * c, y=t.y + r * s, z=0.05) for r in band]
         add(rays)
 
     if plan.selected_path is not None:
@@ -163,7 +178,9 @@ LEGEND_LINE_PX = 15   # one 9 pt row, with slack for font differences
 def legend_sections(config: PlannerConfig):
     """(title, [(glyph, rgba, label)]) for every coloured parking marker and shared Nav2 display."""
     return (
-        (f'Donut rays: one colour per 1\u00b0 ray ({config.reach_min_m:.2f}-{config.reach_max_m:.2f} m)',
+        ((f'Planning band {display_band(config)[0]:.3f}-{display_band(config)[1]:.3f} m, near edge preferred; '
+          'one colour per 1\u00b0 ray') if config.region is not None else
+         f'Donut rays: one colour per 1\u00b0 ray ({config.reach_min_m:.2f}-{config.reach_max_m:.2f} m)',
          [(LINE, rgba, RAY_LABELS[status]) for status, rgba in RAY_CLASSES]),
         ('Selected parking (Nav2-checked)', [(ARROW, SELECTED, 'Parking pose and heading'),
                               (OUTLINE, SELECTED, 'Robot footprint at the pose'),
@@ -171,7 +188,8 @@ def legend_sections(config: PlannerConfig):
                               (LINE, SELECTED, 'Validated route to the pose')]),
         ('G1', [(DOT, G1_COLOR, 'G1 position estimate'),
                 (RING_GLYPH, RED, 'G1 keep-out (protected region)'),
-                (RING_GLYPH, RING, 'Reach limits (donut boundaries)')]),
+                (RING_GLYPH, RING, 'Planning band limits' if config.region is not None
+                 else 'Reach limits (donut boundaries)')]),
         ('Nav2 (shared displays)', [(LINE, NAV2_PLAN, 'Live Nav2 plan'),
                                     (LINE, MPPI_TRAJECTORY, 'MPPI trajectory'),
                                     (OUTLINE, COLLISION_ZONE, 'Collision-monitor zone')]),
@@ -193,7 +211,7 @@ def legend_overlay(config: PlannerConfig) -> OverlayText:
                  for glyph, rgba, label in entries]
     msg = OverlayText()
     msg.action = OverlayText.ADD
-    msg.width, msg.height = 330, LEGEND_LINE_PX * len(rows) + 10
+    msg.width, msg.height = 420, LEGEND_LINE_PX * len(rows) + 10
     msg.horizontal_alignment, msg.vertical_alignment = OverlayText.RIGHT, OverlayText.BOTTOM
     # The shared overlay style; prose labels keep the sans font so the panel stays narrow.
     hud_style.apply_container(msg, mono=False, text_size=LEGEND_TEXT_SIZE)

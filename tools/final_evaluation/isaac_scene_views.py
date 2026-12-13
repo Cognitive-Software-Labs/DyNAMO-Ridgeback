@@ -25,8 +25,11 @@ sys.path.insert(0, str(ROOT / 'src/ridgeback_autonomy'))
 sys.path.insert(0, str(ROOT / 'tools/parking_scenarios'))
 SCENARIO_FILE = ROOT / 'src/ridgeback_autonomy/config/parking_scenarios.yaml'
 # Rooms (x0, x1, y0, y1) of the hospital stage, for the room overview.
-ROOMS = {'parking_demo': (-6.0, 6.9, -7.9, -1.7), 'parking_demo_s2': (7.1, 15.9, -7.9, -1.7)}
-START = (0.0, 0.0)
+ROOMS = {'parking_demo': (-6.0, 6.9, -7.9, -1.7), 'parking_demo_s2': (7.1, 15.9, -7.9, -1.7),
+         'parking_room': (-5.0, 5.0, -5.0, 5.0)}
+# The robot's start (the room trials set it per trial: ISAAC_VIEW_START="x,y,yaw_rad").
+START = tuple(float(v) for v in os.environ.get('ISAAC_VIEW_START', '0,0,0').split(','))[:2]
+START_YAW = float((os.environ.get('ISAAC_VIEW_START', '0,0,0').split(',') + ['0'])[2])
 
 
 def views(scenario, world):
@@ -42,7 +45,7 @@ def views(scenario, world):
 
     x0, x1, y0, y1 = ROOMS[world]
     rx, ry = (x0 + x1) / 2, (y0 + y1) / 2
-    span = max(x1 - x0, (y1 - y0) * 1.6) + 1.0
+    span = max(x1 - x0, (y1 - y0) * 1.6) + (0.4 if world == 'parking_room' else 1.0)
     room_top = round(span / 2 / math.tan(math.radians(35.0)), 2)
     tx, ty = (START[0] + gx) / 2, (START[1] + gy) / 2
     task_span = max(abs(gx - START[0]) + 2.4, (abs(gy - START[1]) + 2.4) * 1.6)
@@ -59,6 +62,25 @@ def views(scenario, world):
          'hfov_deg': 70, 'width': 1600, 'height': 1000},
         {'name': 'g1_angled_right', 'eye': at(-2.4, -2.2, 3.0), 'target': at(-0.3, 0.0, 0.5),
          'hfov_deg': 70, 'width': 1600, 'height': 1000},
+    ]
+
+
+def robot_views():
+    """Views of the robot at its start pose (basket and support documentation): side (from the robot's
+    left), rear, top-down and rear three-quarter, all aimed at the basket."""
+    x, y = START
+    c, s = math.cos(START_YAW), math.sin(START_YAW)
+
+    def at(forward, left, z):
+        return [round(x + forward * c - left * s, 3), round(y + forward * s + left * c, 3), z]
+    basket = at(-0.27, 0.0, 0.55)
+    return [
+        {'name': 'robot_side', 'eye': at(-0.27, 2.6, 0.65), 'target': basket, 'hfov_deg': 40, 'width': 1600, 'height': 1000},
+        {'name': 'robot_rear', 'eye': at(-2.9, 0.0, 0.65), 'target': basket, 'hfov_deg': 40, 'width': 1600, 'height': 1000},
+        {'name': 'robot_top', 'eye': at(-0.05, 0.0, 3.4), 'target': at(-0.05, 0.0, 0.0), 'up': [c, s, 0.0],
+         'hfov_deg': 40, 'width': 1600, 'height': 1000},
+        {'name': 'robot_three_quarter', 'eye': at(-2.0, 1.7, 1.75), 'target': at(-0.2, 0.0, 0.55), 'hfov_deg': 45,
+         'width': 1600, 'height': 1000},
     ]
 
 
@@ -93,7 +115,8 @@ def capture(scenario, world, views_file, out_dir):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) == 4 and argv[0] == 'views':
-        json.dump(views(argv[1], argv[2]), open(argv[3], 'w'), indent=1)
+        extra = robot_views() if os.environ.get('ISAAC_VIEW_ROBOT') == '1' else []
+        json.dump(views(argv[1], argv[2]) + extra, open(argv[3], 'w'), indent=1)
         return 0
     if len(argv) == 5 and argv[0] == 'capture':
         return capture(*argv[1:])

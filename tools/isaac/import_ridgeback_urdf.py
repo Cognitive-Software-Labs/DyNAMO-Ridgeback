@@ -818,7 +818,7 @@ def _camera_mesh_bounds(stage):
 
 
 # Shared boxes on the chassis: the camera support, then the provisional deck basket.
-SHARED_SUPPORT_LINKS = ("camera_mast", "camera_standoff", "basket_floor", "basket_front_wall",
+SHARED_SUPPORT_LINKS = ("camera_mast", "camera_standoff", "basket_support", "basket_floor", "basket_front_wall",
                         "basket_rear_wall", "basket_left_wall", "basket_right_wall")
 
 
@@ -887,7 +887,9 @@ def update_camera_support(usd_path: Path, support: list[dict]) -> None:
     mats = str(stage.GetDefaultPrim().GetPath()) + "/Materials"
     for spec in support:
         mast = spec["name"] == "camera_mast"
-        if spec["name"].startswith("basket_"):
+        if spec["name"] == "basket_support":
+            material = _ensure_material(stage, f"{mats}/basket_support_dark", tuple(spec["color"]), 0.0, 0.6)
+        elif spec["name"].startswith("basket_"):
             material = _ensure_material(stage, f"{mats}/basket_grey", tuple(spec["color"]), 0.0, 0.7)
         else:
             material = _ensure_material(stage, f"{mats}/{'mast_aluminium' if mast else 'bracket_black'}",

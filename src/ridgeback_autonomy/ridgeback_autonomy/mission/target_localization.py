@@ -24,6 +24,7 @@ from ridgeback_common.miss_reason import MissReason
 from ridgeback_common.stamps import stamp_to_nanoseconds
 from ridgeback_interfaces.msg import TargetMeasurements
 from ridgeback_localization.core.vehicle_frame import (
+    ROBOT_FRONT_OFFSET_M,
     remove_vehicle_front_offset,
     yaw_from_quaternion,
 )
@@ -138,6 +139,8 @@ class TargetLocalizationAdapter:
         max_measurement_age_s: float = ORIGINAL_SENSOR_BUFFER_MAX_AGE_S,
         sample_count: int = ORIGINAL_LOCALIZATION_SAMPLE_COUNT,
         max_sample_jump_m: float = ORIGINAL_BODY_SAMPLE_MAX_JUMP_M,
+        front_offset_m: float = ROBOT_FRONT_OFFSET_M,
+        transform_wait: bool = False,
     ) -> None:
         sources = tuple(source_order)
         if not sources:
@@ -157,6 +160,12 @@ class TargetLocalizationAdapter:
             raise ValueError('sample_count must be at least 2')
         if not math.isfinite(max_sample_jump_m) or max_sample_jump_m <= 0.0:
             raise ValueError('max_sample_jump_m must be finite and positive')
+        # The reporting origin the measurement producer subtracted (front_offset_m of the
+        # measurement nodes). Producer and consumer must use the same value: a mismatch is a
+        # constant forward shift of every target (0.215 m with the hardware default 0.465).
+        if not math.isfinite(front_offset_m) or front_offset_m < 0.0:
+            raise ValueError('front_offset_m must be finite and non-negative')
+        self.front_offset_m = float(front_offset_m)
 
         self.tf_buffer = tf_buffer
         self.map_frame = str(map_frame).strip()
@@ -172,6 +181,12 @@ class TargetLocalizationAdapter:
         }
         self._last_processed_stamp_ns: int | None = None
         self._stabilized: StabilizedTargetPosition | None = None
+        # C5: with transform_wait, a measurement whose exact-stamp transform is not yet
+        # available (or whose stamp is ahead of this node's clock) is held, never matched
+        # to another stamp, and retried until it would be stale (max_measurement_age_s).
+        self.transform_wait = bool(transform_wait)
+        self._pending = None
+        self.pending_counts = {'held': 0, 'resolved': 0, 'expired': 0, 'superseded': 0}
 
     @property
     def stabilized(self) -> StabilizedTargetPosition | None:
@@ -187,6 +202,43 @@ class TargetLocalizationAdapter:
             samples.clear()
         self._last_processed_stamp_ns = None
         self._stabilized = None
+        self._pending = None
+
+    def _hold(self, msg, association, kwargs, stamp_ns):
+        if self._pending is not None:
+            self.pending_counts['superseded'] += 1
+        self._pending = (msg, association, kwargs, stamp_ns)
+        self.pending_counts['held'] += 1
+        return self._result(stamp_ns, reason='transform_pending', message_valid=True)
+
+    @property
+    def pending_stamp_ns(self) -> int | None:
+        return None if self._pending is None else self._pending[3]
+
+    def retry_pending(self, now_ns: int):
+        """Retry the held measurement: ``None`` while it must still wait, else
+        ``(msg, association, result)``. Expired (stale) holds give ``transform_unavailable``."""
+        if self._pending is None:
+            return None
+        msg, association, kwargs, stamp_ns = self._pending
+        if int(now_ns) - stamp_ns > self.max_measurement_age_ns:
+            self._pending = None
+            self.pending_counts['expired'] += 1
+            return msg, association, self._result(
+                stamp_ns, reason='transform_unavailable', message_valid=True)
+        if int(now_ns) < stamp_ns:
+            return None
+        try:
+            ready = self.tf_buffer.can_transform(
+                self.map_frame, self.base_frame, Time.from_msg(msg.header.stamp))
+        except TransformException:
+            ready = False
+        if not ready:
+            return None
+        self._pending = None
+        self.pending_counts['resolved'] += 1
+        return msg, association, self.observe(msg, association=association, now_ns=now_ns,
+                                              _retry=True, **kwargs)
 
     def observe(
         self,
@@ -198,6 +250,7 @@ class TargetLocalizationAdapter:
         weak_minimum_score: float | None = None,
         known_ray: tuple[tuple[float, float], tuple[float, float]] | None = None,
         gate_known_target: bool = False,
+        _retry: bool = False,
     ) -> TargetLocalizationResult:
         """Accept one associated measurement.
 
@@ -219,7 +272,12 @@ class TargetLocalizationAdapter:
             )
         if stamp_ns != int(association.stamp_ns):
             return self._result(stamp_ns, reason='association_timestamp_mismatch')
+        kwargs = dict(known_target=known_target, weak_minimum_score=weak_minimum_score,
+                      known_ray=known_ray, gate_known_target=gate_known_target)
         if int(now_ns) < stamp_ns:
+            if (self.transform_wait and not _retry
+                    and stamp_ns - int(now_ns) <= self.max_measurement_age_ns):
+                return self._hold(msg, association, kwargs, stamp_ns)
             return self._result(stamp_ns, reason='future_timestamp')
         if int(now_ns) - stamp_ns > self.max_measurement_age_ns:
             return self._result(stamp_ns, reason='stale_timestamp')
@@ -251,6 +309,7 @@ class TargetLocalizationAdapter:
         lateral_base_m, forward_base_m = remove_vehicle_front_offset(
             measurement.lateral_m,
             measurement.forward_m,
+            front_offset_m=self.front_offset_m,
         )
         if not all(math.isfinite(value) for value in (lateral_base_m, forward_base_m)):
             return self._result(stamp_ns, reason='invalid_base_origin_coordinates')
@@ -262,6 +321,8 @@ class TargetLocalizationAdapter:
                 Time.from_msg(msg.header.stamp),
             )
         except TransformException:
+            if self.transform_wait and not _retry:
+                return self._hold(msg, association, kwargs, stamp_ns)
             return self._result(
                 stamp_ns,
                 reason='transform_unavailable',
@@ -322,6 +383,9 @@ class TargetLocalizationAdapter:
         # The source-time TF lookup completed, so this observation is consumed
         # even if the stabilization jump gate rejects its coordinates below.
         self._last_processed_stamp_ns = stamp_ns
+        if self._pending is not None and self._pending[3] <= stamp_ns:
+            self._pending = None
+            self.pending_counts['superseded'] += 1
 
         gated = (gate_known_target and known_target is not None) or (
             weak and float(msg.scores[index]) < self.minimum_score)

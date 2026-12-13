@@ -17,7 +17,7 @@ from ridgeback_autonomy.mission.parking_feasibility import (
 )
 from ridgeback_autonomy.mission.parking_planner import CandidateDecision, GridSnapshot, PlannerConfig
 from ridgeback_autonomy.mission.mission_manager_node import MissionState
-from test_parking_planner import target, grid, fill, CONFIG, APPROACH_FROM_WEST
+from test_parking_planner import target, grid, fill, CONFIG, SYNTHETIC_CONFIG, APPROACH_FROM_WEST
 from test_mission_manager import (
     manager_factory, planning_manager, PLAN_NOW_NS, occupancy_map, FakePauseClient,
     trigger_response, start_search, confirm_target, WallClock,
@@ -493,7 +493,7 @@ def test_holonomic_translation_checks_the_actual_heading_not_the_travel_directio
     c = CandidateDecision(4., 5.5, 4., 5., yaw, 'valid', 'footprint_free', .5)
     start = (4., 2., yaw)
     p = path([start[:2], (4., 3.), (4., 4.), (4., 5., yaw)])
-    assert path_rejection(p, c, start, g, target(7., 7.), CONFIG, .29) == expected
+    assert path_rejection(p, c, start, g, target(7., 7.), SYNTHETIC_CONFIG, .29) == expected
 
 
 def test_genuine_rotation_to_the_goal_yaw_is_swept():
@@ -502,12 +502,12 @@ def test_genuine_rotation_to_the_goal_yaw_is_swept():
     start = (1., 4.2, 0.)
     # Placeholder, then the planner's goal pose (pre-parking) and the final approach.
     p = path([start, (1.75, 4.2), (2.5, 4.2, math.pi / 2), (2.5, 4.7, math.pi / 2)])
-    assert path_rejection(p, c, start, g, target(7., 7.), CONFIG, .29) is None
+    assert path_rejection(p, c, start, g, target(7., 7.), SYNTHETIC_CONFIG, .29) is None
     g.data[72, 49] = 100                      # (2.475, 3.625): touched only mid-rotation
-    assert path_rejection(p, c, start, g, target(7., 7.), CONFIG, .29) == 'path_footprint_occupied'
+    assert path_rejection(p, c, start, g, target(7., 7.), SYNTHETIC_CONFIG, .29) == 'path_footprint_occupied'
     g.data[72, 49] = 0
     p.poses[-1] = pose(2.5, 4.7, math.pi / 2 - .3)   # final parking orientation still enforced
-    assert path_rejection(p, c, start, g, target(7., 7.), CONFIG, .29) == 'path_goal_yaw_mismatch'
+    assert path_rejection(p, c, start, g, target(7., 7.), SYNTHETIC_CONFIG, .29) == 'path_goal_yaw_mismatch'
 
 
 def test_route_starts_at_the_robot_not_the_planners_grid_snapped_start_cell():
@@ -545,15 +545,15 @@ def test_floor_under_the_mission_start_footprint_is_not_unknown_to_the_robot():
     mission_start = (1., 4.2, 0.)             # the robot stood here; the floor under it is unseen
     start = (1.3, 4.05, 0.)                   # returned near it, not exactly onto it
     p = path([start[:2], (1.3, 4.2), (3., 4.2)])
-    assert path_rejection(p, c, start, g, target(), CONFIG, .29) == 'path_footprint_unknown'
-    assert path_rejection(p, c, start, g, target(), CONFIG, .29, occupied=(mission_start,)) is None
+    assert path_rejection(p, c, start, g, target(), SYNTHETIC_CONFIG, .29) == 'path_footprint_unknown'
+    assert path_rejection(p, c, start, g, target(), SYNTHETIC_CONFIG, .29, occupied=(mission_start,)) is None
     g.data[90, 23] = 100                      # an obstacle there is still an obstacle
-    assert path_rejection(p, c, start, g, target(), CONFIG, .29,
+    assert path_rejection(p, c, start, g, target(), SYNTHETIC_CONFIG, .29,
                           occupied=(mission_start,)) == 'path_footprint_occupied'
     g.data[90, 23] = -1
     p = path([start[:2], (1.3, 4.4), (3., 4.4)])   # beyond that footprint it stays unknown
     c = CandidateDecision(3.5, 4.4, 3., 4.4, 0., 'valid', 'footprint_free', .5)
-    assert path_rejection(p, c, start, g, target(), CONFIG, .29,
+    assert path_rejection(p, c, start, g, target(), SYNTHETIC_CONFIG, .29,
                           occupied=(mission_start,)) == 'path_footprint_unknown'
 
 
@@ -617,7 +617,7 @@ def test_start_footprint_occupancy_is_never_waived(case, cells, expected):
     for x, y, value in cells:
         _set(g, x, y, value)
     p = path([start, (1.25, 0.), (2.5, 0., 0.)])
-    assert path_rejection(p, c, start, g, target(5., 5.), CONFIG, .29,
+    assert path_rejection(p, c, start, g, target(5., 5.), SYNTHETIC_CONFIG, .29,
                           occupied=(start,)) == expected, case
 
 
@@ -660,14 +660,23 @@ def test_a_pose_closer_to_a_mapped_obstacle_than_the_lidar_margin_is_not_valid()
 # above) and records the class of every route checked.
 from ridgeback_autonomy.mission.parking_planner import preference
 from test_mission_manager import FakeTfBuffer, enter_localization, localize
+from rclpy.parameter import Parameter
 
 WEST = math.pi
 ORDER = ['g1_right', 'g1_left', 'g1_front', 'g1_rear', 'g1_other']
 
 
-def facing_manager(manager_factory, monkeypatch, blocked_classes=(), yaw=WEST):
+# The strict a7b790e..a08636e order, which these tests pin (the default is lateral-equal).
+LEGACY_OVERRIDES = (Parameter('parking_direction_tiers', value=['lateral', 'front', 'rear', 'other']),
+                    Parameter('parking_side_preference_enabled', value=True),
+                    Parameter('parking_preferred_side', value='right'))
+
+
+def facing_manager(manager_factory, monkeypatch, blocked_classes=(), yaw=WEST,
+                   overrides=LEGACY_OVERRIDES):
     m = manager_factory(tf_buffer=FakeTfBuffer(stamp_ns=PLAN_NOW_NS),
-                        pause_client=FakePauseClient(trigger_response(True, 'safe')))
+                        pause_client=FakePauseClient(trigger_response(True, 'safe')),
+                        overrides=list(overrides))
     published = {'state': [], 'logs': []}
     m.state_publisher.publish = published['state'].append
     m.parking_marker_publisher.publish = lambda msg: None

@@ -1,0 +1,140 @@
+#usda 1.0
+(
+    doc = """Single-room parking experiment world (post-meeting design, 2026-12-10).
+
+    One enclosed room, interior x, y in [-5, 5] m (10 x 10 m), walls 0.20 m thick and 2.0 m
+    tall, no furniture: G1 and the scenario objects are spawned per trial around the room
+    centre (tools/final_evaluation/room/room_trials.py), the robot on a randomized pose in
+    the boundary band. The slab's top face is at z = 0.05 (worlds.py owns that height, so
+    the runner derives spawn_z = 0.05 + 0.02617).
+    """
+    defaultPrim = "parking_room"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "parking_room"
+{
+    def PhysicsScene "physicsScene"
+    {
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 9.81
+    }
+
+    def Scope "Looks"
+    {
+        def Material "mat_wall"
+        {
+            token outputs:surface.connect = </parking_room/Looks/mat_wall/shader.outputs:surface>
+
+            def Shader "shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.85, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.85
+                token outputs:surface
+            }
+        }
+
+        def Material "mat_floor"
+        {
+            token outputs:surface.connect = </parking_room/Looks/mat_floor/shader.outputs:surface>
+
+            def Shader "shader"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.62, 0.62, 0.64)
+                color3f inputs:emissiveColor = (0, 0, 0)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Lighting"
+    {
+        def DomeLight "dome"
+        {
+            float inputs:intensity = 900
+            color3f inputs:color = (1, 1, 1)
+        }
+
+        def DistantLight "key"
+        {
+            float inputs:angle = 1.5
+            float inputs:intensity = 2200
+            color3f inputs:color = (1, 0.98, 0.94)
+            quatf xformOp:orient = (0.85, -0.42, 0.22, 0.24)
+            uniform token[] xformOpOrder = ["xformOp:orient"]
+        }
+    }
+
+    def Xform "Floor"
+    {
+        def Cube "slab" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            rel material:binding = </parking_room/Looks/mat_floor>
+            double size = 1
+            float3 xformOp:scale = (40, 40, 0.05)
+            double3 xformOp:translate = (0, 0, 0.025)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Scope "Walls"
+    {
+        def Cube "north" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            rel material:binding = </parking_room/Looks/mat_wall>
+            double size = 1
+            float3 xformOp:scale = (10.4, 0.2, 2.0)
+            double3 xformOp:translate = (0, 5.1, 1.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "south" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            rel material:binding = </parking_room/Looks/mat_wall>
+            double size = 1
+            float3 xformOp:scale = (10.4, 0.2, 2.0)
+            double3 xformOp:translate = (0, -5.1, 1.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "east" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            rel material:binding = </parking_room/Looks/mat_wall>
+            double size = 1
+            float3 xformOp:scale = (0.2, 10.0, 2.0)
+            double3 xformOp:translate = (5.1, 0, 1.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "west" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+            rel material:binding = </parking_room/Looks/mat_wall>
+            double size = 1
+            float3 xformOp:scale = (0.2, 10.0, 2.0)
+            double3 xformOp:translate = (-5.1, 0, 1.05)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+    }
+}

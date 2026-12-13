@@ -45,6 +45,12 @@ FR = {
     'wait_s': 5.0, 'departure_xy_m': 0.08, 'departure_yaw_rad': 0.12, 'return_xy_m': 0.40,
     'max_attempts': 3,                         # FR-09
 }
+# Supervisor update 2 (2026-12-10): the task requires a safe departure from the handover and continued
+# autonomous navigation, NOT a return to an exact pose. Reported as a separate verdict
+# (verified_task_su2); the historical FR-09 departure/return pose checks above stay unchanged.
+# Interaction radius = largest found horizontal fingertip reach of the Isaac G1 (upright / waist yaw);
+# 0.810 for full waist (P1 torso-mode decision pending).
+SU2 = {'interaction_radius_m': 0.694, 'no_approach_resolution_m': 0.01}
 TASK_POINT_BASE = (-0.28, 0.0)   # basket centre in base_link (parking_planner.py:41-42)
 
 

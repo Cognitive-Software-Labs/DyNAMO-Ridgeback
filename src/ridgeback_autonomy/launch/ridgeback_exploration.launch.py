@@ -302,6 +302,7 @@ def generate_launch_description():
     livestream = LaunchConfiguration('livestream')
     odom_noise = LaunchConfiguration('odom_noise')
     noise_seed = LaunchConfiguration('noise_seed')
+    contacts_csv = LaunchConfiguration('contacts_csv')
     camera = LaunchConfiguration('camera')
     sim_mode = LaunchConfiguration('sim_mode')
     sensor_hz = LaunchConfiguration('sensor_hz')
@@ -389,6 +390,10 @@ def generate_launch_description():
             description='Simulation evaluation only: ground-truth-assisted overhead-obstacle map '
                         'YAML for both costmaps (see tools/overhead_obstacle_map.py); empty: off'),
         DeclareLaunchArgument(
+            'elevated_obstacle_protection', default_value='false',
+            description='Development candidate (pilot P-D): forward depth cloud in the collision '
+                        'monitor and local costmap; the rear-first final parking leg is not covered'),
+        DeclareLaunchArgument(
             'sim_ready_timeout',
             default_value=PythonExpression(
                 ["'300' if '", backend, "' == 'isaac' else '45'"]),
@@ -409,6 +414,10 @@ def generate_launch_description():
             'noise_seed', default_value='0',
             description='Isaac: reproducible odometry/IMU noise seed '
                         '(gz/hardware ignore)'),
+        DeclareLaunchArgument(
+            'contacts_csv', default_value='',
+            description='Isaac evaluation: record robot contacts with G1 and scene objects '
+                        'to this CSV; empty = off (gz/hardware ignore)'),
         DeclareLaunchArgument(
             'camera', default_value='true',
             description='Isaac: attach D455 camera; false = lidar-only '
@@ -576,6 +585,7 @@ def generate_launch_description():
                 'livestream': livestream,
                 'odom_noise': odom_noise,
                 'noise_seed': noise_seed,
+                'contacts_csv': contacts_csv,
                 'camera': camera,
                 'camera_profile': LaunchConfiguration('camera_profile'),
                 'depth_fidelity': LaunchConfiguration('depth_fidelity'),
@@ -620,6 +630,7 @@ def generate_launch_description():
                         'use_sim_time': use_sim_time,
                         'mppi_visualize': mppi_visualize,
                         'overhead_obstacles_map': LaunchConfiguration('overhead_obstacles_map'),
+                        'elevated_obstacle_protection': LaunchConfiguration('elevated_obstacle_protection'),
                     }.items(),
                 ),
                 gate_explorer,

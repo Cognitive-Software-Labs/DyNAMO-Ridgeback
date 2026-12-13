@@ -31,7 +31,7 @@ BACKENDS = ('gz', 'isaac')
 # sublayers it); it exists so that the ward's south-east room (the *_s2 furniture) has a
 # workstation of its own: a world names a room's workstation, not a different building.
 DEMO_WORLDS = {'gz': ('parking_demo', 'depot', 'robocup_hcc_arena'),
-               'isaac': ('parking_demo', 'parking_demo_s2')}
+               'isaac': ('parking_demo', 'parking_demo_s2', 'parking_room')}
 # The floor top of a schema-2 recorded run, by backend (schema 3 records it per world).
 LEGACY_FLOOR_Z = {'gz': 0.0, 'isaac': 0.05}
 

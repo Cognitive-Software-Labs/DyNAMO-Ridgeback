@@ -70,8 +70,18 @@ def _compose(parent, child):
 WORLD_ALIAS = {'parking_demo_s2': 'parking_demo'}
 
 
+# Isaac-only worlds without a Gazebo SDF: their collision boxes, from the USD (floor top z 0.05).
+# parking_room.usda: interior x, y in [-5, 5], walls 0.20 thick and 2.0 tall.
+ISAAC_ONLY_WORLDS = {
+    'parking_room': (('walls/north', 0.0, 5.1, 10.4, 0.2), ('walls/south', 0.0, -5.1, 10.4, 0.2),
+                     ('walls/east', 5.1, 0.0, 0.2, 10.0), ('walls/west', -5.1, 0.0, 0.2, 10.0)),
+}
+
+
 def world_boxes(world: str, *, skip=('floor',)):
     """Oriented collision boxes of a Gazebo world SDF (models -> links -> collisions)."""
+    if world in ISAAC_ONLY_WORLDS:
+        return [Box(n, cx, cy, 0.0, sx, sy, 0.05, 2.05) for n, cx, cy, sx, sy in ISAAC_ONLY_WORLDS[world]]
     root = ET.parse(Path(GZ_WORLDS) / f'{WORLD_ALIAS.get(world, world)}.sdf').getroot()
     out = []
     for model in root.iter('model'):

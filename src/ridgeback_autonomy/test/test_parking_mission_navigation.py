@@ -140,7 +140,9 @@ def test_full_mission_parks_waits_and_returns_to_start(manager_factory, monkeypa
     payload = json.loads(published['state'][-1].data)
     assert payload['parking_navigation_enabled'] is True
     assert set(payload['parking_mission_navigation']['arrival_errors']) == {
-        'preparking', 'parking', 'departure', 'start'}
+        'preparking', 'parking', 'parking_settled', 'departure', 'start'}
+    # C7: the settled pose was within the budget the plan reserved, so the wait began.
+    assert payload['parking_mission_navigation']['arrival_errors']['parking_settled']['within_budget']
 
 
 def guarded_return(m):

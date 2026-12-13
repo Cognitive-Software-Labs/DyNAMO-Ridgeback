@@ -147,6 +147,11 @@ def snapshot(protocol=None, protocol_path=None):
         names = set(protocol['scenarios'].values())
         for b in protocol.get('blocks', []):
             names |= set((b.get('scenarios') or {}).values())
+        # Single-room design: every trial names its own generated scene (room/room_trials.py).
+        files = [b['trials_file'] for b in protocol.get('blocks', []) if b.get('start_variation') == 'trial_file']
+        files += [protocol['pilot_trials_file']] if protocol.get('pilot_trials_file') else []
+        if files:
+            names = {t['trial_id'] for f in files for t in json.load(open(TOOL_DIR / f))['trials']}
         snap['scenario_identity'] = scenario_identity(sorted(names))
     return snap
 

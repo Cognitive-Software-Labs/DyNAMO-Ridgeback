@@ -293,6 +293,7 @@ _DISPATCHER_ARGUMENT_NAMES = {
         'setup_path', 'world', 'namespace', 'rtf', 'headless', 'livestream',
         'odom_noise', 'noise_seed', 'camera', 'sim_mode', 'renderer', 'anti_aliasing', 'sensor_hz',
         'camera_profile', 'depth_fidelity',
+        'contacts_csv',   # evaluation contact recording (2026-12-10; empty = off)
     },
     'hardware': {'setup_path', 'namespace', 'start_platform'},
 }
@@ -1061,7 +1062,12 @@ def test_parking_rviz_layout_adds_one_latched_display_without_touching_the_share
     assert source.read_text(encoding='utf-8') == before
     original_displays = yaml.safe_load(before)['Visualization Manager']['Displays']
     displays = derived['Visualization Manager']['Displays']
-    assert displays[:-3] == original_displays
+    # Post-meeting: the parking layout only disables PARKING_DISABLED_DISPLAYS (polar-ray wedge);
+    # every other shared display is unchanged.
+    from ridgeback_autonomy.mission.parking_rviz import PARKING_DISABLED_DISPLAYS
+    expected = [dict(d, Enabled=False) if d.get('Name') in PARKING_DISABLED_DISPLAYS else d
+                for d in original_displays]
+    assert displays[:-3] == expected
     parking, legend, states = displays[-3:]
     assert parking['Name'] == PARKING_DISPLAY_NAME
     assert parking['Class'] == 'rviz_default_plugins/MarkerArray'

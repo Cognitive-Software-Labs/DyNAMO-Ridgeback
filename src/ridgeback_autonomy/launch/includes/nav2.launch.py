@@ -79,6 +79,26 @@ def _overhead_obstacles(context, namespace):
     return [overlay], nodes
 
 
+def _elevated_obstacles(context, namespace, use_sim_time, nav2_params_file):
+    """Development candidate (validation stage 2026-12-10, pilot P-D), OPT-IN: the filtered forward
+    depth cloud as one more source of the collision monitor and the local costmap
+    (config/elevated_obstacle_protection.yaml, depth_obstacle_filter). Off unless
+    ``elevated_obstacle_protection`` is true. The camera looks forward: the rear-first final
+    parking leg is not covered."""
+    if LaunchConfiguration('elevated_obstacle_protection').perform(context).lower() not in ('true', '1'):
+        return [], []
+    overlay = ParameterFile(RewrittenYaml(
+        source_file=os.path.join(get_package_share_directory('ridgeback_autonomy'), 'config',
+                                 'elevated_obstacle_protection.yaml'),
+        root_key=namespace,
+        param_rewrites={'topic': _absolute(namespace, 'sensors/camera_0/obstacle_points')},
+        convert_types=True), allow_substs=True)
+    node = Node(package='ridgeback_autonomy', executable='depth_obstacle_filter', name='depth_obstacle_filter',
+                output='screen', parameters=[{'use_sim_time': use_sim_time, 'nav2_params_path': nav2_params_file}],
+                remappings=[('/tf', 'tf'), ('/tf_static', 'tf_static')])
+    return [overlay], [node]
+
+
 def generate_launch_description():
     pkg_this = get_package_share_directory('ridgeback_autonomy')
 
@@ -119,6 +139,7 @@ def generate_launch_description():
 
     def _group(context):
         overlay, overhead_nodes = _overhead_obstacles(context, namespace)
+        elevated, elevated_nodes = _elevated_obstacles(context, namespace, use_sim_time, nav2_params_file)
         return (
             GroupAction([
                 PushRosNamespace(namespace),
@@ -128,7 +149,7 @@ def generate_launch_description():
                     package='nav2_controller',
                     executable='controller_server',
                     output='screen',
-                    parameters=[configured_params, *overlay],
+                    parameters=[configured_params, *overlay, *elevated],
                     remappings=remappings + [('cmd_vel', 'cmd_vel_nav')],
                 ),
                 Node(
@@ -168,7 +189,7 @@ def generate_launch_description():
                     executable='collision_monitor',
                     name='collision_monitor',
                     output='screen',
-                    parameters=[configured_params],
+                    parameters=[configured_params, *elevated],
                     remappings=remappings,
                 ),
                 Node(
@@ -180,6 +201,7 @@ def generate_launch_description():
                     remappings=remappings,
                 ),
                 *overhead_nodes,
+                *elevated_nodes,
                 Node(
                     package='nav2_lifecycle_manager',
                     executable='lifecycle_manager',
@@ -200,6 +222,10 @@ def generate_launch_description():
             'overhead_obstacles_map', default_value='',
             description='Simulation evaluation only: ground-truth-assisted overhead-obstacle map YAML '
                         'added to both costmaps (empty: off)'),
+        DeclareLaunchArgument(
+            'elevated_obstacle_protection', default_value='false',
+            description='Development candidate (pilot P-D): forward depth cloud in the collision monitor '
+                        'and local costmap; does not cover the rear-first final parking leg'),
         DeclareLaunchArgument(
             'mppi_visualize',
             default_value='false',

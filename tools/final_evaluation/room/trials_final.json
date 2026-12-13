@@ -1,0 +1,3046 @@
+{
+ "schema": "ridgeback_room_trials/1",
+ "set": "final",
+ "seed": 20261231,
+ "n": 64,
+ "scenario_version": 2,
+ "room": {
+  "interior_half_m": 5.0,
+  "g1_square_half_m": 1.0,
+  "band_m": [
+   0.8,
+   1.6
+  ],
+  "regions": [
+   "north",
+   "south",
+   "east",
+   "west",
+   "north_east",
+   "north_west",
+   "south_east",
+   "south_west"
+  ],
+  "robot_clearance_m": 0.3,
+  "object_wall_clearance_m": 0.3,
+  "object_g1_clearance_m": 0.05,
+  "min_start_distance_m": 2.0
+ },
+ "scenarios": {
+  "S1": {
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "objects_g1_frame_R": []
+  },
+  "S2": {
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "objects_g1_frame_R": [
+    [
+     "table",
+     "table",
+     0.15,
+     -0.8,
+     0.0
+    ]
+   ]
+  },
+  "S3": {
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "objects_g1_frame_R": [
+    [
+     "wall",
+     "privacy_curtain",
+     0.0,
+     0.65,
+     90.0
+    ]
+   ]
+  },
+  "S4": {
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "objects_g1_frame_R": [
+    [
+     "table",
+     "table",
+     0.15,
+     -0.8,
+     0.0
+    ],
+    [
+     "cabinet",
+     "cabinet_tall",
+     0.95,
+     1.0,
+     0.0
+    ],
+    [
+     "cabinet_low",
+     "cabinet",
+     -0.95,
+     1.05,
+     90.0
+    ]
+   ]
+  },
+  "S5": {
+   "description": "table on G1's right and wall panel on its left",
+   "purpose": "both lateral sides blocked",
+   "objects_g1_frame_R": [
+    [
+     "table",
+     "table",
+     0.15,
+     -0.8,
+     0.0
+    ],
+    [
+     "wall",
+     "privacy_curtain",
+     0.0,
+     0.65,
+     90.0
+    ]
+   ]
+  }
+ },
+ "trials": [
+  {
+   "g1": {
+    "x": -0.5438,
+    "y": -0.3021,
+    "yaw_deg": 163.382
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.9163,
+     "y": -1.0258,
+     "yaw_deg": 163.382,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.7889,
+    "y": 3.7794,
+    "yaw_rad": 0.68075,
+    "yaw_deg": 39.004,
+    "region": "north_west",
+    "min_clearance_m": 0.6864,
+    "distance_to_g1_m": 5.214
+   },
+   "trial_id": "room_final_000",
+   "index": 0,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1088483640
+  },
+  {
+   "g1": {
+    "x": -0.8882,
+    "y": -0.1691,
+    "yaw_deg": -17.918
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.4994,
+     "y": 0.546,
+     "yaw_deg": -17.918,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.292,
+     "y": -1.4128,
+     "yaw_deg": -17.918,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -2.1152,
+     "y": -0.8759,
+     "yaw_deg": -107.918,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.8905,
+    "y": -3.2971,
+    "yaw_rad": 1.77222,
+    "yaw_deg": 101.541,
+    "region": "east",
+    "min_clearance_m": 0.6567,
+    "distance_to_g1_m": 5.711
+   },
+   "trial_id": "room_final_001",
+   "index": 1,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 600808109
+  },
+  {
+   "g1": {
+    "x": -0.7222,
+    "y": -0.2889,
+    "yaw_deg": 165.832
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.8813,
+     "y": -0.9191,
+     "yaw_deg": -104.168,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.69,
+    "y": -3.5773,
+    "yaw_rad": 0.00308,
+    "yaw_deg": 0.177,
+    "region": "south_west",
+    "min_clearance_m": 0.8244,
+    "distance_to_g1_m": 4.43
+   },
+   "trial_id": "room_final_002",
+   "index": 2,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 864305415
+  },
+  {
+   "g1": {
+    "x": 0.4942,
+    "y": -0.7397,
+    "yaw_deg": -139.38
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.1405,
+     "y": -0.2301,
+     "yaw_deg": -139.38,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 0.4241,
+     "y": -2.1172,
+     "yaw_deg": -139.38,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 1.8988,
+     "y": -0.9182,
+     "yaw_deg": -49.38,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -0.201,
+    "y": -3.5322,
+    "yaw_rad": 1.15054,
+    "yaw_deg": 65.921,
+    "region": "south",
+    "min_clearance_m": 0.6747,
+    "distance_to_g1_m": 2.878
+   },
+   "trial_id": "room_final_003",
+   "index": 3,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 903574873
+  },
+  {
+   "g1": {
+    "x": 0.0535,
+    "y": 0.1107,
+    "yaw_deg": 96.742
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.592,
+     "y": 0.0344,
+     "yaw_deg": -173.258,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.0925,
+    "y": 2.4557,
+    "yaw_rad": -0.18087,
+    "yaw_deg": -10.363,
+    "region": "west",
+    "min_clearance_m": 0.3988,
+    "distance_to_g1_m": 4.763
+   },
+   "trial_id": "room_final_004",
+   "index": 4,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1024315834
+  },
+  {
+   "g1": {
+    "x": 0.4688,
+    "y": -0.7203,
+    "yaw_deg": -129.459
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.9911,
+     "y": -1.3446,
+     "yaw_deg": -129.459,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.9522,
+    "y": -2.3371,
+    "yaw_rad": 0.44546,
+    "yaw_deg": 25.523,
+    "region": "west",
+    "min_clearance_m": 0.5346,
+    "distance_to_g1_m": 4.707
+   },
+   "trial_id": "room_final_005",
+   "index": 5,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 901635046
+  },
+  {
+   "g1": {
+    "x": -0.0396,
+    "y": 0.2148,
+    "yaw_deg": 130.778
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 0.4526,
+     "y": 0.6393,
+     "yaw_deg": 40.778,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.1207,
+    "y": 0.8446,
+    "yaw_rad": 2.35738,
+    "yaw_deg": 135.068,
+    "region": "west",
+    "min_clearance_m": 0.3549,
+    "distance_to_g1_m": 4.129
+   },
+   "trial_id": "room_final_006",
+   "index": 6,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 142724985
+  },
+  {
+   "g1": {
+    "x": 0.0287,
+    "y": 0.5067,
+    "yaw_deg": 23.238
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.4822,
+     "y": -0.1692,
+     "yaw_deg": 23.238,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.8304,
+    "y": 4.0378,
+    "yaw_rad": -0.89786,
+    "yaw_deg": -51.443,
+    "region": "north_east",
+    "min_clearance_m": 0.4376,
+    "distance_to_g1_m": 5.189
+   },
+   "trial_id": "room_final_007",
+   "index": 7,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 302238149
+  },
+  {
+   "g1": {
+    "x": -0.9524,
+    "y": 0.5549,
+    "yaw_deg": 87.651
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.1469,
+     "y": 0.672,
+     "yaw_deg": 87.651,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -1.9126,
+     "y": 1.5451,
+     "yaw_deg": 87.651,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -2.0404,
+     "y": -0.3513,
+     "yaw_deg": 177.651,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 1.0157,
+    "y": 3.675,
+    "yaw_rad": 1.54177,
+    "yaw_deg": 88.337,
+    "region": "north",
+    "min_clearance_m": 0.8473,
+    "distance_to_g1_m": 3.689
+   },
+   "trial_id": "room_final_008",
+   "index": 8,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 496572321
+  },
+  {
+   "g1": {
+    "x": -0.9893,
+    "y": 0.3325,
+    "yaw_deg": -140.539
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -1.6135,
+     "y": 0.8548,
+     "yaw_deg": -140.539,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.9923,
+    "y": 0.7714,
+    "yaw_rad": 2.60606,
+    "yaw_deg": 149.316,
+    "region": "east",
+    "min_clearance_m": 0.4918,
+    "distance_to_g1_m": 5.001
+   },
+   "trial_id": "room_final_009",
+   "index": 9,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 756593279
+  },
+  {
+   "g1": {
+    "x": -0.4834,
+    "y": -0.2855,
+    "yaw_deg": -132.016
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -1.8555,
+    "y": 3.932,
+    "yaw_rad": 0.49382,
+    "yaw_deg": 28.294,
+    "region": "north",
+    "min_clearance_m": 0.5634,
+    "distance_to_g1_m": 4.435
+   },
+   "trial_id": "room_final_010",
+   "index": 10,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1360044775
+  },
+  {
+   "g1": {
+    "x": 0.6777,
+    "y": 0.1908,
+    "yaw_deg": -157.586
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.844,
+     "y": -0.6059,
+     "yaw_deg": -157.586,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.8057,
+    "y": -3.9379,
+    "yaw_rad": -2.69636,
+    "yaw_deg": -154.49,
+    "region": "south_east",
+    "min_clearance_m": 0.5636,
+    "distance_to_g1_m": 5.18
+   },
+   "trial_id": "room_final_011",
+   "index": 11,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1861126518
+  },
+  {
+   "g1": {
+    "x": -0.948,
+    "y": -0.3737,
+    "yaw_deg": -101.967
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -1.7617,
+     "y": -0.3546,
+     "yaw_deg": -101.967,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.7035,
+    "y": 3.9693,
+    "yaw_rad": -0.92397,
+    "yaw_deg": -52.939,
+    "region": "north_west",
+    "min_clearance_m": 0.507,
+    "distance_to_g1_m": 5.143
+   },
+   "trial_id": "room_final_012",
+   "index": 12,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1232761593
+  },
+  {
+   "g1": {
+    "x": -0.064,
+    "y": 0.4658,
+    "yaw_deg": 46.63
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 0.4085,
+     "y": 0.0194,
+     "yaw_deg": -43.37,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.8469,
+    "y": 3.53,
+    "yaw_rad": 0.95194,
+    "yaw_deg": 54.542,
+    "region": "north_west",
+    "min_clearance_m": 0.6352,
+    "distance_to_g1_m": 4.868
+   },
+   "trial_id": "room_final_013",
+   "index": 13,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 197631141
+  },
+  {
+   "g1": {
+    "x": 0.9212,
+    "y": 0.1533,
+    "yaw_deg": 169.889
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 1.0353,
+     "y": 0.7932,
+     "yaw_deg": 79.889,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -2.4423,
+    "y": 3.4965,
+    "yaw_rad": 0.54158,
+    "yaw_deg": 31.03,
+    "region": "north",
+    "min_clearance_m": 0.9934,
+    "distance_to_g1_m": 4.742
+   },
+   "trial_id": "room_final_014",
+   "index": 14,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1908909076
+  },
+  {
+   "g1": {
+    "x": 0.2737,
+    "y": -0.2352,
+    "yaw_deg": -62.13
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.3009,
+     "y": -0.5391,
+     "yaw_deg": -152.13,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 2.3184,
+    "y": -3.8299,
+    "yaw_rad": -0.62354,
+    "yaw_deg": -35.726,
+    "region": "south",
+    "min_clearance_m": 0.6518,
+    "distance_to_g1_m": 4.136
+   },
+   "trial_id": "room_final_015",
+   "index": 15,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1226659614
+  },
+  {
+   "g1": {
+    "x": -0.2278,
+    "y": 0.5005,
+    "yaw_deg": 168.839
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.3536,
+     "y": -0.1372,
+     "yaw_deg": -101.161,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 2.9886,
+    "y": 3.9378,
+    "yaw_rad": 1.66339,
+    "yaw_deg": 95.305,
+    "region": "north",
+    "min_clearance_m": 0.5817,
+    "distance_to_g1_m": 4.707
+   },
+   "trial_id": "room_final_016",
+   "index": 16,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1166808824
+  },
+  {
+   "g1": {
+    "x": -0.6328,
+    "y": -0.4772,
+    "yaw_deg": -16.28
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.2646,
+     "y": 0.2487,
+     "yaw_deg": -16.28,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.0013,
+     "y": -1.7034,
+     "yaw_deg": -16.28,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -1.8391,
+     "y": -1.2188,
+     "yaw_deg": -106.28,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.5528,
+    "y": -3.7067,
+    "yaw_rad": 2.72781,
+    "yaw_deg": 156.292,
+    "region": "south_east",
+    "min_clearance_m": 0.7994,
+    "distance_to_g1_m": 5.287
+   },
+   "trial_id": "room_final_017",
+   "index": 17,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1281296324
+  },
+  {
+   "g1": {
+    "x": 0.4562,
+    "y": -0.9306,
+    "yaw_deg": 64.216
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 1.2418,
+     "y": -1.1435,
+     "yaw_deg": 64.216,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.031,
+     "y": 0.3598,
+     "yaw_deg": 64.216,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -0.9025,
+     "y": -1.3292,
+     "yaw_deg": 154.216,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.9406,
+    "y": -3.4945,
+    "yaw_rad": 0.15168,
+    "yaw_deg": 8.691,
+    "region": "south_west",
+    "min_clearance_m": 0.5534,
+    "distance_to_g1_m": 5.09
+   },
+   "trial_id": "room_final_018",
+   "index": 18,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 180995425
+  },
+  {
+   "g1": {
+    "x": -0.428,
+    "y": -0.6558,
+    "yaw_deg": -138.321
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -1.072,
+     "y": -0.158,
+     "yaw_deg": -138.321,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 1.2132,
+    "y": -3.8788,
+    "yaw_rad": 3.08545,
+    "yaw_deg": 176.783,
+    "region": "south",
+    "min_clearance_m": 0.7046,
+    "distance_to_g1_m": 3.617
+   },
+   "trial_id": "room_final_019",
+   "index": 19,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 472792283
+  },
+  {
+   "g1": {
+    "x": 0.5226,
+    "y": -0.836,
+    "yaw_deg": -62.65
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.0548,
+     "y": -1.1346,
+     "yaw_deg": -152.65,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.6812,
+    "y": -4.0167,
+    "yaw_rad": 2.48075,
+    "yaw_deg": 142.137,
+    "region": "south_east",
+    "min_clearance_m": 0.4624,
+    "distance_to_g1_m": 4.483
+   },
+   "trial_id": "room_final_020",
+   "index": 20,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1369748002
+  },
+  {
+   "g1": {
+    "x": 0.0494,
+    "y": -0.4313,
+    "yaw_deg": 109.973
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.7501,
+     "y": -0.0171,
+     "yaw_deg": 109.973,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.9021,
+    "y": -3.1615,
+    "yaw_rad": 2.90955,
+    "yaw_deg": 166.705,
+    "region": "west",
+    "min_clearance_m": 0.618,
+    "distance_to_g1_m": 4.803
+   },
+   "trial_id": "room_final_021",
+   "index": 21,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1289267808
+  },
+  {
+   "g1": {
+    "x": 0.0015,
+    "y": 0.0341,
+    "yaw_deg": 35.021
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.5834,
+     "y": -0.5349,
+     "yaw_deg": 35.021,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.4156,
+    "y": -3.4134,
+    "yaw_rad": -1.79684,
+    "yaw_deg": -102.951,
+    "region": "south_east",
+    "min_clearance_m": 1.1065,
+    "distance_to_g1_m": 4.852
+   },
+   "trial_id": "room_final_022",
+   "index": 22,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 408208253
+  },
+  {
+   "g1": {
+    "x": 0.9359,
+    "y": 0.9048,
+    "yaw_deg": -70.018
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 1.739,
+     "y": 1.0372,
+     "yaw_deg": -70.018,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.4038,
+    "y": 1.5703,
+    "yaw_rad": -1.91426,
+    "yaw_deg": -109.679,
+    "region": "east",
+    "min_clearance_m": 0.8742,
+    "distance_to_g1_m": 2.556
+   },
+   "trial_id": "room_final_023",
+   "index": 23,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1251161197
+  },
+  {
+   "g1": {
+    "x": -0.976,
+    "y": -0.4766,
+    "yaw_deg": 77.574
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.9107,
+    "y": -0.0499,
+    "yaw_rad": -1.35044,
+    "yaw_deg": -77.374,
+    "region": "east",
+    "min_clearance_m": 0.6325,
+    "distance_to_g1_m": 4.905
+   },
+   "trial_id": "room_final_024",
+   "index": 24,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 971527076
+  },
+  {
+   "g1": {
+    "x": 0.5778,
+    "y": -0.6045,
+    "yaw_deg": -72.124
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.4352,
+    "y": 4.0766,
+    "yaw_rad": 2.6429,
+    "yaw_deg": 151.427,
+    "region": "north_east",
+    "min_clearance_m": 0.4182,
+    "distance_to_g1_m": 5.484
+   },
+   "trial_id": "room_final_025",
+   "index": 25,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 264188252
+  },
+  {
+   "g1": {
+    "x": 0.9494,
+    "y": -0.4037,
+    "yaw_deg": 145.655
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.3742,
+     "y": -0.9796,
+     "yaw_deg": 145.655,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 0.7292,
+     "y": 0.9579,
+     "yaw_deg": 145.655,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 2.3262,
+     "y": -0.0727,
+     "yaw_deg": 55.655,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 4.0925,
+    "y": 3.8315,
+    "yaw_rad": -0.49711,
+    "yaw_deg": -28.482,
+    "region": "north_east",
+    "min_clearance_m": 0.3949,
+    "distance_to_g1_m": 5.274
+   },
+   "trial_id": "room_final_026",
+   "index": 26,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1483366154
+  },
+  {
+   "g1": {
+    "x": -0.4055,
+    "y": 0.3615,
+    "yaw_deg": 0.815
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.2441,
+     "y": -0.4363,
+     "yaw_deg": 0.815,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 0.5302,
+     "y": 1.3749,
+     "yaw_deg": 0.815,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -1.3703,
+     "y": 1.3979,
+     "yaw_deg": 90.815,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.4159,
+    "y": 3.7945,
+    "yaw_rad": -2.46126,
+    "yaw_deg": -141.02,
+    "region": "north_east",
+    "min_clearance_m": 0.6835,
+    "distance_to_g1_m": 5.137
+   },
+   "trial_id": "room_final_027",
+   "index": 27,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 341690360
+  },
+  {
+   "g1": {
+    "x": -0.3427,
+    "y": -0.0783,
+    "yaw_deg": -163.48
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -3.7512,
+    "y": 3.5892,
+    "yaw_rad": -1.70147,
+    "yaw_deg": -97.487,
+    "region": "north_west",
+    "min_clearance_m": 0.8125,
+    "distance_to_g1_m": 5.007
+   },
+   "trial_id": "room_final_028",
+   "index": 28,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1159933342
+  },
+  {
+   "g1": {
+    "x": -0.8111,
+    "y": -0.7077,
+    "yaw_deg": -56.95
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -4.129,
+    "y": -4.0724,
+    "yaw_rad": 0.70954,
+    "yaw_deg": 40.654,
+    "region": "south_west",
+    "min_clearance_m": 0.3457,
+    "distance_to_g1_m": 4.725
+   },
+   "trial_id": "room_final_029",
+   "index": 29,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1716929781
+  },
+  {
+   "g1": {
+    "x": 0.0774,
+    "y": 0.416,
+    "yaw_deg": 19.669
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 0.2962,
+     "y": -0.1961,
+     "yaw_deg": -70.331,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.4431,
+    "y": 3.6975,
+    "yaw_rad": -0.68936,
+    "yaw_deg": -39.497,
+    "region": "north_east",
+    "min_clearance_m": 0.78,
+    "distance_to_g1_m": 4.701
+   },
+   "trial_id": "room_final_030",
+   "index": 30,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 74307722
+  },
+  {
+   "g1": {
+    "x": 0.1864,
+    "y": 0.2844,
+    "yaw_deg": 55.161
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.7012,
+    "y": 1.284,
+    "yaw_rad": 1.32326,
+    "yaw_deg": 75.817,
+    "region": "east",
+    "min_clearance_m": 0.8365,
+    "distance_to_g1_m": 3.654
+   },
+   "trial_id": "room_final_031",
+   "index": 31,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1635975373
+  },
+  {
+   "g1": {
+    "x": -0.3909,
+    "y": -0.0557,
+    "yaw_deg": 39.593
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.8052,
+     "y": 0.4452,
+     "yaw_deg": 129.593,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 4.1502,
+    "y": 3.609,
+    "yaw_rad": 1.69797,
+    "yaw_deg": 97.286,
+    "region": "north_east",
+    "min_clearance_m": 0.4144,
+    "distance_to_g1_m": 5.835
+   },
+   "trial_id": "room_final_032",
+   "index": 32,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 1754256899
+  },
+  {
+   "g1": {
+    "x": -0.0458,
+    "y": -0.6828,
+    "yaw_deg": 75.472
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.7826,
+     "y": -0.3369,
+     "yaw_deg": 75.472,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 1.1605,
+     "y": -0.014,
+     "yaw_deg": 75.472,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 0.7323,
+     "y": -1.8658,
+     "yaw_deg": -14.528,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.117,
+    "y": -3.8901,
+    "yaw_rad": 0.128,
+    "yaw_deg": 7.334,
+    "region": "south_west",
+    "min_clearance_m": 0.3795,
+    "distance_to_g1_m": 5.183
+   },
+   "trial_id": "room_final_033",
+   "index": 33,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1175724943
+  },
+  {
+   "g1": {
+    "x": 0.7746,
+    "y": 0.2028,
+    "yaw_deg": 141.684
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.1609,
+     "y": -0.3319,
+     "yaw_deg": 141.684,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.6161,
+    "y": 3.8108,
+    "yaw_rad": 2.05603,
+    "yaw_deg": 117.802,
+    "region": "north_east",
+    "min_clearance_m": 0.6777,
+    "distance_to_g1_m": 4.593
+   },
+   "trial_id": "room_final_034",
+   "index": 34,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1721697334
+  },
+  {
+   "g1": {
+    "x": -0.7258,
+    "y": -0.3983,
+    "yaw_deg": -113.437
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.5345,
+    "y": 4.1373,
+    "yaw_rad": -2.53622,
+    "yaw_deg": -145.315,
+    "region": "north_east",
+    "min_clearance_m": 0.3459,
+    "distance_to_g1_m": 6.223
+   },
+   "trial_id": "room_final_035",
+   "index": 35,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 36791598
+  },
+  {
+   "g1": {
+    "x": 0.7266,
+    "y": -0.7442,
+    "yaw_deg": 37.147
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 0.3352,
+    "y": -3.565,
+    "yaw_rad": -1.52162,
+    "yaw_deg": -87.183,
+    "region": "south",
+    "min_clearance_m": 0.9562,
+    "distance_to_g1_m": 2.848
+   },
+   "trial_id": "room_final_036",
+   "index": 36,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 288229886
+  },
+  {
+   "g1": {
+    "x": -0.3717,
+    "y": 0.3472,
+    "yaw_deg": -99.5
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 0.3925,
+     "y": 0.0672,
+     "yaw_deg": -99.5,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.27,
+    "y": 3.7995,
+    "yaw_rad": -0.57771,
+    "yaw_deg": -33.101,
+    "region": "north",
+    "min_clearance_m": 0.6864,
+    "distance_to_g1_m": 5.018
+   },
+   "trial_id": "room_final_037",
+   "index": 37,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 168577549
+  },
+  {
+   "g1": {
+    "x": -0.6007,
+    "y": -0.3851,
+    "yaw_deg": 11.348
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.611,
+     "y": 0.4288,
+     "yaw_deg": 11.348,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.1679,
+    "y": -3.9506,
+    "yaw_rad": -1.43633,
+    "yaw_deg": -82.296,
+    "region": "south_west",
+    "min_clearance_m": 0.3948,
+    "distance_to_g1_m": 5.044
+   },
+   "trial_id": "room_final_038",
+   "index": 38,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 341696508
+  },
+  {
+   "g1": {
+    "x": -0.4365,
+    "y": 0.8325,
+    "yaw_deg": 143.152
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.0768,
+     "y": 1.5627,
+     "yaw_deg": 143.152,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -1.7964,
+     "y": 0.602,
+     "yaw_deg": 143.152,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -0.306,
+     "y": -0.5774,
+     "yaw_deg": -126.848,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 4.0322,
+    "y": -4.1456,
+    "yaw_rad": -0.34467,
+    "yaw_deg": -19.748,
+    "region": "south_east",
+    "min_clearance_m": 0.3722,
+    "distance_to_g1_m": 6.69
+   },
+   "trial_id": "room_final_039",
+   "index": 39,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 40445651
+  },
+  {
+   "g1": {
+    "x": 0.0599,
+    "y": 0.2658,
+    "yaw_deg": -89.514
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.7388,
+     "y": 0.109,
+     "yaw_deg": -89.514,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 1.0679,
+     "y": -0.6757,
+     "yaw_deg": -89.514,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 1.1018,
+     "y": 1.2247,
+     "yaw_deg": 0.486,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.7943,
+    "y": 3.9787,
+    "yaw_rad": 1.84458,
+    "yaw_deg": 105.687,
+    "region": "north_west",
+    "min_clearance_m": 0.5404,
+    "distance_to_g1_m": 5.352
+   },
+   "trial_id": "room_final_040",
+   "index": 40,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1419290124
+  },
+  {
+   "g1": {
+    "x": -0.012,
+    "y": 0.8054,
+    "yaw_deg": -163.683
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -3.8742,
+    "y": -0.3486,
+    "yaw_rad": 3.04485,
+    "yaw_deg": 174.457,
+    "region": "west",
+    "min_clearance_m": 0.6452,
+    "distance_to_g1_m": 4.031
+   },
+   "trial_id": "room_final_041",
+   "index": 41,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1822697411
+  },
+  {
+   "g1": {
+    "x": 0.9435,
+    "y": 0.8346,
+    "yaw_deg": -76.301
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 1.575,
+     "y": 0.9885,
+     "yaw_deg": 13.699,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.7005,
+    "y": 3.2071,
+    "yaw_rad": 0.35313,
+    "yaw_deg": 20.233,
+    "region": "east",
+    "min_clearance_m": 0.8045,
+    "distance_to_g1_m": 3.637
+   },
+   "trial_id": "room_final_042",
+   "index": 42,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 350594635
+  },
+  {
+   "g1": {
+    "x": -0.6968,
+    "y": -0.4105,
+    "yaw_deg": 142.798
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -3.4972,
+    "y": -3.5441,
+    "yaw_rad": -2.59308,
+    "yaw_deg": -148.573,
+    "region": "south_west",
+    "min_clearance_m": 0.945,
+    "distance_to_g1_m": 4.203
+   },
+   "trial_id": "room_final_043",
+   "index": 43,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1742683481
+  },
+  {
+   "g1": {
+    "x": -0.7166,
+    "y": -0.9206,
+    "yaw_deg": -23.155
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.2641,
+     "y": -0.244,
+     "yaw_deg": -23.155,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.2364,
+     "y": -2.2136,
+     "yaw_deg": -23.155,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -2.003,
+     "y": -1.5124,
+     "yaw_deg": -113.155,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.9257,
+    "y": 3.0998,
+    "yaw_rad": -1.33685,
+    "yaw_deg": -76.596,
+    "region": "west",
+    "min_clearance_m": 0.6147,
+    "distance_to_g1_m": 5.144
+   },
+   "trial_id": "room_final_044",
+   "index": 44,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1008849762
+  },
+  {
+   "g1": {
+    "x": 0.6865,
+    "y": 0.9726,
+    "yaw_deg": -119.518
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 1.3088,
+     "y": 0.4479,
+     "yaw_deg": -119.518,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.6517,
+     "y": 0.6386,
+     "yaw_deg": -119.518,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 0.2409,
+     "y": 2.3167,
+     "yaw_deg": 150.482,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -0.2061,
+    "y": 3.7248,
+    "yaw_rad": -0.80315,
+    "yaw_deg": -46.017,
+    "region": "north",
+    "min_clearance_m": 0.5215,
+    "distance_to_g1_m": 2.893
+   },
+   "trial_id": "room_final_045",
+   "index": 45,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1840264872
+  },
+  {
+   "g1": {
+    "x": 0.3987,
+    "y": -0.9048,
+    "yaw_deg": 63.646
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 1.1821,
+     "y": -1.1255,
+     "yaw_deg": 63.646,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.0757,
+     "y": 0.3904,
+     "yaw_deg": 63.646,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": -0.9639,
+     "y": -1.29,
+     "yaw_deg": 153.646,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.7101,
+    "y": -2.6492,
+    "yaw_rad": -2.33205,
+    "yaw_deg": -133.616,
+    "region": "east",
+    "min_clearance_m": 0.7656,
+    "distance_to_g1_m": 3.743
+   },
+   "trial_id": "room_final_046",
+   "index": 46,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1858973640
+  },
+  {
+   "g1": {
+    "x": -0.8896,
+    "y": -0.5552,
+    "yaw_deg": -50.514
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -1.4116,
+     "y": -1.1797,
+     "yaw_deg": -50.514,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.9873,
+    "y": -4.0285,
+    "yaw_rad": 0.59374,
+    "yaw_deg": 34.019,
+    "region": "south_west",
+    "min_clearance_m": 0.4558,
+    "distance_to_g1_m": 4.654
+   },
+   "trial_id": "room_final_047",
+   "index": 47,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1361087942
+  },
+  {
+   "g1": {
+    "x": 0.1562,
+    "y": -0.1355,
+    "yaw_deg": -121.88
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.6024,
+     "y": 0.1596,
+     "yaw_deg": -121.88,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": 0.5036,
+     "y": -1.4704,
+     "yaw_deg": -121.88,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 1.5495,
+     "y": 0.1166,
+     "yaw_deg": -31.88,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      1.05,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.0838,
+    "y": 0.4019,
+    "yaw_rad": 1.80239,
+    "yaw_deg": 103.27,
+    "region": "west",
+    "min_clearance_m": 0.4571,
+    "distance_to_g1_m": 4.274
+   },
+   "trial_id": "room_final_048",
+   "index": 48,
+   "set": "final",
+   "category": "S4",
+   "mirror": "R",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1130024714
+  },
+  {
+   "g1": {
+    "x": 0.9438,
+    "y": 0.6077,
+    "yaw_deg": 126.114
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": 1.5017,
+     "y": 1.2004,
+     "yaw_deg": 126.114,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      -0.8,
+      0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 2.067,
+    "y": 3.4263,
+    "yaw_rad": -2.05687,
+    "yaw_deg": -117.85,
+    "region": "north",
+    "min_clearance_m": 1.0621,
+    "distance_to_g1_m": 3.034
+   },
+   "trial_id": "room_final_049",
+   "index": 49,
+   "set": "final",
+   "category": "S2",
+   "mirror": "R",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 728332260
+  },
+  {
+   "g1": {
+    "x": 0.3529,
+    "y": -0.8114,
+    "yaw_deg": 52.305
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.1614,
+     "y": -0.414,
+     "yaw_deg": 142.305,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 0.2862,
+    "y": -3.526,
+    "yaw_rad": 2.87289,
+    "yaw_deg": 164.605,
+    "region": "south",
+    "min_clearance_m": 1.0074,
+    "distance_to_g1_m": 2.715
+   },
+   "trial_id": "room_final_050",
+   "index": 50,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 264376348
+  },
+  {
+   "g1": {
+    "x": -0.3955,
+    "y": -0.9057,
+    "yaw_deg": -65.989
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 0.1983,
+     "y": -0.6412,
+     "yaw_deg": 24.011,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.564,
+    "y": -3.5408,
+    "yaw_rad": -1.64678,
+    "yaw_deg": -94.354,
+    "region": "south_east",
+    "min_clearance_m": 0.9792,
+    "distance_to_g1_m": 4.756
+   },
+   "trial_id": "room_final_051",
+   "index": 51,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 538393618
+  },
+  {
+   "g1": {
+    "x": -0.3571,
+    "y": 0.0258,
+    "yaw_deg": 34.896
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -3.8408,
+    "y": -2.1219,
+    "yaw_rad": -2.66883,
+    "yaw_deg": -152.913,
+    "region": "west",
+    "min_clearance_m": 0.6489,
+    "distance_to_g1_m": 4.092
+   },
+   "trial_id": "room_final_052",
+   "index": 52,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1383887782
+  },
+  {
+   "g1": {
+    "x": 0.9104,
+    "y": -0.5583,
+    "yaw_deg": 98.991
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": 1.5524,
+     "y": -0.4567,
+     "yaw_deg": 8.991,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.0442,
+    "y": -4.1988,
+    "yaw_rad": 3.08279,
+    "yaw_deg": 176.631,
+    "region": "south_west",
+    "min_clearance_m": 0.3838,
+    "distance_to_g1_m": 6.148
+   },
+   "trial_id": "room_final_053",
+   "index": 53,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 524700543
+  },
+  {
+   "g1": {
+    "x": -0.7956,
+    "y": -0.8082,
+    "yaw_deg": 156.33
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -1.2542,
+     "y": -1.4807,
+     "yaw_deg": 156.33,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -1.2642,
+     "y": 0.4891,
+     "yaw_deg": 156.33,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 0.496,
+     "y": -0.2279,
+     "yaw_deg": 66.33,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -3.6213,
+    "y": 3.9779,
+    "yaw_rad": 2.71744,
+    "yaw_deg": 155.698,
+    "region": "north_west",
+    "min_clearance_m": 0.5266,
+    "distance_to_g1_m": 5.558
+   },
+   "trial_id": "room_final_054",
+   "index": 54,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 736658183
+  },
+  {
+   "g1": {
+    "x": -0.8318,
+    "y": 0.5315,
+    "yaw_deg": -106.141
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -1.4561,
+     "y": 0.7122,
+     "yaw_deg": 163.859,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      -0.65,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 3.6676,
+    "y": 2.4708,
+    "yaw_rad": -2.37467,
+    "yaw_deg": -136.059,
+    "region": "east",
+    "min_clearance_m": 0.8076,
+    "distance_to_g1_m": 4.899
+   },
+   "trial_id": "room_final_055",
+   "index": 55,
+   "set": "final",
+   "category": "S3",
+   "mirror": "L",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 895752639
+  },
+  {
+   "g1": {
+    "x": 0.5635,
+    "y": 0.8226,
+    "yaw_deg": 139.473
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.8368,
+    "y": -3.7791,
+    "yaw_rad": 1.92738,
+    "yaw_deg": 110.431,
+    "region": "south_east",
+    "min_clearance_m": 0.6788,
+    "distance_to_g1_m": 5.647
+   },
+   "trial_id": "room_final_056",
+   "index": 56,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 69379455
+  },
+  {
+   "g1": {
+    "x": 0.2054,
+    "y": -0.4213,
+    "yaw_deg": 146.012
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.3662,
+     "y": -1.0007,
+     "yaw_deg": 146.012,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet",
+     "asset": "cabinet_tall",
+     "x": -0.0233,
+     "y": 0.939,
+     "yaw_deg": 146.012,
+     "size_m": [
+      0.6,
+      0.6
+     ],
+     "g1_frame": [
+      0.95,
+      -1.0,
+      -0.0
+     ]
+    },
+    {
+     "name": "cabinet_low",
+     "asset": "cabinet",
+     "x": 1.5801,
+     "y": -0.0817,
+     "yaw_deg": 56.012,
+     "size_m": [
+      0.5,
+      0.9
+     ],
+     "g1_frame": [
+      -0.95,
+      -1.05,
+      -90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -0.7617,
+    "y": -4.0194,
+    "yaw_rad": -2.42663,
+    "yaw_deg": -139.036,
+    "region": "south",
+    "min_clearance_m": 0.4572,
+    "distance_to_g1_m": 3.726
+   },
+   "trial_id": "room_final_057",
+   "index": 57,
+   "set": "final",
+   "category": "S4",
+   "mirror": "L",
+   "description": "table on G1's right plus clutter on its left (mirrored: swapped)",
+   "purpose": "one lateral side blocked; the other narrowed by clutter in front and behind",
+   "noise_seed": 1688132059
+  },
+  {
+   "g1": {
+    "x": -0.9602,
+    "y": 0.7899,
+    "yaw_deg": -99.385
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -2.7317,
+    "y": 4.1571,
+    "yaw_rad": 2.32468,
+    "yaw_deg": 133.194,
+    "region": "north",
+    "min_clearance_m": 0.3178,
+    "distance_to_g1_m": 3.805
+   },
+   "trial_id": "room_final_058",
+   "index": 58,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 2043098999
+  },
+  {
+   "g1": {
+    "x": -0.9242,
+    "y": 0.0442,
+    "yaw_deg": -132.466
+   },
+   "objects": [
+    {
+     "name": "table",
+     "asset": "table",
+     "x": -0.4353,
+     "y": -0.6066,
+     "yaw_deg": -132.466,
+     "size_m": [
+      1.2,
+      0.7
+     ],
+     "g1_frame": [
+      0.15,
+      0.8,
+      -0.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": 2.6923,
+    "y": -4.0986,
+    "yaw_rad": 2.68592,
+    "yaw_deg": 153.892,
+    "region": "south",
+    "min_clearance_m": 0.4014,
+    "distance_to_g1_m": 5.499
+   },
+   "trial_id": "room_final_059",
+   "index": 59,
+   "set": "final",
+   "category": "S2",
+   "mirror": "L",
+   "description": "table along G1's right side (left when mirrored)",
+   "purpose": "one lateral side blocked by a table",
+   "noise_seed": 1091919616
+  },
+  {
+   "g1": {
+    "x": -0.8245,
+    "y": -0.7311,
+    "yaw_deg": -168.899
+   },
+   "objects": [
+    {
+     "name": "wall",
+     "asset": "privacy_curtain",
+     "x": -0.6993,
+     "y": -1.369,
+     "yaw_deg": -78.899,
+     "size_m": [
+      0.06,
+      1.7
+     ],
+     "g1_frame": [
+      0.0,
+      0.65,
+      90.0
+     ]
+    }
+   ],
+   "robot_start": {
+    "x": -4.0147,
+    "y": 3.8609,
+    "yaw_rad": 0.88248,
+    "yaw_deg": 50.562,
+    "region": "north_west",
+    "min_clearance_m": 0.4629,
+    "distance_to_g1_m": 5.591
+   },
+   "trial_id": "room_final_060",
+   "index": 60,
+   "set": "final",
+   "category": "S3",
+   "mirror": "R",
+   "description": "wall panel along G1's left side (right when mirrored)",
+   "purpose": "one lateral side blocked by a wall",
+   "noise_seed": 927159723
+  },
+  {
+   "g1": {
+    "x": -0.6857,
+    "y": -0.5891,
+    "yaw_deg": -168.737
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 3.599,
+    "y": -3.8461,
+    "yaw_rad": 0.27857,
+    "yaw_deg": 15.961,
+    "region": "south_east",
+    "min_clearance_m": 0.6852,
+    "distance_to_g1_m": 5.382
+   },
+   "trial_id": "room_final_061",
+   "index": 61,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 281740027
+  },
+  {
+   "g1": {
+    "x": 0.5902,
+    "y": 0.095,
+    "yaw_deg": -65.981
+   },
+   "objects": [],
+   "robot_start": {
+    "x": 2.2782,
+    "y": -3.6537,
+    "yaw_rad": -2.38863,
+    "yaw_deg": -136.858,
+    "region": "south",
+    "min_clearance_m": 0.822,
+    "distance_to_g1_m": 4.111
+   },
+   "trial_id": "room_final_062",
+   "index": 62,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 599724896
+  },
+  {
+   "g1": {
+    "x": 0.2013,
+    "y": 0.9418,
+    "yaw_deg": 88.71
+   },
+   "objects": [],
+   "robot_start": {
+    "x": -3.7066,
+    "y": 3.6907,
+    "yaw_rad": 0.69588,
+    "yaw_deg": 39.871,
+    "region": "north_west",
+    "min_clearance_m": 0.7683,
+    "distance_to_g1_m": 4.778
+   },
+   "trial_id": "room_final_063",
+   "index": 63,
+   "set": "final",
+   "category": "S1",
+   "mirror": "-",
+   "description": "G1 standing without nearby obstacles",
+   "purpose": "both lateral sides free",
+   "noise_seed": 1238614364
+  }
+ ],
+ "rejections": [
+  {
+   "trial": 6,
+   "stage": "robot_start",
+   "reason": "robot outline 0.292 m from walls (< 0.3)"
+  }
+ ]
+}
