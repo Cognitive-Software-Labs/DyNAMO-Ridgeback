@@ -63,6 +63,20 @@ def apply_real_time_factor(world: str, factor: float) -> str:
     return world.replace(old, f'<real_time_factor>{factor:g}</real_time_factor>')
 
 
+def follow_in_gui(transport):
+    """Point the Gazebo window's camera at the robot and keep it following, from behind and above.
+
+    Best effort: the view is a convenience, so a GUI that does not answer is left as it is.
+    """
+    from gz.msgs10.boolean_pb2 import Boolean
+    from gz.msgs10.stringmsg_pb2 import StringMsg
+    from gz.msgs10.vector3d_pb2 import Vector3d
+    offset = Vector3d(x=-4.5, y=0., z=3.2)
+    target = StringMsg(data=ROBOT_MODEL)
+    transport.request('/gui/follow/offset', offset, Vector3d, Boolean, 2000)
+    transport.request('/gui/follow', target, StringMsg, Boolean, 2000)
+
+
 def run(scenario, duration, output, writer, gui, record=False, scene_profile='baseline', environment=None, render_quality='reference', tuning=None, drive=None):
     """``drive`` (DriveOptions) holds the crowd until a follow stack publishes and records robot truth."""
     from ridgeback_leader_follow.simulation_performance import RuntimeTuning
@@ -145,6 +159,8 @@ def run(scenario, duration, output, writer, gui, record=False, scene_profile='ba
                 monitor.spin(.2)
             else:
                 raise RuntimeError('Crowd start failed after 5 requests')
+            if gui and drive is not None:
+                follow_in_gui(transport)
             by_name = {p.name: p for p in scenario.people}
             last = -1.
             wall_deadline = time.monotonic() + max(120., duration * 10 / (drive.real_time_factor if drive else 1.))

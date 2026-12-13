@@ -49,11 +49,17 @@ def assign_people(scenario):
     return assigned
 
 
-def load_scenario(name,crowd_size=4,environment='office',seed=0):
+def load_scenario(name,crowd_size=4,environment='office',seed=0,following=False):
     """Six scenario families. The modern office walks them at a natural pace;
-    the earlier realistic worlds keep their recorded routes (alone adds turns)."""
+    the earlier realistic worlds keep their recorded routes (alone adds turns).
+    ``following`` stages the six families in the modern office for a robot
+    that follows (``following_scenarios``) instead of a stationary observer."""
     from dataclasses import replace
-    from .crowd_scenarios import load_scenario as baseline,Waypoint
+    from .crowd_scenarios import load_scenario as baseline,Waypoint,SCENARIOS
+    if following and name in SCENARIOS:
+        if environment!='modern_office':raise ValueError('following routes require modern_office')
+        from .following_scenarios import load_following_scenario
+        return load_following_scenario(name,crowd_size)
     if name in ('wander','roam'):
         if environment!='modern_office':raise ValueError(f'{name} requires modern_office')
         from .wander_scenario import load_roam_scenario,load_wander_scenario

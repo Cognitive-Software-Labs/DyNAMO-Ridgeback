@@ -31,7 +31,11 @@ In ten repetitions of every scenario in both simulators, all 160 runs succeeded
 with no wrong-follow time and no identity switch, and every metric is reported
 ([results](../leader_following/architecture.md#following-metrics)).
 A duplicate leader track born beside the leader no longer blocks recovery, and
-recovery finds a leader who stopped while unseen.
+recovery finds a leader who stopped while unseen. With `--drive` the six
+scenarios now use following routes, where the leader walks a 35 m loop of the
+office hall and each case happens while the robot follows. One Isaac run of
+each succeeded ([routes](../leader_following/simulation.md#following-routes)).
+The ten-repetition campaign has not been repeated on these routes.
 Open:
 - In `roam` the robot still comes within 0.4–0.9 m of the leader at times.
 - A track lost for more than 3 s takes about 7 s to re-identify.

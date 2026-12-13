@@ -29,6 +29,23 @@ def wait_for_follower(drive, ros, rig, app, dt, timeline, publish_robot):
         time.sleep(dt / drive.real_time_factor)
 
 
+class ChaseCamera:
+    """Viewport camera behind and above the robot; its heading eases toward the robot's."""
+
+    def __init__(self, back=4.5, height=3.2, ahead=2.5, ease=.06):
+        from isaacsim.core.utils.viewports import set_camera_view
+        self.set_view, self.back, self.height, self.ahead, self.ease = set_camera_view, back, height, ahead, ease
+        self.yaw = None
+
+    def update(self, x, y, yaw):
+        if self.yaw is None:
+            self.yaw = yaw
+        self.yaw += self.ease * math.atan2(math.sin(yaw - self.yaw), math.cos(yaw - self.yaw))
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        self.set_view(eye=[x - self.back * c, y - self.back * s, self.height],
+                      target=[x + self.ahead * c, y + self.ahead * s, .8])
+
+
 def run(scenario, duration, output, writer, gui, finish, record=False, scene_profile="baseline", environment=None, render_quality="reference", tuning=None, drive=None):
     """``drive`` (a DriveOptions) lets cmd_vel move the robot; None keeps it stationary."""
     from ridgeback_leader_follow.simulation_performance import RuntimeTuning
@@ -182,6 +199,9 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
             robot_truth.write('stamp,scenario_time,x,y,yaw,cmd_vx,cmd_vy,cmd_wz\n')
         last_command = (0., 0., 0.)
         pace = (dt / drive.real_time_factor) if drive is not None else (dt if gui else 0.)
+        # A driving robot leaves the fixed start view within seconds; the window's
+        # camera then rides behind it, turning with it gently.
+        chase = ChaseCamera() if gui and drive is not None else None
         for index in range(round(duration / dt)):
             tick_start = time.monotonic()
             if not app.is_running():
@@ -197,6 +217,8 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
                     last_command = command
                     rig.set_cmd(*command, now=timeline.get_current_time())
             rig.step(dt, now=timeline.get_current_time())
+            if chase is not None:
+                chase.update(*rig.ground_truth())
             app.update()
             publish_robot()
             # Truth stays on the 0.05 s grid whatever the step size.

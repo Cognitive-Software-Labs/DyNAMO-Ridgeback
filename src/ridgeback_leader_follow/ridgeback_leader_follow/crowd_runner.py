@@ -55,6 +55,14 @@ def run_isaac(scenario, duration, output, writer, gui, finish, record=False, sce
     return run(scenario, duration, output, writer, gui, finish, record, scene_profile, environment, render_quality, tuning, drive)
 
 
+def link_or_copy(source, target):
+    """Hard-link ``source`` (following symlinks) to ``target``; copy across filesystems."""
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend', required=True, choices=('gz', 'isaac'))
@@ -131,7 +139,7 @@ def main(argv=None):
         scenario = load_scenario(args.scenario, args.crowd_size)
     if args.scene_profile == 'realistic':
         from ridgeback_leader_follow.realistic_scene import load_scenario as realistic_scenario
-        scenario=realistic_scenario(args.scenario,args.crowd_size,args.environment,args.seed)
+        scenario=realistic_scenario(args.scenario,args.crowd_size,args.environment,args.seed,following=args.drive)
     if args.demo_cycles:
         if args.scene_profile != 'lab' or args.duration is not None or not 1 <= args.demo_cycles <= 120:
             parser.error('demo-cycles requires lab, 1..120 cycles, and no duration override')
@@ -176,7 +184,9 @@ def main(argv=None):
     os.environ.setdefault('RMW_IMPLEMENTATION', 'rmw_cyclonedds_cpp')
     from ament_index_python.packages import get_package_share_directory, get_package_prefix
     package = Path(get_package_share_directory('ridgeback_leader_follow'))
-    shutil.copytree(package / 'sim', output / 'simulation_inputs')
+    # The 1.2 GB of simulation assets is identical in every run: link, don't copy
+    # (input_sha256 below still records each file's content).
+    shutil.copytree(package / 'sim', output / 'simulation_inputs', copy_function=link_or_copy)
     shutil.copytree(package / 'launch', output / 'launch_inputs')
     library = Path(get_package_prefix('ridgeback_leader_follow')) / 'lib/ridgeback_leader_follow/libCrowdMotion.so'
     if library.is_file():
@@ -202,6 +212,11 @@ def main(argv=None):
             if args.backend == 'gz':
                 # Keep this fixture separate from every other Gazebo session.
                 os.environ['GZ_PARTITION'] = f'leader_follow_{uuid.uuid4().hex}'
+                # Every Gazebo process of a run is on this host. Pinned to loopback,
+                # discovery and service calls avoid the host's other interfaces
+                # (Docker, the robot network), on which multicast can fail and the
+                # crowd start request then goes unanswered.
+                os.environ.setdefault('GZ_IP', '127.0.0.1')
                 run_gazebo(scenario, duration, output, writer, args.gui, args.record, args.scene_profile, args.environment, args.render_quality, tuning, drive)
             else:
                 # Kit has its own argument parser; it must not parse this CLI.

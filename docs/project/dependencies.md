@@ -175,7 +175,7 @@ The maintained mappings are:
 | Dependency checkout | Root patches, in order |
 |---|---|
 | `src/clearpath_simulator` | `patches/clearpath_gz_customizations.patch` |
-| `src/clearpath_common` | `patches/clearpath_realsense_sim_frames.patch`, `patches/clearpath_ust10lx_sim_lidar.patch` |
+| `src/clearpath_common` | `patches/clearpath_realsense_sim_frames.patch`, `patches/clearpath_ust10lx_sim_lidar.patch`, `patches/clearpath_control_switch_timeout.patch` |
 | `src/slam_toolbox` | `patches/slam_toolbox_tf_namespace.patch` |
 | `src/urg_node` | `patches/urg_node_reconnect_recovery.patch` |
 | `src/gz-sim` | `patches/gz_sim_sensors_shutdown.patch` |

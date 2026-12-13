@@ -121,6 +121,35 @@ with an idle animation. Visual changes do not alter the baseline or F3 scenes.
 Commands, asset setup, preview images and validation limits live in
 the [environment reference](environments.md).
 
+### Following routes
+
+The routes above keep people 2–9 m in front of a stationary robot for 20 s,
+so a robot that follows drives only a few metres. With `--drive` in the
+modern office, `following_scenarios.py` stages the same six families for a
+robot that follows. The leader walks a 35 m loop of the open hall: down the
+hall, a drift left, round the far end and back along the other side, then
+stands. Each family's event happens while the robot follows:
+
+| Scenario | Length | What happens on the loop |
+|---|---|---|
+| `leader_alone` | 40 s | Straight legs and three turns |
+| `crossing` | 40 s | A passer-by crosses between robot and leader on the way out, another on the way back |
+| `lookalike_parallel` | 40 s | The double walks 1 m beside the leader, splits off at the drift and stands where the leader passes again on the way back |
+| `lookalike_crossing` | 40 s | The double walks ahead on the other side; their paths cross 2.4 m apart in time, the leader overtakes and the double stands aside |
+| `leader_stop` | 25 s | The leader walks 15 m down the hall and stops among three standing people |
+| `crowd` | 40 s | 2, 4 or 8 bystanders: crossers between robot and leader, an oncoming walker, a pair crossing ahead, an overtaking walker, two standing |
+
+A crosser's route is built from the leader's: at 1.5 m/s they cross the
+leader's path 1.05 m behind where the leader is at that moment, so between the
+leader and a robot following 2.2–2.6 m behind. That leaves about 0.85 m to
+each. Crossing 1.1 m behind at 1.3 m/s, a return-leg crosser passed 0.7 m from
+the robot's centre in Isaac. The leader starts inside the start-up lock's
+30° sector: starting 30.6° off the robot's heading, a leader was skipped and
+their double was locked instead. The return leg keeps 1.6 m from where
+crossers stand by the wall. Everyone keeps at least 0.8 m from everyone else
+and 0.6 m from furniture. The leader never comes within 0.9 m of a simulated
+follower. The F2/F3 recordings and benchmarks keep the stationary routes.
+
 ## Furnished lab demonstration
 
 `--scene-profile lab` selects an additional **Isaac-only** scene: a tiled
@@ -237,7 +266,7 @@ Runs default to `artifacts/leader-following/<unique-run>/`:
 | `sensor_health.json` | Valid message counts, run counts, stamps, image encoding/shape and scan frame/bin information |
 | `camera_info.json` | Camera calibration and optical frame |
 | `frames/` | RGB PNGs, depth NPZs and front/rear scan JSON at 0, 6, 10, 14 and 19 s |
-| `source/`, `simulation_inputs/`, `launch_inputs/` | Preserved Python, native plugin, human assets and launch inputs, including the plugin binary |
+| `source/`, `simulation_inputs/`, `launch_inputs/` | Preserved Python, native plugin, human assets and launch inputs, including the plugin binary; `simulation_inputs/` files are hard links to the installed assets, and `input_sha256` records their content |
 | `setup/`, `package.diff` | Run-local robot configuration/generated state and tracked package diff |
 | `sensors/` | Optional sensor ROS bag |
 | `scene.sdf` / `final_scene.usda` | Generated Gazebo world / final Isaac stage |

@@ -13,6 +13,7 @@ verification procedure that applies to all of them is owned by
 | `slam_toolbox_tf_namespace.patch` | `src/slam_toolbox` | Makes `slam_toolbox` respect namespaced TF remappings | Required by this stack; failure signature in [troubleshooting](../troubleshooting.md) |
 | `clearpath_realsense_sim_frames.patch` | `src/clearpath_common` | `intel_realsense.urdf.xacro` forwards `is_sim` into every supported camera macro as `use_nominal_extrinsics`, and the Gazebo render sensor sits on the model's colour frame | Simulation has no `camera_0_color_optical_frame` TF and mask estimators report `TF_MISS_EXTRINSIC` |
 | `clearpath_ust10lx_sim_lidar.patch` | `src/clearpath_common`, on top of the RealSense patch | Gazebo simulates each `hokuyo_ust` as the UST-10LX: 1081 bins over ±135° at 0.25°, 0.06–10 m at 40 Hz, Gaussian range noise; hardware frames unchanged | Gazebo publishes Clearpath's generic 540 bins at 0.5° with returns out to 25 m |
+| `clearpath_control_switch_timeout.patch` | `src/clearpath_common`, on top of the UST-10LX patch | [Below](#controller-switch-timeout-patch) | |
 | `urg_node_reconnect_recovery.patch` | `src/urg_node` | Closes the failed socket and ignores SIGPIPE so the driver reconnects after a reset session | A Hokuyo stays locked out until the sensor service restarts; see [troubleshooting](../troubleshooting.md#hokuyo-drivers-stuck-reconnecting) |
 | `gz_sim_sensors_shutdown.patch` | `src/gz-sim` | [Below](#gazebo-sensors-shutdown-patch) | |
 | `ros_gz_bridge_shutdown.patch` | `src/ros_gz` | [Below](#ros_gz-shutdown-patch) | |
@@ -402,6 +403,46 @@ from the checker's `PATCHES` list, reverse the patch in `src/clearpath_common`
 (`git -C src/clearpath_common apply -R "$PWD/patches/clearpath_ust10lx_sim_lidar.patch"`
 from the workspace root),
 and restore this change's test, contract and documentation edits as one set.
+
+## Controller switch timeout patch
+
+`patches/clearpath_control_switch_timeout.patch` is the third
+[stacked patch](dependencies.md#stacked-patches) on `src/clearpath_common`. It
+applies after the RealSense and UST-10LX patches and touches only
+`clearpath_control/launch/control.launch.py`.
+
+### Defect
+
+Each controller `spawner` asks the controller manager to activate its
+controllers and waits 5 s, the default `--switch-timeout`, for the switch. The
+switch completes on a control-loop update. On 2026-12-13, with the shared host
+at a load average of about 38–40, two Gazebo runs in a row logged
+`Switch controller timed out after 5 seconds!` and
+`Failed to activate controller : joint_state_broadcaster`. Each spawner then
+exited with `platform_velocity_controller` inactive. The follow stack sent
+about 170 velocity commands per run, and the robot did not move.
+
+### Change
+
+Both spawners in the launch file (the simulation-only per-controller spawners
+and the joint-state/platform spawner) pass `--switch-timeout 30`. A switch that
+completes within 5 s is unaffected; only a slow one is waited for longer.
+
+### Build and loading proof
+
+`--symlink-install` links the launch file into
+`install/clearpath_control/share/clearpath_control/launch/`, so the edit is
+live without a rebuild; on a copy install, rebuild `clearpath_control`. The
+generated `platform-service` launch includes it. In a run's `simulator.log`,
+the spawner command lines carry `--switch-timeout 30`.
+
+### Coupling and rollback
+
+Hardware uses the same launch file. There it only lengthens how long a failing
+activation is waited for before the spawner gives up. To roll back, remove the
+entry from the checker's `PATCHES` list, reverse the patch
+(`git -C src/clearpath_common apply -R "$PWD/patches/clearpath_control_switch_timeout.patch"`
+from the workspace root), and restore this change's documentation edits.
 
 ## Archived evidence
 

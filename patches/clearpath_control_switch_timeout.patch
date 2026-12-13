@@ -1,0 +1,35 @@
+diff --git a/clearpath_control/launch/control.launch.py b/clearpath_control/launch/control.launch.py
+index 04f403f..0b7d4c1 100644
+--- a/clearpath_control/launch/control.launch.py
++++ b/clearpath_control/launch/control.launch.py
+@@ -86,6 +86,12 @@ def launch_setup(context, *args, **kwargs):
+     # system-wide file lock is acquired only once.
+     controller_names = ['joint_state_broadcaster', 'platform_velocity_controller']
+
++    # A controller switch completes on a control-loop update. A simulator slowed
++    # by host load can take longer than the spawner's default 5 s, and the
++    # spawner then exits with the platform controller inactive, so the robot
++    # ignores every velocity command. Wait up to 30 s instead.
++    switch_timeout = ['--switch-timeout', '30']
++
+     # If Simulation, Add All Listed Controllers
+     for namespace in context_control:
+         for controller in context_control[namespace]:
+@@ -97,7 +103,7 @@ def launch_setup(context, *args, **kwargs):
+                 name=controller,
+                 package='controller_manager',
+                 executable='spawner',
+-                arguments=['--controller-manager-timeout', '60', controller],
++                arguments=['--controller-manager-timeout', '60', *switch_timeout, controller],
+                 output='screen',
+                 additional_env={'ROS_SUPER_CLIENT': 'True'},
+                 condition=IfCondition(use_sim_time),
+@@ -106,7 +112,7 @@ def launch_setup(context, *args, **kwargs):
+     controllers.append(Node(
+         package='controller_manager',
+         executable='spawner',
+-        arguments=['--controller-manager-timeout', '60'] + controller_names,
++        arguments=['--controller-manager-timeout', '60', *switch_timeout] + controller_names,
+         output='screen',
+         additional_env={'ROS_SUPER_CLIENT': 'True'},
+     ))

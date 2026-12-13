@@ -336,7 +336,12 @@ tools/run_leader_follow_sim --backend isaac --scenario crowd --gui
 ```
 
 `--backend gz`, `--scenario NAME`, `--seed N`, `--output DIR` and other
-`crowd_runner` options pass through. `--rviz` opens RViz with
+`crowd_runner` options pass through. The six plan scenarios then use the
+[following routes](simulation.md#following-routes), where the leader walks a
+35 m loop of the hall. With `--gui` the simulator window's camera rides
+behind the robot: Isaac eases its heading toward the robot's, and Gazebo uses
+the GUI's follow mode. Each run links the 1.2 GB of simulation assets into
+its folder instead of copying them. `--rviz` opens RViz with
 `rviz/follow.rviz`: the leader and tracked people from `follow_markers`
 (leader green while `LOCKED`, amber `UNCERTAIN`, red `LOST`), the global and
 MPPI plans, the follow goal, both costmaps, predicted bystanders, the lidar
@@ -423,8 +428,26 @@ up to 5.4 s per run (2.9 s before), and the `crowd-4` median distance error
 rose from 1.25 to 1.89 m. The other scenarios publish almost no escapes and
 were not rerun.
 
-Under heavy host load, Clearpath's Gazebo controller spawner can time out
-(5 s), leaving the robot unable to move.
+On the [following routes](simulation.md#following-routes), where the leader
+walks a 35 m loop of the hall, one Isaac run of each scenario (crowds of 2, 4
+and 8) succeeded on 2026-12-13 with no wrong-follow time and no identity
+switch. The robot drove 29–36 m behind the leader (15 m in `leader_stop`) and
+was on the leader 98.2–99.9% of the time. Losses lasted at most 0.33 s, and
+the robot ended 1.2–1.6 m behind the stopped leader. No bystander came closer
+than 0.89 m. The look-alike crossing kept the leader as the two crossed paths.
+That scenario first failed only because the leader started outside the
+start-up lock's sector. The earlier campaigns used the stationary-observer
+routes.
+
+Under heavy host load, Clearpath's Gazebo controller spawner used to time out
+after 5 s, leaving the robot unable to move. It now waits up to 30 s
+([patch](../project/dependency_patches.md#controller-switch-timeout-patch)).
+Gazebo runs pin Gazebo transport to loopback (`GZ_IP=127.0.0.1` unless the
+caller sets it). Left to all of the host's interfaces, discovery logged
+`Exception sending a multicast message: Network is unreachable`, and the crowd
+start request went unanswered five times in a row. On the following routes, a
+Gazebo crowd-8 run then succeeded with no wrong-follow time: the robot drove
+29 m and stayed 1.21 m or more from every bystander.
 
 ## Crowd simulation
 
