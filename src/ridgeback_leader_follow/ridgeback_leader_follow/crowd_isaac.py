@@ -30,20 +30,42 @@ def wait_for_follower(drive, ros, rig, app, dt, timeline, publish_robot):
 
 
 class ChaseCamera:
-    """Viewport camera behind and above the robot; its heading eases toward the robot's."""
+    """Viewport camera behind and above the robot; its heading eases toward the robot's.
 
-    def __init__(self, back=4.5, height=3.2, ahead=2.5, ease=.06):
-        from isaacsim.core.utils.viewports import set_camera_view
-        self.set_view, self.back, self.height, self.ahead, self.ease = set_camera_view, back, height, ahead, ease
+    ``room`` (x0, x1, y0, y1, ceiling) keeps the eye inside the walls and under
+    the ceiling: from above the slab the view is a white sheet, and at either end
+    of the hall a camera 4.5 m behind the robot would otherwise sit outside a wall.
+    """
+
+    def __init__(self, back=4.5, height=2.4, ahead=2.5, ease=.06, room=None, set_view=None):
+        if set_view is None:
+            from isaacsim.core.utils.viewports import set_camera_view as set_view
+        self.set_view, self.back, self.ahead, self.ease, self.room = set_view, back, ahead, ease, room
+        self.height = min(height, room[4] - .5) if room else height
         self.yaw = None
+
+    def eye(self, x, y):
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        ex, ey = x - self.back * c, y - self.back * s
+        if self.room:
+            x0, x1, y0, y1, _ = self.room
+            ex, ey = min(max(ex, x0 + .4), x1 - .4), min(max(ey, y0 + .4), y1 - .4)
+        return [ex, ey, self.height]
 
     def update(self, x, y, yaw):
         if self.yaw is None:
             self.yaw = yaw
         self.yaw += self.ease * math.atan2(math.sin(yaw - self.yaw), math.cos(yaw - self.yaw))
         c, s = math.cos(self.yaw), math.sin(self.yaw)
-        self.set_view(eye=[x - self.back * c, y - self.back * s, self.height],
-                      target=[x + self.ahead * c, y + self.ahead * s, .8])
+        self.set_view(eye=self.eye(x, y), target=[x + self.ahead * c, y + self.ahead * s, .8])
+
+
+def chase_room(scene_profile, environment):
+    """The room the chase camera must stay inside, or None when unknown."""
+    if scene_profile == 'realistic' and (environment or 'modern_office') == 'modern_office':
+        from ridgeback_leader_follow.realistic_layout import CEILING, X0, X1, Y0, Y1
+        return X0, X1, Y0, Y1, CEILING
+    return None
 
 
 def run(scenario, duration, output, writer, gui, finish, record=False, scene_profile="baseline", environment=None, render_quality="reference", tuning=None, drive=None):
@@ -201,7 +223,7 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
         pace = (dt / drive.real_time_factor) if drive is not None else (dt if gui else 0.)
         # A driving robot leaves the fixed start view within seconds; the window's
         # camera then rides behind it, turning with it gently.
-        chase = ChaseCamera() if gui and drive is not None else None
+        chase = ChaseCamera(room=chase_room(scene_profile, environment)) if gui and drive is not None else None
         for index in range(round(duration / dt)):
             tick_start = time.monotonic()
             if not app.is_running():

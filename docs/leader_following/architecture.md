@@ -339,8 +339,10 @@ tools/run_leader_follow_sim --backend isaac --scenario crowd --gui
 `crowd_runner` options pass through. The six plan scenarios then use the
 [following routes](simulation.md#following-routes), where the leader walks a
 35 m loop of the hall. With `--gui` the simulator window's camera rides
-behind the robot: Isaac eases its heading toward the robot's, and Gazebo uses
-the GUI's follow mode. Each run links the 1.2 GB of simulation assets into
+behind the robot: Isaac eases its heading toward the robot's and, in the
+modern office, keeps the eye at 2.4 m, under the 3.0 m ceiling, and inside the
+walls (above the slab the view was a white sheet); Gazebo uses the GUI's
+follow mode. Each run links the 1.2 GB of simulation assets into
 its folder instead of copying them. `--rviz` opens RViz with
 `rviz/follow.rviz`: the leader and tracked people from `follow_markers`
 (leader green while `LOCKED`, amber `UNCERTAIN`, red `LOST`), the global and

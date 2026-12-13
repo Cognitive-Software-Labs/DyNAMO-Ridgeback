@@ -108,3 +108,25 @@ def test_run_assets_are_linked_not_copied(tmp_path):
     source.write_bytes(b'x' * 100)
     link_or_copy(source, tmp_path / 'linked.bin')
     assert (tmp_path / 'linked.bin').stat().st_ino == source.stat().st_ino
+
+
+@pytest.mark.parametrize('name', ['leader_alone', 'leader_stop'])
+def test_the_chase_camera_stays_under_the_ceiling_and_inside_the_walls(name):
+    # The office slab starts at 3.0 m; a 3.2 m eye showed only its white top, and
+    # 4.5 m behind a robot at the start or the east end lies outside a wall.
+    from ridgeback_leader_follow.crowd_isaac import ChaseCamera, chase_room
+    from ridgeback_leader_follow.realistic_layout import CEILING, X0, X1, Y0, Y1
+    assert chase_room('realistic', None) == (X0, X1, Y0, Y1, CEILING)
+    assert chase_room('lab', None) is None
+    views = []
+    camera = ChaseCamera(room=chase_room('realistic', 'modern_office'),
+                         set_view=lambda eye, target: views.append(eye))
+    leader = load_following_scenario(name).people[0]
+    camera.update(0., 0., 0.)                       # the robot's start pose
+    for t in np.arange(2., 40., .1):                # then about 2 m behind the leader
+        (x, y), direction = leader_pose(leader, t - 2.)
+        camera.update(x, y, math.atan2(direction[1], direction[0]))
+    eyes = np.array(views)
+    assert eyes[:, 2].max() < CEILING - .4
+    assert X0 < eyes[:, 0].min() and eyes[:, 0].max() < X1
+    assert Y0 < eyes[:, 1].min() and eyes[:, 1].max() < Y1
