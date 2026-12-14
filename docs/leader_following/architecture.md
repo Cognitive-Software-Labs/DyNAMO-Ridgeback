@@ -384,6 +384,10 @@ scenarios, with crowds of 2, 4 and 8, in both simulators, ten repetitions
 each, one after another. It retries a run whose simulator failed or whose
 Gazebo controller spawner timed out, keeps finished runs so an interrupted
 campaign resumes, and writes `metrics.json` and `metrics.md`.
+`tools/leader_follow_results_page` gathers the archived F2/F3 candidate
+tables, this campaign, the adopted escape-hold repeats and every
+following-route run into one self-contained page,
+`artifacts/leader-following/results.html`.
 
 Scripted walkers do not avoid the robot, so a stopped robot can still be
 walked into. A lock lost for more than 3 s recovers only through appearance
