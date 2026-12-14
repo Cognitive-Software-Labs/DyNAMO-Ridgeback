@@ -304,8 +304,10 @@ NAV = ''.join(f'<a href="#{i}">{t}</a>' for i, t in (('plan', 'Plan'), ('f2', 'F
 CSS = """
 :root{--surface:#ffffff;--page:#f6f6f4;--ink:#191919;--ink2:#666666;--line:#e3e3df;--bar:#257de0;--bartrack:#e8eef7;
 --good:#0aac23;--goodink:#006c10;--warn:#fbb315;--warnink:#8a5a00;--sel:#f0f6ff;--look:#fff8e8}
-@media (prefers-color-scheme:dark){:root{--surface:#191919;--page:#111111;--ink:#efefef;--ink2:#9c9c9c;--line:#2e2e2e;
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--surface:#191919;--page:#111111;--ink:#efefef;--ink2:#9c9c9c;--line:#2e2e2e;
 --bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416}}
+:root[data-theme=dark]{--surface:#191919;--page:#111111;--ink:#efefef;--ink2:#9c9c9c;--line:#2e2e2e;
+--bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416}
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:32px 24px 8px;max-width:1240px;margin:auto}header .kicker{color:var(--ink2);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 h1{font-size:32px;margin:4px 0 6px}header p{color:var(--ink2);max-width:860px;margin:0}
@@ -333,7 +335,7 @@ code{font-size:12.5px;background:var(--bartrack);padding:1px 5px;border-radius:4
 footer{color:var(--ink2);font-size:12px;text-align:center;padding-bottom:30px}
 """
 page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Leader following — results</title><style>{CSS}</style></head><body>
+<title>Leader following — results</title><meta name="claude:search" content="Results report for a mobile robot that follows one person through a crowd in simulation. Tables compare person detectors, trackers and re-identification models, then list every following run with success, time on the leader, wrong-follow time and clearances. Reads like a benchmark scorecard with inline bars."><style>{CSS}</style></head><body>
 <header><div class="kicker">DyNAMO-Ridgeback · leader following in crowds</div><h1>Results so far: F2 tracking, F3 recognition, F4 following</h1>
 <p>Every number below is read from the saved run files and archived records listed under Sources. Hover a bar for its value. Orange marks a bystander pass under 0.5 m; yellow rows are the look-alike cases.</p></header>
 <nav><div>{NAV}</div></nav><main>{''.join(S)}</main>
