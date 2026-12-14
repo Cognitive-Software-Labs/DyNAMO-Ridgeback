@@ -293,7 +293,14 @@ two lidar points, so a person's legs register. Exploration
 configuration is unchanged. In both simulators `--drive` lets the crowd
 runner move the robot from `cmd_vel`, paces simulation to
 `--real-time-factor` (default 0.5, so perception keeps up) and holds people at
-their start poses until the follow stack publishes. It also writes
+their start poses until the follow stack publishes. The factor is an upper
+bound: Isaac writes the achieved one to `pacing.json`. On 2026-12-14 the
+modern office reached only 0.54–0.57 headless when 1.0 was asked for, with
+performance rendering too, so perception still had about twice its real-time
+budget. Isaac's sensors are ideal unless
+`--sensor-noise realistic` is given: it publishes D455 depth with disparity
+noise instead of geometric depth and lets odometry drift with the production
+Isaac model (σ 0.01 m and 0.4° per √m travelled). It also writes
 `robot_truth.csv` from simulator truth: the Isaac rig pose, or the Gazebo
 `r100_0001/robot` model pose. Gazebo's odometry topic is
 `platform/odom/filtered`; pass `odom_topic:=platform/odom/filtered` to the

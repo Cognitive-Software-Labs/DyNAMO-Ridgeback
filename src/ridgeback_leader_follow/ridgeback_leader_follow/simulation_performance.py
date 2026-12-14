@@ -42,14 +42,30 @@ class RuntimeTuning:
 
 @dataclass(frozen=True)
 class DriveOptions:
-    """Closed-loop runs: consume cmd_vel, pace simulation to ``real_time_factor``."""
+    """Closed-loop runs: consume cmd_vel, pace simulation to ``real_time_factor``.
+
+    ``sensor_noise`` 'realistic' (Isaac) publishes D455 depth with disparity
+    noise instead of ideal geometric depth and lets odometry drift with the
+    production Isaac model (scale 1); 'off' keeps both perfect.
+    """
     real_time_factor: float = .5
     startup_timeout: float = 300.
     settle_seconds: float = 3.
+    sensor_noise: str = 'off'
 
     def __post_init__(self):
         if not 0 < self.real_time_factor <= 2:
             raise ValueError('real_time_factor must be in (0, 2]')
+        if self.sensor_noise not in ('off', 'realistic'):
+            raise ValueError("sensor_noise must be 'off' or 'realistic'")
+
+    @property
+    def depth_fidelity(self):
+        return 'd455' if self.sensor_noise == 'realistic' else 'ideal'
+
+    @property
+    def odom_noise(self):
+        return 1. if self.sensor_noise == 'realistic' else 0.
 
 
 def resolve_tuning(profile='reference',human_detail=None,sensor_quality=None,collision_quality=None,isaac_step_hz=None):

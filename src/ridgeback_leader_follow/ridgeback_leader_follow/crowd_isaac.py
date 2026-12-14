@@ -102,6 +102,17 @@ class LeaderMarker:
                 line.color = self.color(*rgba)
 
 
+def write_pacing(output, scene_seconds, wall_seconds, drive):
+    """``pacing.json``: requested and achieved simulated seconds per wall second."""
+    import json
+    record = {'scene_s': round(scene_seconds, 3), 'wall_s': round(wall_seconds, 3),
+              'requested_real_time_factor': drive.real_time_factor,
+              'achieved_real_time_factor': round(scene_seconds / wall_seconds, 3) if wall_seconds > 0 else None,
+              'sensor_noise': drive.sensor_noise}
+    (output / 'pacing.json').write_text(json.dumps(record, indent=2) + '\n')
+    return record
+
+
 def chase_room(scene_profile, environment):
     """The room the chase camera must stay inside, or None when unknown."""
     if scene_profile == 'realistic' and (environment or 'modern_office') == 'modern_office':
@@ -203,9 +214,9 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
         monitor = SensorEvidence(output, record=record)
         attach_lidars(stage, '/ridgeback', 'r100_0001')
         _, depth_handle = attach_camera(stage, '/ridgeback', 'r100_0001',
-                                         '640x480', 'ideal', depth_sink=ros.publish_d455_depth,
+                                         '640x480', drive.depth_fidelity if drive else 'ideal', depth_sink=ros.publish_d455_depth,
                                          profile_override=tuning.camera_profile(),publish_points=not tuning.reduced_sensors)
-        rig = RidgebackRig(root, odom_noise=0., seed=0)
+        rig = RidgebackRig(root, odom_noise=drive.odom_noise if drive else 0., seed=0)
         # One render per step. The realistic profile's RTX office makes each
         # render costly, so it steps at the camera's 30 Hz instead of 40 Hz:
         # about a third more scene time per second of wall time. Baseline and
@@ -270,6 +281,7 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
         # camera then rides behind it, turning with it gently.
         chase = ChaseCamera(room=chase_room(scene_profile, environment)) if gui and drive is not None else None
         marker = LeaderMarker(ros.node) if chase is not None else None
+        scene_wall_start = time.monotonic()
         for index in range(round(duration / dt)):
             tick_start = time.monotonic()
             if not app.is_running():
@@ -310,6 +322,11 @@ def run(scenario, duration, output, writer, gui, finish, record=False, scene_pro
                 time.sleep(max(0., pace - (time.monotonic() - tick_start)))
         if robot_truth is not None:
             robot_truth.close()
+        if drive is not None:
+            # The requested factor is an upper bound: a slow render keeps the
+            # scene behind wall time, which gives perception extra time per
+            # simulated second. Record what the run achieved.
+            write_pacing(output, duration, time.monotonic() - scene_wall_start, drive)
         stage.GetRootLayer().Export(str(output / 'final_scene.usda'))
     except BaseException as exc:
         error = exc

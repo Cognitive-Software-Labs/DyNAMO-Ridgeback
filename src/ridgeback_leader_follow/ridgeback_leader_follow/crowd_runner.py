@@ -90,6 +90,8 @@ def main(argv=None):
                              'people wait at their start poses until a follow stack publishes')
     parser.add_argument('--real-time-factor', type=float, default=.5,
                         help='With --drive: simulated seconds per wall second (perception must keep up)')
+    parser.add_argument('--sensor-noise', choices=('off', 'realistic'), default='off',
+                        help='With --drive on Isaac: realistic adds D455 depth noise and odometry drift')
     parser.add_argument('--gui', action='store_true', help='Open a simulator window')
     parser.add_argument('--crowd-size', type=int, choices=CROWD_SIZES, default=4)
     parser.add_argument('--record', action='store_true', help='Record sensor topics to a ROS bag')
@@ -100,9 +102,11 @@ def main(argv=None):
     if args.drive:
         from ridgeback_leader_follow.simulation_performance import DriveOptions
         try:
-            drive = DriveOptions(real_time_factor=args.real_time_factor)
+            drive = DriveOptions(real_time_factor=args.real_time_factor, sensor_noise=args.sensor_noise)
         except ValueError as error:
             parser.error(str(error))
+    if args.sensor_noise != 'off' and (drive is None or args.backend != 'isaac'):
+        parser.error('--sensor-noise requires --drive and --backend isaac')
     if args.isaac_step_hz is not None and args.backend != 'isaac':
         parser.error('--isaac-step-hz requires --backend isaac')
     tuning=resolve_tuning(args.performance_profile,args.human_detail,args.sensor_quality,args.collision_quality,args.isaac_step_hz)
