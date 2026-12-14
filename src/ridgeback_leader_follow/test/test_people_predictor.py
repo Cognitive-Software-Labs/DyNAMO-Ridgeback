@@ -231,7 +231,11 @@ def test_no_escape_when_a_forward_speed_keeps_clear(robot_velocity, walker):
 # (20261214-hard-isaac-crowd-8): every faster speed brushes them sooner, so
 # scoring them held the limit at min_speed for good.
 STANDING = (1.1, .45, 0., 0.)
-AROUND = [(0., 0.), (.5, -.2), (1.1, -.4), (1.7, -.2), (2.5, 0.), (6., 0.)]   # Nav2 routing around them
+AROUND = [(0., 0.), (.5, -.35), (1.1, -.6), (1.7, -.35), (2.5, 0.), (6., 0.)]  # Nav2 routing about 1 m around them
+# NavFn's plan around someone marked only with body_radius: 0.7 m from their
+# centre. The robot stopped 0.74 m from them and the stop zone held it for the
+# last 12 s (20261214-fix-isaac-crowd-8).
+TIGHT = [(0., 0.), (.5, -.1), (1.1, -.25), (1.7, -.1), (2.5, 0.), (6., 0.)]
 THROUGH = [(x * .1, 0.) for x in range(60)]                                     # a plan that ignores them
 
 
@@ -269,3 +273,45 @@ def test_distance_to_path():
     assert distance_to_path((1., 1.), [(0., 0.), (2., 0.)]) == pytest.approx(1.)
     assert distance_to_path((3., 0.), [(0., 0.), (2., 0.)]) == pytest.approx(1.)
     assert distance_to_path((0., 1.), [(0., 0.)]) == pytest.approx(1.)
+
+
+def test_a_plan_that_brushes_a_standing_person_does_not_exempt_them():
+    assert distance_to_path(STANDING[:2], AROUND) >= S.plan_clearance
+    assert distance_to_path(STANDING[:2], TIGHT) == pytest.approx(.7, abs=.03)
+    assert limiting_people([STANDING], (0., 0.), TIGHT, S) == [STANDING]
+
+
+def test_standing_people_get_a_wide_ring_and_walkers_do_not():
+    walker, standing = (0., 0., 1., 0.), (5., 0., 0., 0.)
+    far = [math.hypot(x - 5., y) for x, y in obstacle_points([standing], S)]
+    assert max(far) == pytest.approx(S.standing_radius)
+    ring = sorted(math.atan2(y, x - 5.) for x, y in obstacle_points([standing], S)
+                  if math.hypot(x - 5., y) == pytest.approx(S.standing_radius))
+    gaps = [b - a for a, b in zip(ring, ring[1:])] + [ring[0] + 2 * math.pi - ring[-1]]
+    assert max(gaps) * S.standing_radius <= .1          # no gap the costmap could plan through
+    assert max(math.hypot(*p) for p in obstacle_points([walker], S)) == pytest.approx(S.body_radius)
+
+
+def test_the_standing_ring_never_covers_the_robot():
+    beside = (0.95, .46, 0., 0.)     # where the walker stopped in 20261214-hard-isaac-crowd-8
+    points = obstacle_points([beside], S, robot=(0., 0.))
+    ring = [p for p in points if math.hypot(p[0] - beside[0], p[1] - beside[1]) > S.body_radius + 1e-6]
+    assert ring and min(math.hypot(*p) for p in ring) >= S.standing_keep_out
+    assert len(ring) < len([p for p in obstacle_points([beside], S)
+                            if math.hypot(p[0] - beside[0], p[1] - beside[1]) > S.body_radius + 1e-6])
+
+
+def test_standing_settings_match_the_nav2_stop_zone_and_footprint():
+    """Plans keep a standing person beyond plan_clearance, which keeps their legs out of the stop zone."""
+    import json
+    import pathlib
+    import yaml
+    config = yaml.safe_load((pathlib.Path(__file__).parents[1] / 'config' / 'follow_nav2_params.yaml').read_text())
+    zone = json.loads(config['collision_monitor']['ros__parameters']['StopZone']['points'])
+    footprint = json.loads(config['local_costmap']['local_costmap']['ros__parameters']['footprint'])
+    half_width = max(abs(y) for _, y in zone)
+    legs = .2
+    assert S.plan_clearance >= half_width + legs
+    robot_half_width = max(abs(y) for _, y in footprint)
+    assert S.standing_radius + robot_half_width >= S.plan_clearance
+    assert S.standing_keep_out >= max(math.hypot(*p) for p in footprint)

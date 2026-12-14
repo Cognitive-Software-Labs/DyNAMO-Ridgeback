@@ -33,6 +33,16 @@ A person standing still (``still_speed``) whom Nav2's latest plan
 already routes the robot around them, and slowing does not widen a gap that
 does not change. Scoring them let the robot crawl forever beside someone who
 stopped 1 m ahead and 0.45 m aside: every faster speed brushed them sooner.
+
+That exemption is only safe if the plan keeps them outside the collision
+monitor's stop zone, which reaches 0.65 m to each side of the robot's centre.
+A person marked with ``body_radius`` lets NavFn pass 0.7 m from their centre
+(the 0.3 m disc plus the robot's 0.4 m half-width), close enough for their legs
+to trip that zone and hold the robot for good. A standing person is therefore
+marked with ``standing_radius`` instead, so plans keep about 1 m from them, and
+``plan_clearance`` only exempts them when the plan actually does. The wider
+ring is left out within ``standing_keep_out`` of the robot, so someone who
+stops right beside it never covers the robot's own footprint.
 """
 from __future__ import annotations
 
@@ -68,7 +78,11 @@ class PredictionSettings:
     escape_lateral: float = .5   # sideways (robot-frame y) escape speed limit (m/s)
     escape_cost: float = .05     # score per m/s of escape speed, to prefer the gentlest escape
     still_speed: float = .2      # speed (m/s) below which a person counts as standing
-    plan_clearance: float = .6   # distance from the plan beyond which a standing person does not limit speed
+    plan_clearance: float = .95  # distance from the plan beyond which a standing person does not limit speed:
+                                 # stop-zone half-width 0.65 + legs 0.2 + 0.1 margin
+    standing_radius: float = .6  # metres marked around a standing person: with the robot's 0.4 m half-width,
+                                 # plans keep 1 m from their centre, beyond plan_clearance
+    standing_keep_out: float = .7  # robot distance within which the standing ring is not marked
     plan_offset: float = 1.      # robot distance from the plan beyond which the plan is not trusted
     clear_radius: float = 7.     # ring radius that clears the previous prediction
     clear_points: int = 900
@@ -82,6 +96,7 @@ class PredictionSettings:
                 and self.escape_speeds and all(v > 0 for v in self.escape_speeds)
                 and self.escape_directions >= 4 and self.escape_lateral > 0 and 0 <= self.mark_horizon and self.mark_step > 0
                 and self.still_speed >= 0 and self.plan_clearance >= 0 and self.plan_offset > 0
+                and self.standing_radius >= self.body_radius and self.standing_keep_out >= 0
                 and self.body_radius > 0 and self.clear_radius > 0 and self.clear_points >= 8):
             raise ValueError('invalid people prediction settings')
 
@@ -320,19 +335,35 @@ def limiting_people(people: Iterable[Person2D], robot: Tuple[float, float],
             or distance_to_path((p[0], p[1]), ahead) < settings.plan_clearance]
 
 
-def obstacle_points(people: Iterable[Person2D], settings: PredictionSettings) -> List[Tuple[float, float]]:
-    """Body discs at each person's current and predicted positions (global frame)."""
+STANDING_RING_SPACING = .08   # metres between points of the standing ring: under two 0.05 m costmap cells
+
+
+def obstacle_points(people: Iterable[Person2D], settings: PredictionSettings,
+                    robot: Optional[Tuple[float, float]] = None) -> List[Tuple[float, float]]:
+    """Body discs at each person's current and predicted positions (global frame).
+
+    A person standing still (below ``still_speed``) also gets a ring at
+    ``standing_radius``, except its points within ``standing_keep_out`` of
+    ``robot``.
+    """
     points = []
     steps = int(round(settings.mark_horizon / settings.mark_step))
+    count = max(12, math.ceil(2 * math.pi * settings.standing_radius / STANDING_RING_SPACING))
     for x, y, vx, vy in people:
         for k in range(steps + 1):
             t = k * settings.mark_step
             cx, cy = x + vx * t, y + vy * t
             points.append((cx, cy))
-            for ring, count in ((settings.body_radius / 2, 6), (settings.body_radius, 12)):
-                for i in range(count):
-                    a = 2 * math.pi * i / count
+            for ring, n in ((settings.body_radius / 2, 6), (settings.body_radius, 12)):
+                for i in range(n):
+                    a = 2 * math.pi * i / n
                     points.append((cx + ring * math.cos(a), cy + ring * math.sin(a)))
+        if math.hypot(vx, vy) < settings.still_speed and settings.standing_radius > settings.body_radius:
+            for i in range(count):
+                a = 2 * math.pi * i / count
+                px, py = x + settings.standing_radius * math.cos(a), y + settings.standing_radius * math.sin(a)
+                if robot is None or math.hypot(px - robot[0], py - robot[1]) >= settings.standing_keep_out:
+                    points.append((px, py))
     return points
 
 
@@ -490,7 +521,7 @@ def main():
             self.escape.publish(escape)
             # Points to the robot frame: the obstacle layer raytraces from the cloud's origin.
             local = []
-            for gx, gy in obstacle_points(people, self.settings):
+            for gx, gy in obstacle_points(people, self.settings, (t.x, t.y)):
                 dx, dy = gx - t.x, gy - t.y
                 local.append((c * dx + s * dy, -s * dx + c * dy))
             cloud = PointCloud2()

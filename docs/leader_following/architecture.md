@@ -260,18 +260,29 @@ everyone else it publishes:
 The speed limit and the escape leave out a person standing still (under
 `still_speed`, 0.2 m/s) when Nav2's latest plan (`plan`, at most
 `plan_max_age` old and passing within `plan_offset`, 1 m, of the robot) stays
-`plan_clearance` (0.6 m) or more from them over its next `max_speed` ×
-`horizon` metres. The costmap still marks them, so the planner keeps routing
-around them; NavFn treats inscribed cost as an obstacle, which keeps such a
-plan about 0.7 m from their centre, while a plan that runs into someone the
-costmap has not yet marked passes much closer. Slowing does not widen the gap
-to someone who stays put, only delays it. With noisy Isaac sensors
-(2026-12-14) a walker stopped 0.95 m ahead and 0.46 m beside a stopped robot.
-Every faster speed brushed them sooner, so the limit stayed at 0.05 m/s for
-the last 9 s of crowd-8 and the run ended 7.1 m behind the leader. Scoring
-along a plan that passes 1.1 m from them still chose the crawl, because the
-discount for later approaches favours putting off an approach that cannot be
-avoided. Without a plan, everyone counts as before.
+`plan_clearance` (0.95 m) or more from them over its next `max_speed` ×
+`horizon` metres. Slowing does not widen the gap to someone who stays put,
+only delays it. With noisy Isaac sensors (2026-12-14) a walker stopped 0.95 m
+ahead and 0.46 m beside a stopped robot. Every faster speed brushed them
+sooner, so the limit stayed at 0.05 m/s for the last 9 s of crowd-8 and the run
+ended 7.1 m behind the leader. Scoring along a plan that passes 1.1 m from them
+still chose the crawl, because the discount for later approaches favours
+putting off an approach that cannot be avoided. Without a plan, everyone
+counts as before.
+
+The exemption is safe only because the plan keeps a standing person out of
+the collision monitor's stop zone, which reaches 0.65 m to each side of the
+robot's centre; their legs add about 0.2 m. Marked with `body_radius` alone
+(0.3 m), a person lets NavFn, which treats inscribed cost as an obstacle,
+plan 0.7 m from their centre: the 0.3 m disc plus the robot's 0.4 m
+half-width. A first version exempted at 0.6 m; the robot then drove to 0.74 m
+from a standing walker and the stop zone held it for the last 12 s of
+an ideal-sensor crowd-8. A standing person is therefore also marked with a
+ring at `standing_radius` (0.6 m), so plans keep about 1 m from their centre,
+beyond `plan_clearance`. The ring's points within `standing_keep_out` (0.7 m)
+of the robot are left out, so someone who stops right beside the robot never
+covers its footprint. A test reads the stop zone and footprint from
+`follow_nav2_params.yaml` and checks these settings against them.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -284,8 +295,8 @@ avoided. Without a plan, everyone counts as before.
 | `escape_hold` | `0.5` | Seconds after an escape during which the speed limit is scored along the heading |
 | `plan_topic`, `plan_max_age` | `plan`, `1.0` | Nav2's plan, and its oldest usable age (s) relative to the people message |
 
-The standing-person settings `still_speed`, `plan_clearance` and
-`plan_offset` and the escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
+The standing-person settings `still_speed`, `plan_clearance`, `plan_offset`,
+`standing_radius` and `standing_keep_out` and the escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
 `escape_release` (0.15), `escape_switch` (0.05), `escape_keep` (0),
 `escape_speeds` (0.3, 0.5, 0.8 m/s), `escape_directions` (12),
 `escape_lateral` (0.5 m/s) and `escape_cost` (0.05 per m/s) are

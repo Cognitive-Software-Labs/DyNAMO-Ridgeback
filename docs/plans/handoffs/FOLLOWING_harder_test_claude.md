@@ -113,15 +113,43 @@ requested, and performance rendering did not help (0.546). Perception
 therefore still had close to twice its real-time budget; the remaining gap to
 the robot is compute timing, not sensor noise.
 
+## Update 13:05 — standing-person fix: wider ring for standing people (first session)
+
+Cause of the regression above: the costmap marks each person with a 0.3 m
+disc, and NavFn keeps the robot's centre only its 0.4 m half-width beyond it,
+so plans may pass 0.7 m from a person's centre. The collision monitor's stop
+zone reaches 0.65 m to each side, and legs add about 0.2 m, so a person passed
+at 0.7 m trips it.
+
+Fix in `people_predictor.py`: a person standing still also gets a ring at
+`standing_radius` 0.6 m in `leader_follow/people_obstacles`, so plans keep
+about 1 m from them; `plan_clearance` is now 0.95 m, so they are exempt from
+the speed limit only when the plan really keeps them outside the stop zone;
+ring points within `standing_keep_out` 0.7 m of the robot are dropped, so
+someone stopping beside the robot never covers its footprint. A test checks
+these settings against the stop zone and footprint in
+`follow_nav2_params.yaml`. `299 passed, 2 skipped`; package rebuilt (the
+installed node is a copy, not a link).
+
+Isaac runs `artifacts/leader-following/20261214-ring-isaac-*`, all headless,
+**13 of 13 succeeded** with no wrong-follow time:
+
+| Run | Final distance | Closest pass to the standing walker `lf_crowd_4` | Stop zone held it? |
+|---|---:|---:|---|
+| crowd 8 ideal ×3 | 1.49 / 1.60 / 1.51 m | run 2: 1.07 m | no |
+| crowd 8 noisy ×3 | 1.57 / 1.57 / 1.34 m | runs 2 and 3: 1.09 m, 0.91 m | no |
+| leader alone, crossing, look-alike ×2, leader stop, crowds 2 and 4 | 1.22–1.54 m | – | no |
+
+Three crowd-8 runs met the standing walker and drove past at 0.91–1.09 m
+without crawling or stopping; for comparison, before any fix the noisy run
+crawled beside them at 1.12 m, and the 0.6 m exemption parked 0.74 m from them
+under the stop zone. The other three never passed close to a standing walker.
+
 ## Open next steps
 
-1. Fix the standing-person deadlock in `people_predictor.py` (in progress in
-   another session at handoff; see above). Candidate:
-   score the speed limit along Nav2's planned path (the `plan` topic) instead
-   of the straight current direction; alternatively let a stationary person
-   who is not on the planned path stop limiting speed. Add a regression test
-   with a stationary person 1.1 m ahead and 0.45 m aside, and rerun the noisy
-   crowd 8 plus the clean six scenarios.
+1. Standing-person deadlock: fixed by the wider standing ring (update 13:05).
+   Repeat crowd 8 more often (for example 10 runs each way) before relying on
+   it, since only three runs met the standing walker.
 2. If real time remains unreachable, report results at the achieved factor and
    state that perception had about twice its real-time budget.
 3. Commit the option, test and doc (graphify already rebuilt), refresh the

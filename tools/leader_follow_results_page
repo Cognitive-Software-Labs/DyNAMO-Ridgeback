@@ -348,7 +348,7 @@ f4.append(table([('Case', 0), ('Ideal: passed', 1), ('On leader', 1), ('Final ga
 f4.append(f'<p class="why">{sum(r["success"] for r in all_noisy)} of {len(all_noisy)} noisy runs passed, with wrong-follow '
           f'{sum(r["wrong_follow_s"] for r in all_noisy):g} s and {sum(r["id_switches"] for r in all_noisy)} identity switches: noise did not hurt recognition or tracking. '
           'The noisy failure (crowd 8, <code>20261214-hard-isaac-crowd-8</code>) was the robot held at a crawl beside a walker who stopped next to its path; '
-          'it depends on walker timing, not on noise, and an ideal-sensor crowd 8 after the fix (<code>20261214-fix-isaac-crowd-8</code>) stuck beside the same walker, stopped by the collision monitor instead. Real time was never reached (about 0.5–0.57 against 1.0), so perception still had roughly twice the compute per simulated second '
+          'it depends on walker timing, not on noise, and an ideal-sensor crowd 8 after the fix (<code>20261214-fix-isaac-crowd-8</code>) stuck beside the same walker, stopped by the collision monitor instead. Standing people are now marked with a wider ring, so plans keep about 1 m from them, outside the stop zone; every run named <code>ring</code> passed, three of them driving past the standing walker at 0.91–1.09 m. Real time was never reached (about 0.5–0.57 against 1.0), so perception still had roughly twice the compute per simulated second '
           'that it will have on the robot; that remains the main way these runs are easier than reality.</p></section>')
 S.append(''.join(f4))
 
