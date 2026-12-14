@@ -3,8 +3,8 @@ import math
 import pytest
 
 from ridgeback_leader_follow.people_predictor import (
-    PredictionSettings, avoid_people, braking_travel, bystanders, clearing_ring, escape_velocity, obstacle_points,
-    speed_decision, speed_limit, velocity_change)
+    PredictionSettings, avoid_people, braking_travel, bystanders, clearing_ring, distance_to_path, escape_velocity,
+    limiting_people, obstacle_points, path_ahead, speed_decision, speed_limit, velocity_change)
 
 S = PredictionSettings()
 
@@ -225,3 +225,47 @@ def test_no_escape_when_a_forward_speed_keeps_clear(robot_velocity, walker):
     cap, score = speed_decision((0., 0.), robot_velocity, [walker], S)
     assert escape_velocity((0., 0.), robot_velocity, [walker], S, 0., score) is None
     assert escape_velocity((0., 0.), robot_velocity, [], S, 0., 5.) is None
+
+
+# A walker who stopped 1.1 m ahead and 0.45 m aside of a stopped robot
+# (20261214-hard-isaac-crowd-8): every faster speed brushes them sooner, so
+# scoring them held the limit at min_speed for good.
+STANDING = (1.1, .45, 0., 0.)
+AROUND = [(0., 0.), (.5, -.2), (1.1, -.4), (1.7, -.2), (2.5, 0.), (6., 0.)]   # Nav2 routing around them
+THROUGH = [(x * .1, 0.) for x in range(60)]                                     # a plan that ignores them
+
+
+def test_standing_person_beside_the_path_freezes_the_robot_without_a_plan():
+    assert speed_limit((0., 0.), (0., 0.), limiting_people([STANDING], (0., 0.), None, S), S) == pytest.approx(S.min_speed)
+
+
+def test_standing_person_the_plan_routes_around_does_not_limit_speed():
+    people = limiting_people([STANDING], (0., 0.), AROUND, S)
+    assert people == []
+    limit, escape = avoid_people((0., 0.), (0., 0.), people, S, 0.)
+    assert limit == S.max_speed and escape is None
+
+
+def test_standing_person_on_the_plan_still_limits_speed():
+    assert limiting_people([STANDING], (0., 0.), THROUGH, S) == [STANDING]
+    assert speed_limit((0., 0.), (0., 0.), [STANDING], S) == pytest.approx(S.min_speed)
+
+
+def test_moving_people_limit_speed_whatever_the_plan():
+    walker = (1.1, .45, 0., -1.)
+    assert limiting_people([walker, STANDING], (0., 0.), AROUND, S) == [walker]
+
+
+def test_a_plan_far_from_the_robot_or_beyond_the_horizon_is_not_used():
+    assert limiting_people([STANDING], (0., 3.), AROUND, S) == [STANDING]
+    # Someone standing on the plan beyond max_speed * horizon (3.9 m) does not limit speed.
+    far = (5., 0., 0., 0.)
+    assert limiting_people([far], (0., 0.), THROUGH, S) == []
+    assert len(path_ahead(THROUGH, (1., 0.), 1., S.plan_offset)) == 11
+    assert path_ahead([], (0., 0.), 1., 1.) is None
+
+
+def test_distance_to_path():
+    assert distance_to_path((1., 1.), [(0., 0.), (2., 0.)]) == pytest.approx(1.)
+    assert distance_to_path((3., 0.), [(0., 0.), (2., 0.)]) == pytest.approx(1.)
+    assert distance_to_path((0., 1.), [(0., 0.)]) == pytest.approx(1.)

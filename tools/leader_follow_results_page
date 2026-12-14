@@ -115,10 +115,17 @@ for f in sorted(glob.glob(os.path.join(LF, '2026*.metrics.json'))):
     name = os.path.basename(f)
     if name[:8] < FOLLOWING_ROUTES_FROM or any(m in name for m in FAILED_RUN_MARKERS):
         continue
-    r = json.load(open(f))['runs'][0]
+    runs = json.load(open(f))['runs']
+    if not runs:   # the run died before it produced anything to score
+        continue
+    r = runs[0]
     run = f[:-len('.metrics.json')]
     r['folder'] = os.path.basename(run)
     r['driven'] = driven(run)
+    pacing = os.path.join(run, 'pacing.json')   # written by Isaac driving runs from 14 Dec
+    pacing = json.load(open(pacing)) if os.path.exists(pacing) else {}
+    r['noise'] = pacing.get('sensor_noise', 'off')
+    r['pace'] = pacing.get('achieved_real_time_factor')
     route_runs.append(r)
 
 
@@ -278,17 +285,71 @@ for r in route_runs:
     clear = r['bystander_clearance_min_m']
     ok = '<span class="pill good">✓</span>' if r['success'] else '<span class="pill warn">✗</span>'
     rows.append(f'<tr><td>{e(label)}</td><td>{"Isaac" if r["backend"] == "isaac" else "Gazebo"}</td>'
+                f'<td>{"noisy" if r["noise"] == "realistic" else "ideal"}</td>{num(r["pace"], "{:.2f}")}'
                 f'<td><code>{e(r["folder"])}</code></td><td class="num">{ok}</td>'
                 f'{bar(r["correct_lock_fraction"], fmt="{:.1%}")}'
                 f'{num(r["wrong_follow_s"], "{:g} s", "good")}{num(r["id_switches"], cls="good")}'
                 f'{num(rec)}{num(r["distance_error_median_m"], "{:.2f} m")}{num(r["leader_distance_min_m"], "{:.2f} m")}'
                 f'{num(r["final_distance_m"], "{:.2f} m")}{num(clear, "{:.2f} m")}{num(r["safety_stops"])}'
                 f'{num(r["driven"], "{:.1f} m")}</tr>')
-f4.append(table([('Case', 0), ('Simulator', 0), ('Run', 0), ('OK', 1), ('On leader', 1), ('Wrong-follow', 1), ('Switches', 1), ('Losses (longest)', 1),
+f4.append(table([('Case', 0), ('Simulator', 0), ('Sensors', 0), ('Pace', 1), ('Run', 0), ('OK', 1), ('On leader', 1), ('Wrong-follow', 1), ('Switches', 1), ('Losses (longest)', 1),
                  ('Gap error', 1), ('Closest to leader', 1), ('Final gap', 1), ('Closest bystander', 1), ('Safety stops', 1), ('Driven', 1)], rows, 'dense'))
 f4.append(f'<p class="why">{sum(r["success"] for r in route_runs)} of {len(route_runs)} runs succeeded; wrong-follow {sum(r["wrong_follow_s"] for r in route_runs):g} s, switches {sum(r["id_switches"] for r in route_runs)}; the longest loss was {max((r["recovery_max_s"] or 0) for r in route_runs):.2f} s. '
           'While walking the robot trails 1–2 m beyond the 1.2 m target (speed-dependent braking room) and closes to 1.2–1.7 m when the leader stops. '
-          'One run per case so far (five for crowd 8); the 10-repetition campaign has not been repeated on these routes.</p></section>')
+          'Most cases have one or two runs per sensor setting; the 10-repetition campaign has not been repeated on these routes.</p>'
+          '<p class="note">Sensors: <em>ideal</em> is geometric depth and drift-free odometry; <em>noisy</em> (<code>--sensor-noise realistic</code>, from 14 Dec) '
+          'is D455 depth with disparity noise and drifting odometry. Pace is the achieved simulation speed against real time, from the run\'s <code>pacing.json</code> '
+          '(blank before 14 Dec, when 0.5 was requested). Asked for 1.0, Isaac reached only 0.54–0.57, so perception still had about twice its real-time budget. '
+          'The failed noisy crowd 8 (<code>20261214-hard-isaac-crowd-8</code>) is the standing-person deadlock: a walker stopped beside the robot\'s path held the speed limit at 0.05 m/s; '
+          'runs named <code>hardfix</code> and <code>fix</code> are after the fix.</p>')
+
+# F4 harder test: the same routes with ideal and with noisy sensors, one row per case
+def case_key(r):
+    return (r['scenario'], r['crowd_size'] if r['scenario'] == 'crowd' else None)
+
+
+ideal = defaultdict(list)
+noisy = defaultdict(list)
+for r in route_runs:
+    if r['backend'] != 'isaac':
+        continue
+    if r['folder'].startswith('20261213-follow-isaac-'):   # the ideal-sensor baseline at 0.5 pace
+        ideal[case_key(r)].append(r)
+    elif r['noise'] == 'realistic':
+        noisy[case_key(r)].append(r)
+
+
+def side(rs):
+    if not rs:
+        return '<td class="num">–</td>' * 4
+    ok = sum(r['success'] for r in rs)
+    clear = [r['bystander_clearance_min_m'] for r in rs if r['bystander_clearance_min_m'] is not None]
+    pill = 'good' if ok == len(rs) else 'warn'
+    return (f'<td class="num"><span class="pill {pill}">{ok}/{len(rs)}</span></td>'
+            f'{num(rng([r["correct_lock_fraction"] * 100 for r in rs], "{:.1f}") + "%")}'
+            f'{num(rng([r["final_distance_m"] for r in rs]), "{} m")}'
+            f'{num(min(clear) if clear else None, "{:.2f} m")}')
+
+
+rows = []
+for key in sorted(set(ideal) | set(noisy), key=lambda k: (ORDER.index(k[0]), k[1] or 0)):
+    name = NAMES[key[0]] + (f' {key[1]}' if key[1] else '')
+    paces = [r['pace'] for r in noisy[key] if r['pace']]
+    rows.append(f'<tr><td>{e(name)}</td>{side(ideal[key])}{side(noisy[key])}'
+                f'{num(rng(paces) if paces else None)}</tr>')
+all_noisy = [r for rs in noisy.values() for r in rs]
+f4.append('<h3 id="noise">Harder test: ideal against noisy sensors (Isaac, 14 Dec)</h3>'
+          '<p class="note">Same routes, same scoring. <em>Ideal</em> is the 13 Dec baseline (geometric depth, no odometry drift, 0.5 pace requested). '
+          '<em>Noisy</em> adds D455 depth noise and odometry drift (σ 0.01 m and 0.4° per √m) and requests real time (1.0); the pace column is what Isaac achieved. '
+          '</p>')
+f4.append(table([('Case', 0), ('Ideal: passed', 1), ('On leader', 1), ('Final gap', 1), ('Closest bystander', 1),
+                 ('Noisy: passed', 1), ('On leader', 1), ('Final gap', 1), ('Closest bystander', 1), ('Achieved pace', 1)],
+                rows, 'dense'))
+f4.append(f'<p class="why">{sum(r["success"] for r in all_noisy)} of {len(all_noisy)} noisy runs passed, with wrong-follow '
+          f'{sum(r["wrong_follow_s"] for r in all_noisy):g} s and {sum(r["id_switches"] for r in all_noisy)} identity switches: noise did not hurt recognition or tracking. '
+          'The noisy failure (crowd 8, <code>20261214-hard-isaac-crowd-8</code>) was the robot held at a crawl beside a walker who stopped next to its path; '
+          'it depends on walker timing, not on noise, and an ideal-sensor crowd 8 after the fix (<code>20261214-fix-isaac-crowd-8</code>) stuck beside the same walker, stopped by the collision monitor instead. Real time was never reached (about 0.5–0.57 against 1.0), so perception still had roughly twice the compute per simulated second '
+          'that it will have on the robot; that remains the main way these runs are easier than reality.</p></section>')
 S.append(''.join(f4))
 
 # Sources

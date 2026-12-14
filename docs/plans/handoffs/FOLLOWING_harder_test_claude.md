@@ -129,3 +129,30 @@ the robot is compute timing, not sensor noise.
 4. When absorbed, move this file to
    `archive/engineering/2026-12-14-f4-harder-test-handoff.md` with the standard
    archive header.
+
+## Update 12:05 — batch read, first deadlock fix regressed (second session)
+
+Remaining noisy batch runs all succeeded (leader stop, crowds 2 and 4, crowd 8
+with `--render-quality performance`). Every noisy run's metrics match its
+clean 20261213 run except the crowd-8 stall. `pacing.json`: achieved factor
+0.541–0.570 with 1.0 requested; performance rendering 0.546, so it does not
+make real time reachable.
+
+Uncommitted attempt (in the working tree): `people_predictor.limiting_people`
+drops a standing person (under 0.2 m/s) from the speed limit and escape when
+Nav2's `plan` stays 0.6 m from them; six tests in `test_people_predictor.py`;
+`architecture.md` paragraph; results page gained Sensors/Pace columns and
+skips metrics files with no runs. Scoring along the plan alone was rejected:
+offline, crawling still scored best along a plan passing 1.1 m away.
+
+Post-fix runs (`20261214-hardfix-*`, `20261214-fix-isaac-*`): 9 of 10
+succeeded, but **clean crowd 8 failed** (final gap 8.17 m, one safety stop).
+`lf_crowd_4` stopped at (13.0, −0.3); exempt, it no longer slowed the robot,
+which drove at 1.3 m/s along a plan about 0.7 m (NavFn's inscribed minimum)
+from them and came to rest at (13.15, −1.03), 0.74 m away. The collision
+monitor's StopZone (±0.73 × ±0.65 m, stops every direction) then held it for
+the last 12 s. The two noisy post-fix crowd-8 runs never met a standing
+walker, so they do not test the fix. The exemption therefore only moves the
+freeze from the speed limit to the stop zone; the plan must keep a standing
+person outside the stop zone (about 0.9–1.0 m centre to centre) before
+exempting them is safe.

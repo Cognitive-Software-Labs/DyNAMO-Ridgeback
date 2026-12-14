@@ -26,6 +26,13 @@ leader's last position, and, for every other person:
   drives instead of Nav2's command; zero otherwise. Nav2 cannot find this
   itself: its controller scales sideways and turning speed with the speed
   limit, so a robot capped to a crawl cannot step aside either.
+
+A person standing still (``still_speed``) whom Nav2's latest plan
+(``plan``) keeps ``plan_clearance`` from over the next ``max_speed`` times
+``horizon`` metres is left out of the speed limit and the escape: the costmap
+already routes the robot around them, and slowing does not widen a gap that
+does not change. Scoring them let the robot crawl forever beside someone who
+stopped 1 m ahead and 0.45 m aside: every faster speed brushed them sooner.
 """
 from __future__ import annotations
 
@@ -60,6 +67,9 @@ class PredictionSettings:
     escape_directions: int = 12  # candidate escape directions, evenly spaced around the robot
     escape_lateral: float = .5   # sideways (robot-frame y) escape speed limit (m/s)
     escape_cost: float = .05     # score per m/s of escape speed, to prefer the gentlest escape
+    still_speed: float = .2      # speed (m/s) below which a person counts as standing
+    plan_clearance: float = .6   # distance from the plan beyond which a standing person does not limit speed
+    plan_offset: float = 1.      # robot distance from the plan beyond which the plan is not trusted
     clear_radius: float = 7.     # ring radius that clears the previous prediction
     clear_points: int = 900
 
@@ -71,6 +81,7 @@ class PredictionSettings:
                 and 0 <= self.escape_release <= self.escape_threshold and self.escape_switch >= 0 and self.escape_keep >= 0
                 and self.escape_speeds and all(v > 0 for v in self.escape_speeds)
                 and self.escape_directions >= 4 and self.escape_lateral > 0 and 0 <= self.mark_horizon and self.mark_step > 0
+                and self.still_speed >= 0 and self.plan_clearance >= 0 and self.plan_offset > 0
                 and self.body_radius > 0 and self.clear_radius > 0 and self.clear_points >= 8):
             raise ValueError('invalid people prediction settings')
 
@@ -257,6 +268,58 @@ def escape_velocity(robot: Tuple[float, float], robot_velocity: Tuple[float, flo
     return best[1] if best[0] < forward_score + settings.escape_keep else None
 
 
+def path_ahead(path: Sequence[Tuple[float, float]], robot: Tuple[float, float], length: float,
+               offset: float):
+    """The part of ``path`` from the vertex nearest ``robot`` on, up to ``length`` metres of arc.
+
+    ``None`` when the path is empty or the robot is more than ``offset`` from
+    every vertex: such a plan is stale or belongs elsewhere.
+    """
+    import numpy as np
+    if not path:
+        return None
+    points = np.asarray(path, dtype=float).reshape(-1, 2)
+    gaps = np.hypot(points[:, 0] - robot[0], points[:, 1] - robot[1])
+    start = int(np.argmin(gaps))
+    if gaps[start] > offset:
+        return None
+    ahead = points[start:]
+    arc = np.concatenate([[0.], np.cumsum(np.hypot(*np.diff(ahead, axis=0).T))])
+    return ahead[arc <= length + 1e-9]
+
+
+def distance_to_path(point: Tuple[float, float], path) -> float:
+    """Shortest distance from ``point`` to the polyline ``path`` (one vertex is a point)."""
+    import numpy as np
+    p, path = np.asarray(point, dtype=float), np.asarray(path, dtype=float)
+    if len(path) == 1:
+        return float(np.hypot(*(p - path[0])))
+    a, b = path[:-1], path[1:]
+    ab = b - a
+    length2 = (ab * ab).sum(axis=1)
+    u = np.clip(((p - a) * ab).sum(axis=1) / np.where(length2 > 0, length2, 1.), 0., 1.)
+    nearest = a + u[:, None] * ab
+    return float(np.hypot(*(p - nearest).T).min())
+
+
+def limiting_people(people: Iterable[Person2D], robot: Tuple[float, float],
+                    path: Optional[Sequence[Tuple[float, float]]], settings: PredictionSettings) -> List[Person2D]:
+    """The people the speed limit and escape consider.
+
+    Everyone, except people standing still (below ``still_speed``) whom the
+    upcoming ``path`` (Nav2's plan, ``path_ahead``) keeps at least
+    ``plan_clearance`` from. Without a trusted plan nobody is left out.
+    """
+    people = list(people)
+    ahead = None if path is None else path_ahead(path, robot, settings.max_speed * settings.horizon,
+                                                  settings.plan_offset)
+    if ahead is None or not len(ahead):
+        return people
+    return [p for p in people
+            if math.hypot(p[2], p[3]) >= settings.still_speed
+            or distance_to_path((p[0], p[1]), ahead) < settings.plan_clearance]
+
+
 def obstacle_points(people: Iterable[Person2D], settings: PredictionSettings) -> List[Tuple[float, float]]:
     """Body discs at each person's current and predicted positions (global frame)."""
     points = []
@@ -310,7 +373,7 @@ def main():
     import rclpy
     from geometry_msgs.msg import TwistStamped
     from nav2_msgs.msg import SpeedLimit
-    from nav_msgs.msg import Odometry
+    from nav_msgs.msg import Odometry, Path
     from rclpy.node import Node
     from rclpy.time import Time
     from sensor_msgs.msg import PointCloud2, PointField
@@ -325,6 +388,7 @@ def main():
                             odom_topic='platform/odom', base_frame='base_link',
                             obstacle_topic='leader_follow/people_obstacles', speed_limit_topic='speed_limit',
                             escape_topic='leader_follow/escape', escape_hold=.5,
+                            plan_topic='plan', plan_max_age=1.,
                             moving_topic='leader_follow/moving_people', moving_max_age=.5,
                             leader_exclusion=1., leader_memory=2., duplicate_radius=.45,
                             cloud_height=.5, horizon=3., mark_horizon=0., comfort=1.2, contact=.7,
@@ -349,6 +413,8 @@ def main():
             self.away = None          # escape published for the last message (global frame), held next time
             self.escape_hold = float(p('escape_hold'))
             self.robot_velocity = (0., 0.)
+            self.plan = None          # (stamp, frame, [(x, y), ...]) of Nav2's latest plan
+            self.plan_max_age = float(p('plan_max_age'))
             self.tf_buffer = Buffer()
             self.tf_listener = TransformListener(self.tf_buffer, self)
             self.cloud = self.create_publisher(PointCloud2, p('obstacle_topic'), 10)
@@ -358,6 +424,16 @@ def main():
             self.create_subscription(Odometry, p('odom_topic'), self.on_odom, 10)
             self.create_subscription(People, p('moving_topic'), self.on_moving, 10)
             self.create_subscription(People, p('people_topic'), self.on_people, 10)
+            self.create_subscription(Path, p('plan_topic'), self.on_plan, 10)
+
+        def on_plan(self, msg):
+            self.plan = (msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9, msg.header.frame_id,
+                         [(pose.pose.position.x, pose.pose.position.y) for pose in msg.poses])
+
+        def current_plan(self, at, frame):
+            if self.plan is None or self.plan[1] != frame or not abs(at - self.plan[0]) <= self.plan_max_age:
+                return None
+            return self.plan[2]
 
         def on_leader(self, msg):
             self.leader_id = int(msg.track_id) if msg.has_leader else None
@@ -402,7 +478,8 @@ def main():
                                    at - moving_at)
                 people += away_from(walkers, self.leader_centre(at), self.leader_exclusion)
             escaping = self.escaped_at is not None and 0 <= at - self.escaped_at <= self.escape_hold
-            limit, away = avoid_people((t.x, t.y), velocity, people, self.settings, yaw, escaping, self.away)
+            limiting = limiting_people(people, (t.x, t.y), self.current_plan(at, msg.header.frame_id), self.settings)
+            limit, away = avoid_people((t.x, t.y), velocity, limiting, self.settings, yaw, escaping, self.away)
             self.away = away
             self.limit.publish(SpeedLimit(header=msg.header, percentage=False, speed_limit=float(limit)))
             escape = TwistStamped()

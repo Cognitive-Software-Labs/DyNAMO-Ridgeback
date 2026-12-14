@@ -257,6 +257,22 @@ everyone else it publishes:
   delayed 0.25 s for Isaac's command lag did not help: 7 such passes in 60
   runs against 6.
 
+The speed limit and the escape leave out a person standing still (under
+`still_speed`, 0.2 m/s) when Nav2's latest plan (`plan`, at most
+`plan_max_age` old and passing within `plan_offset`, 1 m, of the robot) stays
+`plan_clearance` (0.6 m) or more from them over its next `max_speed` ×
+`horizon` metres. The costmap still marks them, so the planner keeps routing
+around them; NavFn treats inscribed cost as an obstacle, which keeps such a
+plan about 0.7 m from their centre, while a plan that runs into someone the
+costmap has not yet marked passes much closer. Slowing does not widen the gap
+to someone who stays put, only delays it. With noisy Isaac sensors
+(2026-12-14) a walker stopped 0.95 m ahead and 0.46 m beside a stopped robot.
+Every faster speed brushed them sooner, so the limit stayed at 0.05 m/s for
+the last 9 s of crowd-8 and the run ended 7.1 m behind the leader. Scoring
+along a plan that passes 1.1 m from them still chose the crawl, because the
+discount for later approaches favours putting off an approach that cannot be
+avoided. Without a plan, everyone counts as before.
+
 | Parameter | Default | Meaning |
 |---|---|---|
 | `horizon`, `mark_horizon` | `3.0`, `0.0` | Seconds of prediction for the speed limit and for the costmap |
@@ -266,8 +282,10 @@ everyone else it publishes:
 | `duplicate_radius` | `0.45` | Metres around the leader within which other tracks are the leader's duplicates |
 | `moving_max_age` | `0.5` | Seconds between a lidar-walker message and the people message it is combined with |
 | `escape_hold` | `0.5` | Seconds after an escape during which the speed limit is scored along the heading |
+| `plan_topic`, `plan_max_age` | `plan`, `1.0` | Nav2's plan, and its oldest usable age (s) relative to the people message |
 
-The escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
+The standing-person settings `still_speed`, `plan_clearance` and
+`plan_offset` and the escape settings `escape_threshold` (0.3), `escape_margin` (0.2),
 `escape_release` (0.15), `escape_switch` (0.05), `escape_keep` (0),
 `escape_speeds` (0.3, 0.5, 0.8 m/s), `escape_directions` (12),
 `escape_lateral` (0.5 m/s) and `escape_cost` (0.05 per m/s) are
