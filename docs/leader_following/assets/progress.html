@@ -6,7 +6,7 @@
 <title>Leader following: progress and next steps</title>
 <meta name="claude:search" content="A detailed report on teaching a Ridgeback robot to follow one person through a crowd. It explains how the robot picks and recognises its leader, what happens when someone walks between or looks the same, how each of the six test cases is handled and at what distances, the results so far and a checklist of what still needs doing. Also known as a project status page, technical explainer, roadmap or handoff summary.">
 <!-- Explainer page: every claim comes from the sources below; update this page when they change (docs/project/documentation.md#explainer-pages). -->
-<meta name="explainer-sources" content="docs/plans/FOLLOWING_leader_in_crowds.md, docs/plans/handoffs/FOLLOWING_harder_test_claude.md, docs/leader_following/architecture.md, docs/leader_following/people_tracker.md, docs/leader_following/recognition.md, docs/leader_following/benchmarks.md, docs/leader_following/simulation.md, src/ridgeback_leader_follow/config/recognition.json, src/ridgeback_leader_follow/config/follow_nav2_params.yaml, src/ridgeback_leader_follow/launch/follow_leader.launch.py, src/ridgeback_leader_follow/ridgeback_leader_follow/following_scenarios.py">
+<meta name="explainer-sources" content="docs/plans/FOLLOWING_leader_in_crowds.md, docs/plans/handoffs/FOLLOWING_harder_test_claude.md, docs/leader_following/architecture.md, docs/leader_following/people_tracker.md, docs/leader_following/recognition.md, docs/leader_following/benchmarks.md, docs/leader_following/simulation.md, src/ridgeback_leader_follow/config/recognition.json, src/ridgeback_leader_follow/config/follow_nav2_params.yaml, src/ridgeback_leader_follow/launch/follow_leader.launch.py, src/ridgeback_leader_follow/ridgeback_leader_follow/following_scenarios.py, archive/engineering/2026-11-02-f2-simulation.md, archive/engineering/2026-11-03-f3-recognition.md">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>
@@ -123,12 +123,21 @@ td:first-child{font-weight:600}
 footer{padding:34px 0 50px;border-top:1px solid var(--line);font-size:14px;color:var(--ink2)}
 footer ul{padding-left:18px;margin:6px 0 0}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2);font-weight:400}.stack td:empty{display:none}}
+.kind{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:18px 0 8px}
+.kind div{padding:14px 16px;border-radius:4px;border:3px solid var(--acc)}
+.kind div.ai{background:var(--acc);color:#fff}
+.kind b{font-family:"Sofia Sans Condensed",sans-serif;font-size:26px;display:block;line-height:1.1}
+.kind span{font-size:14px}
+@media(max-width:760px){.kind{grid-template-columns:minmax(0,1fr)}}
+.gaps{counter-reset:g;list-style:none;padding:0;margin:10px 0}
+.gaps li{counter-increment:g;padding:10px 0 10px 40px;border-bottom:1px solid var(--line);position:relative;max-width:none;font-size:15.5px}
+.gaps li::before{content:counter(g);position:absolute;left:0;top:10px;font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:22px;color:var(--acc)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <nav><div class="scroll">
-<a href="#pipeline">The system</a><a href="#leader">Who is the leader</a><a href="#between">Someone in between</a><a href="#distances">Distances</a><a href="#cases">The six cases</a><a href="#safety">Speed and safety</a><a href="#tools">Tools</a><a href="#timeline">Timeline</a><a href="#problems">Problems solved</a><a href="#results">Results</a><a href="#todo">To do</a>
+<a href="#pipeline">The system</a><a href="#built">Built with</a><a href="#leader">Who is the leader</a><a href="#between">Someone in between</a><a href="#distances">Distances</a><a href="#cases">The six cases</a><a href="#safety">Speed and safety</a><a href="#tools">Tools</a><a href="#timeline">Timeline</a><a href="#problems">Problems solved</a><a href="#results">Results</a><a href="#todo">To do</a>
 </div></nav>
 
 <header class="wrap">
@@ -164,6 +173,56 @@ footer ul{padding-left:18px;margin:6px 0 0}
     <div class="st"><b>Nav2</b><span>NavFn plans around people and furniture. MPPI drives (up to 1.3 m/s forward, 0.5 m/s sideways). The collision monitor stops the robot if anything is within about 0.25 m of its body.</span></div>
   </div>
   <p class="note">The robot never reads simulator truth. Truth only moves the scripted walkers, scores the runs and places the viewing camera. The marker over the leader in the Isaac window is for people watching; the robot's camera cannot see it.</p>
+</div></section>
+
+<section id="built"><div class="wrap">
+  <h2>What it is built with: AI models, our own maths, existing software</h2>
+  <p>It is not one big AI. Three ready-made AI models recognise people. Everything that <i>decides</i> — who the leader is, how fast to drive, when to step aside — is maths and rules we wrote. Existing robotics software plans and drives. We did not train any model: we measured ready-made ones on the same simulated recordings and kept the best for each job. No detector was fine-tuned.</p>
+  <div class="kind">
+    <div class="ai"><b>AI models</b><span>OWLv2, LFE-PPN and OSNet-AIN: see people in the image, find legs in the scan, describe how a person looks.</span></div>
+    <div><b>Our maths and rules</b><span>Kalman filter, matching, depth geometry, the leader lock, the bystander predictor and the follow controller.</span></div>
+    <div><b>Existing software</b><span>ROS 2 Jazzy, Nav2 (NavFn, MPPI, costmaps, collision monitor), Gazebo and Isaac Sim, PyTorch.</span></div>
+  </div>
+
+  <h3>The AI models and how they scored</h3>
+  <p>Scored in F2 and F3 on 16 simulated cases against the simulator's true positions. Precision is the share of detections that were really people; recall is the share of people detected. Times are the median per frame on the development workstation.</p>
+  <div class="scrollt"><table class="stack">
+    <thead><tr><th>Model</th><th>Job</th><th>Why this one</th><th>Its score</th><th>Runner-up for comparison</th></tr></thead>
+    <tbody>
+      <tr><td>OWLv2 (Google, base patch16 ensemble)</td><td>Finds people in the camera image, given the text "a person"</td><td>Best balance of precision and recall of 7 detectors</td><td>Precision 0.95, recall 0.75; 134 ms and 780 MiB of GPU memory</td><td>YOLO11: precision 0.94 but recall 0.36. RF-DETR: 0.91 / 0.45 at 27 ms, the faster fallback</td></tr>
+      <tr><td>LFE-PPN (FROG, 2025; ONNX on the CPU)</td><td>Finds legs in each lidar scan</td><td>Most accurate of 6 and very cheap</td><td>Precision 0.92, recall 0.72; 1.8 ms, no GPU</td><td>DR-SPAAM: 0.80 / 0.62. Plain clustering: recall 0.94 but precision 0.19</td></tr>
+      <tr><td>OSNet-AIN (trained on the public MSMT17 re-ID set)</td><td>Turns a person's image into 512 numbers describing how they look</td><td>Best of 5 at picking the leader among nearby people</td><td>79.7% correct; 4.7 ms per crop</td><td>TransReID 77.2%, CLIP-ReID 74.5%, SOLIDER 74.5%, DINOv2 48.6%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">ByteTrack is not AI but a matching algorithm that links detections across frames. It had the best tracking scores of 5 trackers (HOTA 0.30, IDF1 0.46) at 1.3 ms. These model scores are for detection and recognition only; the closed-loop results further down are for the whole system.</p>
+
+  <h3>The maths and rules we wrote</h3>
+  <ul class="plain">
+    <li><b>Kalman filter</b> for each person's position and velocity, combining camera and lidar. The Hungarian algorithm assigns each detection to a person, inside a distance gate, so a detection never jumps to someone far away.</li>
+    <li><b>Depth geometry:</b> the median depth of a person's torso in the depth image, turned into metres with the camera's calibration and the transforms between the robot's frames.</li>
+    <li><b>The leader lock</b> (<code>lock_on.py</code>): cosine similarity between appearance codes and a remembered gallery, continuity checks on each track's predicted motion, thresholds, margins and the four lock states. Nothing here is learned; the numbers were set and checked in simulation.</li>
+    <li><b>The bystander predictor:</b> rolls every candidate speed 3 s into the future, scores how close and how soon it would pass each walker, and picks the best; tries 12 directions × 3 speeds when stepping aside is needed.</li>
+    <li><b>The follow controller:</b> goal geometry (1.2 m short of the leader, 1.5 s ahead of their motion), the pace formula, a braking limit so the robot can always stop 0.95 m short, and a turning rule that keeps the camera on the leader.</li>
+  </ul>
+
+  <h3>The existing software we configured</h3>
+  <ul class="plain">
+    <li><b>ROS 2 Jazzy</b>, the robot software framework.</li>
+    <li><b>Nav2:</b> NavFn plans a path on a grid. MPPI drives by sampling many short trajectories and choosing the best. Both costmaps roll with the robot in the odometry frame, so following needs no prior map. The collision monitor is the last-resort stop.</li>
+    <li><b>Gazebo</b> with Clearpath's robot bringup, and <b>Isaac Sim</b> with the repository's Ridgeback model. People are animated human models (Cesium Man and Microsoft Rocketbox pedestrians).</li>
+    <li><b>PyTorch</b> for the camera and appearance models, and the published ONNX file for LFE-PPN, in the perception environment.</li>
+  </ul>
+
+  <h3>Gaps that are easy to miss</h3>
+  <ol class="gaps">
+    <li><b>Nothing was trained or fine-tuned on our robot.</b> The lidar model was trained with sensors at about 35 cm; ours sit at about 23 cm. Fine-tuning on robot scans is planned for F5.</li>
+    <li><b>The thresholds come from simulation.</b> 0.65 to lock, 0.75 to re-identify, the 0.25 confidence floor and the 0.6 m shadow radius were set from a limited number of simulated runs; the 0.75 re-identification setting is documented as resting on a few runs.</li>
+    <li><b>Speed on the robot is unknown.</b> OWLv2 is the heaviest part (134 ms per frame, about 7 frames a second, and 780 MiB on the workstation). Simulation ran at 0.54–0.57 of real time, so perception had about twice its real budget. Nothing has been timed on the robot or on Thor.</li>
+    <li><b>Simulated people are easier than real ones.</b> They follow scripts, never react to the robot, and come from a few models; the look-alike is the same model in the same colour.</li>
+    <li><b>The big repeat campaigns used the older routes</b> with a stationary robot. The new following routes have about one run per case, except crowd 8.</li>
+    <li><b>Licences.</b> The Ultralytics ByteTrack implementation used at runtime is AGPL-3.0, which matters if the code is ever distributed.</li>
+    <li><b>An end-to-end AI alternative has not been tried.</b> OmTrackVLA, which goes straight from images to a path, is the F6 comparison: it will show whether "models plus our maths" holds up against one learned model.</li>
+  </ol>
 </div></section>
 
 <section id="leader"><div class="wrap">
@@ -440,7 +499,7 @@ footer ul{padding-left:18px;margin:6px 0 0}
   <ul>
     <li>Record real people around the robot and replay them offline through the tracker first.</li>
     <li>Fine-tune the lidar leg detector on robot scans, labelled automatically from camera detections.<small>The published models assume lidars at about 35 cm; ours sit at about 23 cm.</small></li>
-    <li>Measure time per frame and GPU memory on the robot and on Thor, to see whether real time is reachable.</li>
+    <li>Measure time per frame and GPU memory on the robot and on Thor, to see whether real time is reachable.<small>OWLv2 is the heaviest part; RF-DETR is the measured faster fallback if it is too slow.</small></li>
     <li>Check the thresholds on real people: 0.65 lock, 0.75 re-ID, 0.25 confidence floor and the 0.6 m shadow radius were all set from simulation.</li>
     <li>Drive behind a leader under the driving-readiness gates, with the leader wearing a ground-truth tag the system never reads.</li>
     <li>Report every case and every metric for the real robot.</li>
@@ -454,6 +513,7 @@ footer ul{padding-left:18px;margin:6px 0 0}
   <ul>
     <li>Merge <code>leader-following</code> into <code>dev</code> when the team agrees. It is pushed but not merged.</li>
     <li>Add more variety to the simulated people and their paths.</li>
+    <li>Check the AGPL-3.0 licence of the Ultralytics ByteTrack used at runtime before the code is distributed.</li>
   </ul>
 </div></section>
 
