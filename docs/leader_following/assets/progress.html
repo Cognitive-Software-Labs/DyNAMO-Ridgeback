@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leader following: progress and next steps</title>
+<meta name="claude:search" content="A detailed report on teaching a Ridgeback robot to follow one person through a crowd. It explains how the robot picks and recognises its leader, what happens when someone walks between or looks the same, how each of the six test cases is handled and at what distances, the results so far and a checklist of what still needs doing. Also known as a project status page, technical explainer, roadmap or handoff summary.">
+<!-- Explainer page: every claim comes from the sources below; update this page when they change (docs/project/documentation.md#explainer-pages). -->
+<meta name="explainer-sources" content="docs/plans/FOLLOWING_leader_in_crowds.md, docs/plans/handoffs/FOLLOWING_harder_test_claude.md, docs/leader_following/architecture.md, docs/leader_following/people_tracker.md, docs/leader_following/recognition.md, docs/leader_following/benchmarks.md, docs/leader_following/simulation.md, src/ridgeback_leader_follow/config/recognition.json, src/ridgeback_leader_follow/config/follow_nav2_params.yaml, src/ridgeback_leader_follow/launch/follow_leader.launch.py, src/ridgeback_leader_follow/ridgeback_leader_follow/following_scenarios.py">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f2ece9);--ink2:light-dark(#555,#b3a8a3);--line:light-dark(#e3e3e3,#33261f);--acc:light-dark(#ff4a1c,#ff6a40);--soft:light-dark(#fff1ec,#2a1610);--blue:light-dark(#2559d9,#6f9bff);--grey:light-dark(#8a8a8a,#8f8580)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px);max-width:18ch}
+h2{font-size:clamp(28px,4vw,40px);margin-bottom:14px;max-width:26ch}
+h3{font-size:19px;margin:28px 0 8px;line-height:1.3}
+h4{font-size:15.5px;margin:16px 0 4px}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+ul.plain{margin:6px 0 14px;padding-left:20px}ul.plain li{margin:4px 0}
+a{color:inherit;text-decoration-color:var(--acc);text-underline-offset:3px}
+code{font-size:.88em;overflow-wrap:anywhere;background:var(--soft);padding:0 4px;border-radius:3px}
+b.a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:46px 0;border-top:1px solid var(--line)}
+.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 20px;max-width:1240px;margin:0 auto;font-size:14px}
+.scroll a{flex:none;text-decoration:none;color:var(--ink2)}.scroll a:hover{color:var(--acc)}
+@media(min-width:900px){nav{position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}}
+html{scroll-padding-top:60px}
+header{padding:40px 0 30px}
+.lede{font-size:19px;max-width:64ch;margin-top:16px}
+.lede b{color:var(--acc)}
+.phases{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:30px 0 10px}
+.ph{min-height:180px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;border:3px solid var(--acc);border-radius:4px}
+.ph.done{background:var(--acc);color:#fff}
+.ph .big{font-size:clamp(34px,5vw,58px)}
+.ph b{display:block;font-size:15px;line-height:1.25}
+.ph span{font-size:13px;opacity:.9}
+@media(max-width:700px){.phases{grid-template-columns:repeat(2,minmax(0,1fr))}.ph{min-height:120px}}
+.legend,.note{font-size:13.5px;color:var(--ink2)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:24px;margin-top:26px}
+.fig .big{font-size:clamp(40px,6vw,60px);color:var(--acc)}
+.fig p{font-size:14.5px;color:var(--ink2);margin:4px 0 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px 36px}
+.cols h3{margin-top:6px}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:18px 0 6px}
+.st{padding:14px 16px 14px 14px;border-left:3px solid var(--acc)}
+.st b{display:block;font-size:15px}
+.st span{font-size:13.5px;color:var(--ink2);display:block;margin-top:4px}
+@media(max-width:820px){.pipe{grid-template-columns:minmax(0,1fr)}}
+/* steps */
+.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0}
+.steps li{counter-increment:s;position:relative;padding:4px 0 14px 46px;max-width:none}
+.steps li::before{content:counter(s);position:absolute;left:0;top:2px;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;font-weight:600;display:grid;place-items:center;font-size:15px}
+.steps li b{display:block}
+/* states */
+.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.sb{border:2px solid var(--line);border-radius:4px;padding:12px 14px}
+.sb.go{border-color:var(--acc);background:var(--soft)}
+.sb b{font-family:"Sofia Sans Condensed",sans-serif;font-size:24px;display:block}
+.sb span{font-size:13.5px;color:var(--ink2)}
+@media(max-width:760px){.states{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* distance ruler */
+.ruler{margin:18px 0 8px}
+.rr{display:grid;grid-template-columns:minmax(0,16em) minmax(0,1fr);gap:14px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.rr span{font-size:14.5px}
+.rr span small{display:block;color:var(--ink2);font-size:12.5px;line-height:1.35}
+.rt{position:relative;height:22px}
+.rf{position:absolute;left:0;top:5px;height:12px;background:var(--acc);border-radius:0 4px 4px 0;opacity:.9}
+.rf.s{background:var(--blue)}.rf.g{background:var(--grey)}
+.rt em{position:absolute;top:0;font-style:normal;font-weight:600;font-size:13.5px;padding-left:6px;white-space:nowrap}
+@media(max-width:560px){.rr{grid-template-columns:minmax(0,1fr)}}
+/* top-down svg */
+.td{width:100%;height:auto;max-width:900px;display:block;margin:10px 0}
+.td text{font:13px "Instrument Sans",sans-serif;fill:var(--ink)}
+.td .sm{font-size:11.5px;fill:var(--ink2)}
+/* cases */
+.case{border-top:3px solid var(--acc);padding-top:14px;margin-top:34px}
+.case h3{margin:0 0 4px;font-size:24px;font-family:"Sofia Sans Condensed",sans-serif;font-weight:800}
+.case .tag{font-size:13.5px;color:var(--ink2);margin-bottom:10px}
+.cg{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px}
+@media(max-width:860px){.cg{grid-template-columns:minmax(0,1fr)}}
+.res{background:var(--soft);border-radius:4px;padding:14px 16px;font-size:14.5px;align-self:start}
+.res b{display:block;margin-bottom:6px}
+.res dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0}
+.res dt{color:var(--ink2)}.res dd{margin:0;font-weight:600}
+/* tables */
+.scrollt{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:10px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--ink2);font-size:13.5px}
+td:first-child{font-weight:600}
+/* timeline */
+.tl{list-style:none;margin:10px 0 0;padding:0}
+.tl li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--line);max-width:none}
+.tl time{font-weight:600;color:var(--acc);font-size:14.5px}
+.tl p{margin:0;font-size:15.5px}
+.tl .ph-tag{font-size:12.5px;color:var(--ink2);display:block}
+@media(max-width:520px){.tl li{grid-template-columns:minmax(0,1fr);gap:2px}}
+.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.pf div{background:var(--soft);padding:14px 16px;border-radius:4px}
+.pf b{display:block;font-size:15px;margin-bottom:4px}
+.pf p{font-size:14.5px;margin:0}
+.pf i{font-style:normal;color:var(--acc);font-weight:600}
+.bars{margin:14px 0 4px}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;padding:7px 0}
+.bar .tr{height:14px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar .fl{height:100%;background:var(--acc);border-radius:4px 0 0 4px}
+.bar span{font-size:14.5px}
+.bar em{font-style:normal;font-weight:600;text-align:right;font-size:14.5px}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr) 5em}.bar .tr{grid-column:1/-1;order:3}}
+.todo ul{list-style:none;margin:0;padding:0}
+.todo li{padding:10px 0 10px 30px;border-bottom:1px solid var(--line);position:relative;font-size:15.5px;max-width:none}
+.todo li::before{content:"";position:absolute;left:2px;top:15px;width:14px;height:14px;border:2px solid var(--acc);border-radius:3px}
+.todo li.first::before{background:var(--acc)}
+.todo li small{display:block;color:var(--ink2);font-size:13.5px}
+.todo h3 small{font-weight:400;font-size:13.5px;color:var(--ink2);margin-left:8px}
+footer{padding:34px 0 50px;border-top:1px solid var(--line);font-size:14px;color:var(--ink2)}
+footer ul{padding-left:18px;margin:6px 0 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2);font-weight:400}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav><div class="scroll">
+<a href="#pipeline">The system</a><a href="#leader">Who is the leader</a><a href="#between">Someone in between</a><a href="#distances">Distances</a><a href="#cases">The six cases</a><a href="#safety">Speed and safety</a><a href="#tools">Tools</a><a href="#timeline">Timeline</a><a href="#problems">Problems solved</a><a href="#results">Results</a><a href="#todo">To do</a>
+</div></nav>
+
+<header class="wrap">
+  <h1>The robot follows its leader in simulation. Next it has to do it for real.</h1>
+  <p class="lede">The Ridgeback has to follow one person (the leader) through a crowd. It must keep the right person when others cross between them, hide them or look the same. It must keep a set distance from the leader and a clearance from everyone else. If it is unsure who the leader is, it stops and searches instead of following anyone. Phases <b>F1–F4 pass in simulation</b> in both Gazebo and Isaac Sim. <b>F5</b> (the real robot) and <b>F6</b> (a comparison with OmTrackVLA) have not started. No following controller has driven the physical robot yet.</p>
+
+  <div class="phases" role="img" aria-label="Six phases: F1 to F4 done in simulation, F5 and F6 open">
+    <div class="ph done"><div class="big">F1</div><div><b>Crowd scenes</b><span>Done</span></div></div>
+    <div class="ph done"><div class="big">F2</div><div><b>People tracking</b><span>Done in sim</span></div></div>
+    <div class="ph done"><div class="big">F3</div><div><b>Leader recognition</b><span>Done in sim</span></div></div>
+    <div class="ph done"><div class="big">F4</div><div><b>Closed-loop following</b><span>Done in sim · polishing</span></div></div>
+    <div class="ph open"><div class="big">F5</div><div><b>Real robot</b><span>Not started</span></div></div>
+    <div class="ph open"><div class="big">F6</div><div><b>OmTrackVLA comparison</b><span>Not started</span></div></div>
+  </div>
+  <p class="legend">Filled = its check passes. A phase counts as done when its check passes, not when its code exists. Status as of 14 Dec 2026, branch <code>leader-following</code> at <code>f2b48fe</code>. Every number below comes from the code's settings or from scored simulation runs.</p>
+
+  <div class="figs">
+    <div class="fig"><div class="big">286 / 288</div><p>following runs in simulation succeeded: the 160-run campaign, 80 escape-hold repeats and 48 runs on the new routes</p></div>
+    <div class="fig"><div class="big">0 s</div><p>time spent following the wrong person, in every scored run, with no identity switch</p></div>
+    <div class="fig"><div class="big">14 / 15</div><p>runs passed with realistic camera-depth noise and odometry drift. The one failure was traced and fixed.</p></div>
+    <div class="fig"><div class="big">20 + 5</div><p>candidate methods measured before choosing: 20 for detection and tracking, 5 for recognising the leader</p></div>
+  </div>
+</header>
+
+<section id="pipeline"><div class="wrap">
+  <h2>The system as it runs now</h2>
+  <p>Five stages, from the sensors to the wheels. Each stage was chosen by measurement or built for a problem we found in a run.</p>
+  <div class="pipe">
+    <div class="st"><b>Sensors</b><span>Two Hokuyo UST-10LX lidars, front and rear, about 0.23 m above the floor (leg height). One D455 colour and depth camera at 640×480, facing forward. Wheel odometry.</span></div>
+    <div class="st"><b>people_tracker</b><span>OWLv2 finds people in the image (prompt "a person"). LFE-PPN finds legs in each scan. ByteTrack and a Kalman filter fuse them into tracked people with an id, position and velocity. OSNet-AIN gives each visible person a 512-number appearance code.</span></div>
+    <div class="st"><b>leader_identity</b><span>Picks the leader at start, then decides on every message whether the leader is still the same person: <code>LOCKED</code>, <code>UNCERTAIN</code>, <code>LOST</code> or <code>SEARCHING</code>.</span></div>
+    <div class="st"><b>people_predictor + follow_controller</b><span>The predictor marks everyone except the leader for the planner and limits speed or steps aside. The controller turns the leader's position into a goal 1.2 m short of them and sets the pace.</span></div>
+    <div class="st"><b>Nav2</b><span>NavFn plans around people and furniture. MPPI drives (up to 1.3 m/s forward, 0.5 m/s sideways). The collision monitor stops the robot if anything is within about 0.25 m of its body.</span></div>
+  </div>
+  <p class="note">The robot never reads simulator truth. Truth only moves the scripted walkers, scores the runs and places the viewing camera. The marker over the leader in the Isaac window is for people watching; the robot's camera cannot see it.</p>
+</div></section>
+
+<section id="leader"><div class="wrap">
+  <h2>How the robot knows who its leader is</h2>
+  <p>Identity rests on two cues that must agree: <b class="a">appearance</b> (what the person looks like to the camera) and <b class="a">continuity</b> (the same track moving the way a body can move). Appearance alone fails against a look-alike. Continuity alone fails when two people pass close together. The robot only follows while it is <code>LOCKED</code>; every other state stops or holds it.</p>
+
+  <h3>1. Choosing the leader at the start</h3>
+  <ul class="plain">
+    <li>The leader is the <b>nearest person in front</b>: within <b>8 m</b> and inside a <b>±30°</b> sector around the robot's heading. No language prompt and no click is needed.</li>
+    <li>Distance measurements jitter, so people within <b>0.25 m</b> of the nearest range count as a tie. A tie goes to the most central person (sideways offset within 0.1 m of the best), then to the person on the robot's right, then to distance and track id. The rule uses geometry only, never names, roles or clothes.</li>
+    <li>The positions are moved into the robot's frame with the transform from the exact moment of the camera image. If that transform is missing, nobody is proposed. The robot never uses a transform from a different moment.</li>
+    <li>The proposed person is locked only after their appearance matches their own first view on <b>3 messages in a row</b> (cosine similarity at least <b>0.65</b>). A person without an appearance code (seen by lidar only) cannot be locked.</li>
+    <li>In the scenes the leader stands still for 0.5 s before walking, so the lock forms first. We found that a leader standing 30.6° off the robot's heading was skipped and the look-alike locked instead, so every scene now starts the leader inside the sector.</li>
+  </ul>
+
+  <h3>2. Remembering what the leader looks like</h3>
+  <ul class="plain">
+    <li><b>Appearance gallery:</b> up to <b>8</b> appearance codes of the leader. A new code is added only when it matches the gallery at <b>0.85</b> or more and the detection confidence is at least 0.5, so the gallery cannot drift onto someone else.</li>
+    <li><b>View gallery:</b> up to <b>24</b> extra views that look <i>different</i> from the stored ones, such as the leader's side or back after a turn. A view is learned only after the track has passed the continuity check for <b>5 messages</b> and nobody else is within <b>1 m</b>. Because continuity vouches for it, the robot learns the leader's other sides while following them.</li>
+    <li>A crop touching the image edge (within 2 pixels) gives no appearance code. A half-visible person would look like a stranger, so their position is still used but their appearance is not.</li>
+  </ul>
+
+  <h3>3. Keeping the lock on every message</h3>
+  <p>A verified lock holds on continuity alone, without needing appearance each time, while all of these hold:</p>
+  <ul class="plain">
+    <li>the same track id, with detection confidence at least <b>0.25</b>;</li>
+    <li>observations at most <b>0.75 s</b> apart;</li>
+    <li>the new position within <b>0.75 m</b> of where the leader's velocity predicted them to be.</li>
+  </ul>
+  <p>Appearance is still checked on every frame that has it. With <code>hold_on_appearance_mismatch</code>, a mismatch does not break a lock that continuity still confirms: a leader turning towards the camera changes appearance, not identity. The gallery is not updated from such frames. A dip in detection confidence below 0.25 is tolerated for up to <b>0.5 s</b> (<code>low_confidence_hold</code>) while the position still fits and nobody competes. Before this, a single frame at confidence 0.23 dropped the lock in every <code>roam</code> run.</p>
+
+  <h3>4. The lock states</h3>
+  <div class="states">
+    <div class="sb"><b>SEARCHING</b><span>No leader yet. A candidate is being confirmed over 3 messages.</span></div>
+    <div class="sb go"><b>LOCKED</b><span>Leader confirmed. The only state that may move the robot.</span></div>
+    <div class="sb"><b>UNCERTAIN</b><span>Leader missing, ambiguous or mismatched. The robot coasts for 1 s, then stops.</span></div>
+    <div class="sb"><b>LOST</b><span>Unconfirmed for 8 messages in a row. The robot searches by turning.</span></div>
+  </div>
+  <p>From <code>UNCERTAIN</code> or <code>LOST</code>, the lock comes back only through the recovery rules in the next section.</p>
+
+  <h3>5. Duplicate tracks of the leader's own body</h3>
+  <p>The tracker sometimes makes a second track on the leader, for example one from the camera and one from the legs. Tracks within <b>0.3 m</b> of the leader are treated as the same body. A track first seen within <b>0.6 m</b> of the leader while locked, and never farther away since, is the leader's "shadow". It is never remembered as a bystander, but it still needs a matching appearance to take the lock. In the campaigns duplicates reached 0.6 m from the leader, and no real bystander passed closer than 0.73 m, so 0.6 m separates the two. Without this rule, a duplicate 0.48 m away was once remembered as a bystander, and the lock never recovered.</p>
+</div></section>
+
+<section id="between"><div class="wrap">
+  <h2>When someone comes between the robot and the leader</h2>
+  <p>This is what happens, step by step, when a passer-by crosses between the robot and the leader and hides the leader from the camera:</p>
+  <ol class="steps">
+    <li><b>The leader's camera box disappears or shrinks.</b> The lidars, at leg height on both sides, often still see the leader's legs past the crosser's. Lidar can keep an existing track alive (a cluster up to 0.4 m wide within 0.3 m of the leader's prediction), but it can never create a new person or a new identity.</li>
+    <li><b>The crosser gets their own track.</b> The crosser is a separate person with a separate id. Their appearance is stored as a known bystander. The tracker's matching includes appearance (cost 0.75 × (1 − similarity)), but every match must also pass a position gate. A different-looking person therefore cannot steal the leader's track id, and appearance can never link a detection that is physically too far away.</li>
+    <li><b>If the lock drops, the robot coasts.</b> For up to <b>1 s</b> <code>follow_controller</code> keeps driving towards the last locked position, moved on at the leader's speed. Gaps of 0.3–0.4 s are common, and before this every gap cancelled and restarted navigation.</li>
+    <li><b>Short-gap recovery (under 3 s).</b> A person takes the lock back only if they are within <b>0.75 m</b> of the path from the leader's last verified position to where their motion predicted them, <i>and</i> their appearance matches the gallery at 0.65 or more, <i>and</i> they beat every other plausible person by a margin of <b>0.15</b>, for <b>3 messages</b>. The original lidar track can also recover after a short gap that fits its motion. Measuring to the whole path, not just its end, means a leader who stopped while hidden is found where they stopped.</li>
+    <li><b>The crosser cannot take the lock by walking into the leader's spot.</b> A track that was seen beside the confirmed leader is negative evidence. It can be promoted only if its current appearance matches the leader <i>and</i> is clearly different (by the 0.15 margin) from its own stored appearance history. A look-alike bystander therefore cannot take over just by stepping into the predicted position.</li>
+    <li><b>Two equal candidates mean no decision.</b> If two people are within 0.1 m of the same prediction error, recovery is refused. The robot would rather stop than guess.</li>
+    <li><b>Long loss (over 3 s): re-identification.</b> The motion window has expired, so only appearance can bring the leader back. One person must be the <i>only</i> match for <b>10 messages</b>, with similarity at least <b>0.75</b>, and must beat their similarity to every remembered bystander by 0.05. A looser setting (0.65 over 6 messages) once locked onto a bystander for 38 s, which is why it is stricter now. This takes about 7 s at present.</li>
+    <li><b>If nothing recovers, the robot searches.</b> It stops moving forward and, for a few seconds, faces where the leader was heading (their last position carried 2 s forward). Then it turns at 0.6 rad/s in the direction they were moving, until 20 s after the last lock.</li>
+  </ol>
+  <p class="note">Avoiding the crosser is separate from identity. The crosser is marked on the planner's map, and the speed limit and escape below make sure the robot does not drive into them.</p>
+</div></section>
+
+<section id="distances"><div class="wrap">
+  <h2>Every distance the system works with</h2>
+  <p>Centre-to-centre distances, from the robot's centre. The robot's body is 0.95 × 0.80 m (half-length 0.48 m, half-width 0.40 m).</p>
+
+  <svg class="td" viewBox="0 0 900 300" role="img" aria-label="Top-down view: robot, stop zone, contact and comfort circles, the leader 1.2 m ahead and a standing person with a 0.6 m ring">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g transform="translate(250 150)">
+      <!-- 1 m = 100 px -->
+      <circle r="120" fill="none" stroke="var(--grey)" stroke-dasharray="5 5"/>
+      <circle r="70" fill="none" stroke="var(--acc)" stroke-dasharray="3 4"/>
+      <rect x="-73" y="-65" width="146" height="130" fill="var(--acc)" opacity=".12" stroke="var(--acc)"/>
+      <rect x="-48" y="-40" width="96" height="80" rx="10" fill="var(--ink)"/>
+      <path d="M30 -12 L46 0 L30 12z" fill="var(--bg)"/>
+      <text x="-200" y="-125" class="sm">comfort 1.2 m: no slowing</text>
+      <text x="-200" y="-108" class="sm">beyond this</text>
+      <text x="-34" y="-76" class="sm">contact 0.7 m</text>
+      <text x="-58" y="88" class="sm">stop zone</text>
+      <text x="-58" y="101" class="sm">±0.73 × ±0.65 m</text>
+      <!-- leader at 1.2 m -->
+      <line x1="48" y1="0" x2="108" y2="0" stroke="var(--blue)" stroke-width="2" marker-end="url(#ar)" color="var(--blue)"/>
+      <circle cx="120" cy="0" r="15" fill="var(--blue)"/>
+      <text x="100" y="-28">leader</text>
+      <text x="58" y="36" class="sm">1.2 m goal</text>
+      <!-- standing person -->
+      <circle cx="430" cy="-20" r="60" fill="none" stroke="var(--grey)" stroke-dasharray="2 4"/>
+      <circle cx="430" cy="-20" r="30" fill="var(--grey)" opacity=".35"/>
+      <circle cx="430" cy="-20" r="13" fill="var(--grey)"/>
+      <text x="380" y="62" class="sm">standing person:</text>
+      <text x="380" y="76" class="sm">0.3 m body + 0.6 m ring</text>
+      <!-- crosser -->
+      <circle cx="260" cy="95" r="13" fill="var(--grey)"/>
+      <line x1="260" y1="80" x2="260" y2="30" stroke="var(--grey)" stroke-width="2" marker-end="url(#ar)" color="var(--grey)"/>
+      <text x="278" y="100" class="sm">walker: marked where</text>
+      <text x="278" y="114" class="sm">they are now; speed limit</text>
+      <text x="278" y="128" class="sm">predicts 3 s ahead</text>
+    </g>
+  </svg>
+  <p class="note">Drawn to scale: 1 m = 100 units. The leader is shown at the 1.2 m goal; while walking, the robot keeps further back (about 1.7 m behind a leader at 0.8 m/s).</p>
+
+  <div class="ruler" id="ruler"></div>
+  <p class="note">Bars to scale up to 2 m. Orange: identity and following. Blue: safety. Grey: tracking. Longer ranges are listed in the text.</p>
+
+  <h3>Longer ranges and times</h3>
+  <ul class="plain">
+    <li><b>8 m</b> in front and <b>±30°</b>: where the leader can be chosen at the start.</li>
+    <li><b>6 m</b>: how far people are marked on the planner's map.</li>
+    <li><b>3 s</b>: how long the tracker remembers an unseen track for short-gap recovery, and how far ahead the speed limit predicts walkers.</li>
+    <li><b>1.5 s</b>: how far ahead of the leader's motion the follow goal is placed (<code>lead_time</code>), so the robot does not trail by a constant gap.</li>
+    <li><b>1.2 s</b>: the collision monitor slows the robot so it would not touch anything within 1.2 s of travel.</li>
+    <li><b>1 s</b> coast, <b>0.5 s</b> stale-lock stop, <b>20 s</b> search.</li>
+  </ul>
+</div></section>
+
+<section id="cases"><div class="wrap">
+  <h2>The six cases from the plan, and how each is handled</h2>
+  <p>Each case runs in two forms. The first (F1–F3) has a stationary robot watching people 2–9 m away for 20 s; it tested tracking and recognition. The second, used for F4 now, is a <b>following route</b> in a modern office: the leader (in blue) walks a <b>35 m loop</b> of the open hall at 1.1 m/s — down the hall, a drift left, round the far end, back along the other side — then stands. Each case's event happens while the robot follows. Bystanders are grey; the look-alike wears the leader's blue. Scripted walkers do not avoid the robot.</p>
+  <p class="note">Results: one Isaac run per case on the following routes with ideal sensors (13 Dec) and one with realistic sensor noise (14 Dec), written ideal / noisy. "On leader" is the share of time locked on the right person. The 160-run campaign on the older stationary routes passed every case 10 times in both simulators.</p>
+
+  <div class="case">
+    <h3>1. Leader alone, straight and turning</h3>
+    <div class="tag">Stresses: keeping the distance. Route: 40 s, straight legs and three turns.</div>
+    <div class="cg"><div>
+      <p><b>Goal.</b> <code>follow_controller</code> sends Nav2 a goal <b>1.2 m</b> short of the leader, facing them, refreshed while the lock holds; the planner replans 5 times a second. The goal is placed where the leader will be <b>1.5 s</b> later, otherwise the robot only matched the leader's speed and trailed by a fixed gap.</p>
+      <p><b>Pace.</b> The robot's speed is the leader's speed away from it, plus <b>0.8 m/s per metre</b> of extra gap, at most <b>1.3 m/s</b>. The leader's speed is the lower of a smooth and a quick estimate, because a smooth estimate lags when they turn or slow. It is also capped so the robot can still stop <b>0.95 m</b> from the leader after a <b>0.5 s</b> reaction at <b>1 m/s²</b> braking. That makes the gap grow with speed: about <b>1.7 m</b> behind a leader at 0.8 m/s.</p>
+      <p><b>Turning.</b> The base can drive sideways, so the robot turns to face the leader (2 rad/s per radian of bearing error, at most 1 rad/s) while MPPI chooses the direction of travel. The camera stays on the leader through turns.</p>
+      <p><b>Near the leader.</b> Within <b>1.35 m</b> (1.2 + 0.15) the robot only turns. Closer than <b>1.1 m</b> it backs straight away at 1.5 m/s per metre, at most 0.4 m/s.</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Passed</dt><dd>yes / yes</dd><dt>On leader</dt><dd>99.9% / 100%</dd><dt>Losses</dt><dd>0 / 0</dd><dt>Distance error</dt><dd>0.93 / 1.01 m</dd><dt>Final distance</dt><dd>1.23 / 1.24 m</dd></dl></div></div>
+  </div>
+
+  <div class="case">
+    <h3>2. A passer-by crosses between the robot and the leader</h3>
+    <div class="tag">Stresses: a short occlusion and recovery. Route: 40 s; one passer crosses on the way out, another on the way back.</div>
+    <div class="cg"><div>
+      <p><b>The set-up.</b> Each passer walks at <b>1.5 m/s</b> and crosses the leader's path <b>1.05 m</b> behind them, so between the leader and a robot 2.2–2.6 m back, with about 0.85 m to each.</p>
+      <p><b>Identity.</b> The leader is hidden for a moment. The lock holds through the lidar track or coasts for 1 s, and comes back through the short-gap recovery: within 0.75 m of the predicted path, appearance at 0.65 or more, a 0.15 margin over the passer, 3 messages. The passer was seen beside the leader, so they are a known bystander and cannot take the lock (see "When someone comes between").</p>
+      <p><b>Not hitting the passer.</b> The passer is marked on the map. <code>people_predictor</code> rolls candidate speeds 3 s ahead and brakes for a walker the robot would meet, but not for one who will pass behind it. If no forward speed is safe, it steps aside (the escape, below).</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Passed</dt><dd>yes / yes</dd><dt>On leader</dt><dd>98.2% / 98.2%</dd><dt>Losses</dt><dd>3 / 3, each recovered in under 0.4 s</dd><dt>Final distance</dt><dd>1.56 / 1.56 m</dd><dt>Closest passer</dt><dd>0.91 / 0.89 m</dd></dl></div></div>
+  </div>
+
+  <div class="case">
+    <h3>3. A look-alike walks beside the leader</h3>
+    <div class="tag">Stresses: identity when appearance cannot tell them apart. Route: 40 s; the double walks 1 m to the leader's right, splits off at the drift and stands where the leader passes again on the way back.</div>
+    <div class="cg"><div>
+      <p><b>Why it is hard.</b> The double wears the same colour as the leader, so their appearance codes are almost the same. Appearance cannot decide; <b>continuity decides</b>.</p>
+      <p><b>How it is handled.</b> The lock stays on the same track id as long as it keeps fitting its own motion (within 0.75 m of prediction, observations at most 0.75 s apart). The double is <b>1 m</b> away, beyond the 0.6 m shadow radius, so they are remembered as a bystander, not as the leader's body. If both were ever within 0.1 m of the same prediction error, the lock would go uncertain and the robot would hold instead of picking one. When the double stands and the leader passes them again, the double's own stored appearance counts against them: to take the lock they would have to match the leader <i>and</i> differ from themselves by 0.15, which a true double cannot.</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Passed</dt><dd>yes / yes</dd><dt>On leader</dt><dd>99.9% / 100%</dd><dt>Losses</dt><dd>0 / 0</dd><dt>Final distance</dt><dd>1.23 / 1.24 m</dd><dt>Closest bystander</dt><dd>1.72 / 1.72 m</dd></dl></div></div>
+  </div>
+
+  <div class="case">
+    <h3>4. The leader and the look-alike cross paths</h3>
+    <div class="tag">Stresses: a track swap. Route: 40 s; the double walks ahead on the other side, their paths cross, the leader overtakes and the double stands aside.</div>
+    <div class="cg"><div>
+      <p><b>Why it is hard.</b> At the crossing the two bodies come close and the tracker could swap their ids. If it did, appearance could not catch the swap, because they look alike.</p>
+      <p><b>How it is handled.</b> Continuity is checked against each track's own predicted motion, so a track that jumps onto the other person's path fails the 0.75 m check. A competing observation as close to the prediction as the leader's (within 0.1 m) makes the lock uncertain rather than letting it slide. Recovery only considers people whose motion fits, and refuses when two of them fit equally. In the F3 recordings, when the leader walked directly behind the double, the lock deliberately stayed uncertain. The leader starts inside the 30° sector on the robot's right; standing just outside it once got the double locked at the start.</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Passed</dt><dd>yes / yes</dd><dt>On leader</dt><dd>99.9% / 99.7%</dd><dt>Losses</dt><dd>0 / 1, recovered</dd><dt>Final distance</dt><dd>1.23 / 1.28 m</dd><dt>Closest bystander</dt><dd>1.64 / 1.65 m</dd></dl></div></div>
+  </div>
+
+  <div class="case">
+    <h3>5. The leader stops among standing people</h3>
+    <div class="tag">Stresses: stopping distance and clearance. Route: 25 s; the leader walks 15 m down the hall and joins three people standing at its far end.</div>
+    <div class="cg"><div>
+      <p><b>Stopping.</b> The pace follows the leader's speed, so the robot slows and stops with them. The leader's speed counts less inside the follow distance (not at all 0.3 m inside it), because it lags when they slow. Within 1.35 m the robot only turns to face them; closer than 1.1 m it backs away.</p>
+      <p><b>The group.</b> The standing people are 1.3–1.7 m from where the leader stops, beyond the 0.6 m shadow radius, so they stay bystanders. Each standing person is marked with their 0.3 m body <i>plus</i> a ring at <b>0.6 m</b>, so plans keep about 1 m from their centre.</p>
+      <p><b>If the leader stops while hidden.</b> Recovery measures to the whole predicted path, so a leader who stopped is found where they stopped, not behind a prediction that ran on past them.</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Passed</dt><dd>yes / yes</dd><dt>On leader</dt><dd>99.9% / 99.5%</dd><dt>Losses</dt><dd>0 / 1, recovered</dd><dt>Final distance</dt><dd>1.61 / 1.62 m</dd><dt>Closest bystander</dt><dd>2.65 / 2.59 m</dd></dl></div></div>
+  </div>
+
+  <div class="case">
+    <h3>6. A crowd at increasing density (2, 4 and 8 bystanders)</h3>
+    <div class="tag">Stresses: everything at once. Route: 40 s. Crowd 2 adds the first two people below, crowd 4 the first four, crowd 8 all of them.</div>
+    <div class="cg"><div>
+      <ul class="plain">
+        <li>a fast crosser between the robot and the leader on the way out;</li>
+        <li>an oncoming walker on the left;</li>
+        <li>a pair crossing far ahead;</li>
+        <li>a walker overtaking on the way back, who stops near the robot's path at the end (this caused the standing-person freeze);</li>
+        <li>a crosser between the robot and the leader on the way back;</li>
+        <li>two people standing beside the drift.</li>
+      </ul>
+      <p><b>How it is handled.</b> Identity works as in cases 2–4. For safety, people outside the camera view are still followed by the lidar alone: a detection more than 0.5 m from any tracked person that has 3 hits, has moved 0.3 m and walks at 0.3 m/s or more becomes a "walker". Walkers keep being reported for 0.5 s after the lidar misses them; before this, a crosser vanished for a few scans and the robot passed them at 0.21–0.48 m. Walkers have no appearance and can never become the leader. The speed limit, the escape, the standing ring and the collision monitor (next section) then keep everyone clear.</p>
+    </div><div class="res"><b>Result on the route</b><dl>
+      <dt>Crowd 2</dt><dd>yes / yes · 99.2% / 98.3% · final 1.56 / 1.25 m</dd>
+      <dt>Crowd 4</dt><dd>yes / yes · 98.9% / 99.3% · final 1.23 / 1.24 m</dd>
+      <dt>Crowd 8</dt><dd>yes / no → fixed. After the standing-ring fix, 6 of 6 passed (3 ideal, 3 noisy), final 1.34–1.60 m.</dd>
+      <dt>Standing walker</dt><dd>passed at 0.91–1.09 m with no crawl and no safety stop</dd></dl></div></div>
+  </div>
+</div></section>
+
+<section id="safety"><div class="wrap">
+  <h2>Speed and safety around other people</h2>
+  <p>Four layers, from planning to an emergency stop. The leader and their duplicates (any track within 0.45 m of them, and lidar walkers within 1 m of their last track for 2 s) are left out of the first three, so the robot does not avoid the person it follows.</p>
+  <div class="cols">
+    <div><h3>1. People on the map</h3><p><code>people_predictor</code> marks each person as a <b>0.3 m</b> disc where they are now, on both of Nav2's maps (inflation 0.75 m). Marking 1 s of predicted path was tried and dropped: the planner then slowed the robot onto a crosser's line and stopped it in their way (closest 0.04 m). A person standing still (under 0.2 m/s) also gets a ring at <b>0.6 m</b>, so plans pass about 1 m from them. Ring points within 0.7 m of the robot are left out, so someone stopping beside it never covers its own footprint.</p></div>
+    <div><h3>2. Speed limit</h3><p>Candidate speeds from 1.3 down to 0.05 m/s are rolled 3 s ahead with the 1 m/s² acceleration limit. Each is scored by how close and how soon it would pass each walker: zero at <b>1.2 m</b> (comfort), one at <b>0.7 m</b> (contact), growing further inside that. The lowest score wins. So the robot brakes for someone it would meet but not for someone passing behind it, and grazing ahead of a crosser beats stopping in their path. A standing person is left out when Nav2's plan keeps them <b>0.95 m</b> or more away, since slowing cannot widen the gap to someone who stays put.</p></div>
+    <div><h3>3. Escape (stepping aside)</h3><p>When every forward speed scores 0.3 or worse (someone walking straight at the robot), <b>12 directions × 0.3, 0.5 and 0.8 m/s</b> are tried, and the best is driven if it beats going on by 0.2. Once started, it is held until going on scores under 0.15, so it does not flicker. For 0.5 s after an escape, the speed limit is scored along the robot's heading so Nav2 does not turn back into the walker. This was needed because MPPI scales sideways speed with the speed limit: at 0.05 m/s it could only strafe at 0.02 m/s.</p></div>
+    <div><h3>4. Collision monitor</h3><p>A stop zone of <b>±0.73 × ±0.65 m</b> around the robot's centre, about 0.25 m beyond the body. Two lidar points inside it stop all motion, so a person's legs trigger it. A second zone slows the robot so it would not touch anything within 1.2 s. This is the last guard; the layers above are there so it rarely has to act. The standing ring exists because a plan 0.7 m from a standing person's centre still put their legs inside this zone.</p></div>
+  </div>
+</div></section>
+
+<section id="tools"><div class="wrap">
+  <h2>Other things we built along the way</h2>
+  <div class="cols">
+    <div><h3>Scenes in two simulators</h3><p>All six cases in Gazebo and Isaac Sim, with three crowd sizes. A modern open-plan office with distinct pedestrians. Following routes for a moving robot. A <code>roam</code> scene where eleven people keep moving. People wait until every sensor is publishing, so no run starts on missing data.</p></div>
+    <div><h3>Recorder and scoring</h3><p><code>follow_recorder</code> logs the lock, each velocity command at three stages, the speed limit, escapes, safety stops and every tracked person. <code>follow_metrics</code> scores runs against simulator truth: correct-lock time, wrong-follow time, identity switches, recovery time, distance error, closest leader approach, closest bystander and safety stops.</p></div>
+    <div><h3>Campaigns and the results page</h3><p><code>tools/run_leader_follow_campaign</code> runs the full matrix (six cases, three crowd sizes, both simulators, ten repeats), retries a crashed simulator and resumes. <code>tools/leader_follow_results_page</code> collects every run into one page.</p></div>
+    <div><h3>A harder test</h3><p><code>--sensor-noise realistic</code> adds D455 depth noise and odometry drift (σ 0.01 m and 0.4° per √m). Each run records the real-time factor it actually reached; asking for 1.0 gave 0.54–0.57 on this machine.</p></div>
+    <div><h3>Watching a run</h3><p>A chase camera in the Isaac window that stays inside the walls, a marker over the person being followed, and an RViz view of people, the leader, the maps and the plans.</p></div>
+    <div><h3>Gazebo fixes</h3><p>A dependency patch so the controller spawner waits up to 30 s under load. Gazebo transport kept on the loopback interface. Odometry heading taken from the IMU while following.</p></div>
+  </div>
+</div></section>
+
+<section id="timeline"><div class="wrap">
+  <h2>How it came together</h2>
+  <ol class="tl">
+    <li><time>1 Nov</time><p><span class="ph-tag">Plan</span>Wrote the plan and its six phases, each with a check that says when it is done. Added the people and leader messages and the first leader lock. Researched lidar person detectors.</p></li>
+    <li><time>5 Nov</time><p><span class="ph-tag">F1 · F2 · F3</span>Built the crowd scenes in both simulators with every person's true position logged. Built the tracker and the recogniser: 20 tracking candidates and 5 re-identification models compared, and OWLv2, LFE-PPN, ByteTrack and OSNet-AIN chosen.</p></li>
+    <li><time>11 Nov</time><p><span class="ph-tag">F4 starts</span>The robot first followed the leader through Nav2, in Isaac and then in Gazebo. Added a stop zone and turns that face the leader. The lock now holds through weak but continuous detections.</p></li>
+    <li><time>12–13 Nov</time><p><span class="ph-tag">F4</span>Bystanders predicted so Nav2 plans and slows around them. Re-acquiring after an occlusion, matching the leader's pace, automatic scoring and the <code>roam</code> scene.</p></li>
+    <li><time>29 Nov</time><p><span class="ph-tag">F4</span>Holding the lock through low-confidence frames, coasting and searching after a loss. Camera frames kept when a lidar scan is late. The six cases passed once in each simulator.</p></li>
+    <li><time>9–11 Dec</time><p><span class="ph-tag">F4 exit met</span>Current positions marked for the planner, lidar walkers coasted, stepping aside from walkers. A leader with a duplicate track born beside them is recovered, and escapes are held. <b>The 160-run campaign</b> passed with no wrong-follow time.</p></li>
+    <li><time>13 Dec</time><p><span class="ph-tag">F4</span>Following routes: each case happens while the robot follows the leader round a 35 m loop. A chase camera and a leader marker in the Isaac window.</p></li>
+    <li><time>14 Dec</time><p><span class="ph-tag">F4 harder test</span>Reran with realistic sensor noise, asking for real-time speed. Identity held in every run. One crowd-8 run froze beside a standing person; fixed with the 0.6 m standing ring, after which 13 of 13 runs passed. All results on one page.</p></li>
+  </ol>
+</div></section>
+
+<section id="problems"><div class="wrap">
+  <h2>Problems we hit and how we solved them</h2>
+  <div class="pf">
+    <div><b>The lock dropped on an unbroken track</b><p>Detection confidence for a leader 1 m away dipped to 0.23, under the 0.25 floor, for one frame. <i>Fix:</i> hold a lock for up to 0.5 s of low confidence while the track still fits.</p></div>
+    <div><b>A loose re-ID locked onto a bystander for 38 s</b><p><i>Fix:</i> long-loss re-identification needs similarity 0.75, ten messages as the only match, and a margin over every remembered bystander.</p></div>
+    <div><b>Duplicate tracks of the leader</b><p>A duplicate 0.48 m away was remembered as a bystander and blocked recovery for the rest of the run. <i>Fix:</i> the 0.3 m duplicate radius and the 0.6 m shadow radius.</p></div>
+    <div><b>Late lidar scans discarded camera frames</b><p>Isaac's lidar arrives about 0.3 s after its stamp. <i>Fix:</i> keep the camera frame and track walkers on the scans themselves. Correct lock rose to 99.5–100%.</p></div>
+    <div><b>Walkers vanished beside the robot</b><p>The lidar missed a crosser for a few scans, and the robot passed them at 0.21–0.48 m in 8 of 40 runs. <i>Fix:</i> keep reporting a walker for 0.5 s after a miss.</p></div>
+    <div><b>Fast crossers came within 0.03 m in Gazebo</b><p>Escapes lapsed and flipped between updates. <i>Fix:</i> hold an escape once started. Afterwards no Gazebo pass was under 0.5 m.</p></div>
+    <div><b>The robot froze beside a standing person</b><p>Speed was scored along the current heading, so it crawled at 0.05 m/s. A first fix moved the freeze into the stop zone. <i>Fix:</i> a 0.6 m ring around standing people and a 0.95 m exemption check.</p></div>
+    <div><b>The robot trailed by a constant gap</b><p>It only matched the leader's speed. <i>Fix:</i> lead the goal by 1.5 s and set the pace from the leader's motion plus the gap error.</p></div>
+    <div><b>The Gazebo controller timed out under load</b><p>The robot could not move. <i>Fix:</i> a patch that waits up to 30 s, and Gazebo transport on loopback.</p></div>
+  </div>
+</div></section>
+
+<section id="results"><div class="wrap">
+  <h2>No time on the wrong person in any test stage</h2>
+  <div class="bars" id="bars"></div>
+  <p class="note">Share of runs that succeeded: the scene completed, no time was spent on the wrong person, and the robot ended locked on the leader within 3 m. The full numbers are on the separate results page.</p>
+  <h3>Still weak</h3>
+  <ul class="plain">
+    <li>In <code>roam</code> the robot sometimes comes within 0.4–0.9 m of the leader. The leader turns towards the robot's side while it drives at 0.8–1 m/s, and the turn reaches the controller about 0.4 s late.</li>
+    <li>A track lost for more than 3 s takes about 7 s to re-identify.</li>
+    <li>In Gazebo crowds the robot trails further behind: median distance error 1.6–2.8 m, against 1.0–1.3 m in Isaac.</li>
+    <li>Scripted walkers do not avoid the robot, so a stopped robot can still be walked into (0.3–0.5 m in the campaign).</li>
+    <li>Simulation never reached real time here (0.54–0.57 when 1.0 was asked for), so perception still had about twice its real-time compute budget.</li>
+    <li>The evidence uses scripted paths and a limited set of human models. It says nothing yet about real people or the robot's own computer.</li>
+  </ul>
+</div></section>
+
+<section id="todo" class="todo"><div class="wrap">
+  <h2>What still needs to be done</h2>
+  <h3>Finish F4 in simulation<small>small and next</small></h3>
+  <ul>
+    <li class="first">Repeat crowd 8 about 10 times with ideal sensors and 10 times with noise, to confirm the standing-person fix.<small>Only 3 runs so far actually met the standing walker.</small></li>
+    <li>Rerun the 10-repetition campaign on the new following routes in both simulators.<small>The 160-run campaign used the older routes where the robot stood still; the new routes have one run per case.</small></li>
+    <li>Rerun the full campaign with the escape hold and the standing ring switched on.</li>
+    <li>Reduce the close approaches to the leader in <code>roam</code> (0.4–0.9 m).</li>
+    <li>Shorten re-identification after a long loss (about 7 s now).</li>
+    <li>Close the Gazebo trailing gap in crowds.</li>
+    <li>Archive the harder-test handoff note under <code>archive/engineering/</code> once its results are in the docs.</li>
+  </ul>
+  <h3>F5 — the real robot<small>needs robot time</small></h3>
+  <ul>
+    <li>Record real people around the robot and replay them offline through the tracker first.</li>
+    <li>Fine-tune the lidar leg detector on robot scans, labelled automatically from camera detections.<small>The published models assume lidars at about 35 cm; ours sit at about 23 cm.</small></li>
+    <li>Measure time per frame and GPU memory on the robot and on Thor, to see whether real time is reachable.</li>
+    <li>Check the thresholds on real people: 0.65 lock, 0.75 re-ID, 0.25 confidence floor and the 0.6 m shadow radius were all set from simulation.</li>
+    <li>Drive behind a leader under the driving-readiness gates, with the leader wearing a ground-truth tag the system never reads.</li>
+    <li>Report every case and every metric for the real robot.</li>
+  </ul>
+  <h3>F6 — comparison with OmTrackVLA<small>after F5</small></h3>
+  <ul>
+    <li>Write <code>vla_client</code>: send camera frames with the leader's box to the OmTrackVLA server in planner mode and publish its waypoints as a path.</li>
+    <li>Run OmTrackVLA on the same cases, in simulation and on the robot, and put its metrics beside ours.</li>
+  </ul>
+  <h3>Housekeeping</h3>
+  <ul>
+    <li>Merge <code>leader-following</code> into <code>dev</code> when the team agrees. It is pushed but not merged.</li>
+    <li>Add more variety to the simulated people and their paths.</li>
+  </ul>
+</div></section>
+
+<footer id="sources"><div class="wrap">
+  Sources in the repository:
+  <ul>
+    <li>Plan and phase status: <code>docs/plans/FOLLOWING_leader_in_crowds.md</code></li>
+    <li>Lock, controller, predictor and metrics: <code>docs/leader_following/architecture.md</code>; recognition rules: <code>recognition.md</code>; tracker: <code>people_tracker.md</code>; scenes and routes: <code>simulation.md</code></li>
+    <li>Settings: <code>src/ridgeback_leader_follow/config/recognition.json</code>, <code>follow_nav2_params.yaml</code>, <code>launch/follow_leader.launch.py</code></li>
+    <li>Harder test and standing-person fix: <code>docs/plans/handoffs/FOLLOWING_harder_test_claude.md</code></li>
+    <li>Every run's numbers: <code>artifacts/leader-following/results.html</code></li>
+  </ul>
+</div></footer>
+
+<script>
+{
+  const rows=[
+    ['160-run campaign (both simulators)',160,160],
+    ['Escape-hold repeats',80,80],
+    ['Following routes, all runs',46,48],
+    ['Noisy sensors',14,15],
+    ['After the standing-person fix',13,13]
+  ];
+  document.getElementById('bars').innerHTML=rows.map(([n,a,b])=>
+    `<div class="bar"><span>${n}</span><div class="tr"><div class="fl" style="width:${(100*a/b).toFixed(1)}%"></div></div><em>${a} / ${b}</em></div>`).join('');
+
+  const max=2;
+  const ruler=[
+    ['Duplicate of the leader','tracks this close are the same body',.3,''],
+    ['Leader’s "shadow"','first seen this close while locked: never a bystander',.6,''],
+    ['Standing-person ring','extra ring marked around anyone standing still',.6,'s'],
+    ['Stop zone, sideways','two lidar points inside stop all motion (±0.73 m lengthwise)',.65,'s'],
+    ['Contact','the speed limit treats this as touching',.7,'s'],
+    ['Continuity and recovery gate','distance from the predicted position',.75,''],
+    ['Standing person exempt','if the plan keeps them this far away',.95,'s'],
+    ['Stop short of the leader','braking limit on the pace',.95,''],
+    ['Back away','the leader closer than this',1.1,''],
+    ['Follow distance','the goal, robot centre to leader',1.2,''],
+    ['Comfort','no slowing for walkers beyond this',1.2,'s'],
+    ['Only turn','within this, no driving towards the leader',1.35,''],
+    ['Gap behind a 0.8 m/s leader','grows with speed so the robot can stop',1.7,''],
+    ['Lidar walker','detections this far from tracked people can become walkers',.5,'g'],
+    ['Lidar walker match gate','',.6,'g']
+  ];
+  document.getElementById('ruler').innerHTML=ruler.map(([n,s,d,c])=>
+    `<div class="rr"><span>${n}${s?`<small>${s}</small>`:''}</span><div class="rt"><div class="rf ${c}" style="width:${(100*d/max).toFixed(1)}%"></div><em style="left:${(100*d/max).toFixed(1)}%">${d} m</em></div></div>`).join('');
+}
+</script>
+</body>
+</html>

@@ -109,6 +109,8 @@ troubleshooting, planning, and historical documentation.
   pedestrian assets, robot sensors, ground truth and qualification
 - [Visual explainer](leader_following/assets/explainer.html) — plain-language
   overview for people outside the project
+- [Progress and next steps](leader_following/assets/progress.html) — how the
+  lock, the six cases and the safety layers work, results and remaining work
 
 ## Target-distance benchmarking
 

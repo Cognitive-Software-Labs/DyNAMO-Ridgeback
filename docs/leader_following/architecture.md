@@ -5,7 +5,9 @@ through people. This page owns the implemented packages, messages and nodes.
 The remaining work, target node graph and evaluation protocol live in the
 [FOLLOWING plan](../plans/FOLLOWING_leader_in_crowds.md). A plain-language
 visual explainer for people outside the project is
-[assets/explainer.html](assets/explainer.html).
+[assets/explainer.html](assets/explainer.html);
+[assets/progress.html](assets/progress.html) explains in detail how the lock,
+the six cases and the safety layers work, what has been done and what is left.
 
 ## Packages
 
