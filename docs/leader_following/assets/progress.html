@@ -6,7 +6,7 @@
 <title>Leader following: progress and next steps</title>
 <meta name="claude:search" content="A detailed report on teaching a Ridgeback robot to follow one person through a crowd. It explains how the robot picks and recognises its leader, what happens when someone walks between or looks the same, how each of the six test cases is handled and at what distances, the results so far and a checklist of what still needs doing. Also known as a project status page, technical explainer, roadmap or handoff summary.">
 <!-- Explainer page: every claim comes from the sources below; update this page when they change (docs/project/documentation.md#explainer-pages). -->
-<meta name="explainer-sources" content="docs/plans/FOLLOWING_leader_in_crowds.md, docs/plans/handoffs/FOLLOWING_harder_test_claude.md, docs/leader_following/architecture.md, docs/leader_following/people_tracker.md, docs/leader_following/recognition.md, docs/leader_following/benchmarks.md, docs/leader_following/simulation.md, src/ridgeback_leader_follow/config/recognition.json, src/ridgeback_leader_follow/config/follow_nav2_params.yaml, src/ridgeback_leader_follow/launch/follow_leader.launch.py, src/ridgeback_leader_follow/ridgeback_leader_follow/following_scenarios.py, archive/engineering/2026-11-02-f2-simulation.md, archive/engineering/2026-11-03-f3-recognition.md">
+<meta name="explainer-sources" content="docs/leader_following/plan/FOLLOWING_leader_in_crowds.md, docs/leader_following/plan/handoffs/FOLLOWING_harder_test_claude.md, docs/leader_following/architecture.md, docs/leader_following/people_tracker.md, docs/leader_following/recognition.md, docs/leader_following/benchmarks.md, docs/leader_following/simulation.md, src/ridgeback_leader_follow/config/recognition.json, src/ridgeback_leader_follow/config/follow_nav2_params.yaml, src/ridgeback_leader_follow/launch/follow_leader.launch.py, src/ridgeback_leader_follow/ridgeback_leader_follow/following_scenarios.py, archive/engineering/2026-11-02-f2-simulation.md, archive/engineering/2026-11-03-f3-recognition.md">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>
@@ -520,10 +520,10 @@ footer ul{padding-left:18px;margin:6px 0 0}
 <footer id="sources"><div class="wrap">
   Sources in the repository:
   <ul>
-    <li>Plan and phase status: <code>docs/plans/FOLLOWING_leader_in_crowds.md</code></li>
+    <li>Plan and phase status: <code>docs/leader_following/plan/FOLLOWING_leader_in_crowds.md</code></li>
     <li>Lock, controller, predictor and metrics: <code>docs/leader_following/architecture.md</code>; recognition rules: <code>recognition.md</code>; tracker: <code>people_tracker.md</code>; scenes and routes: <code>simulation.md</code></li>
     <li>Settings: <code>src/ridgeback_leader_follow/config/recognition.json</code>, <code>follow_nav2_params.yaml</code>, <code>launch/follow_leader.launch.py</code></li>
-    <li>Harder test and standing-person fix: <code>docs/plans/handoffs/FOLLOWING_harder_test_claude.md</code></li>
+    <li>Harder test and standing-person fix: <code>docs/leader_following/plan/handoffs/FOLLOWING_harder_test_claude.md</code></li>
     <li>Every run's numbers: <code>artifacts/leader-following/results.html</code></li>
   </ul>
 </div></footer>

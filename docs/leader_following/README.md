@@ -5,6 +5,10 @@ the facts live in the pages themselves.
 
 ## Start here
 
+**On the web, from any computer:**
+<https://cognitive-software-labs.github.io/DyNAMO-Ridgeback/>
+
+
 - [Documentation site](site/index.html): the whole story in twelve pages,
   with replays of recorded runs, per-run charts and pictures from the
   simulators. Open `site/index.html` in a browser.
@@ -21,11 +25,12 @@ the facts live in the pages themselves.
 
 ## The plan
 
-The plan this work started from stays in
-[`docs/plans/FOLLOWING_leader_in_crowds.md`](../plans/FOLLOWING_leader_in_crowds.md),
-because the [documentation policy](../project/documentation.md) keeps
-unfinished approved work in `docs/plans/`. Its latest handoff is
-[`FOLLOWING_harder_test_claude.md`](../plans/handoffs/FOLLOWING_harder_test_claude.md).
+The plan this work started from is
+[`plan/FOLLOWING_leader_in_crowds.md`](plan/FOLLOWING_leader_in_crowds.md):
+six phases, each with its check. Its latest handoff is
+[`plan/handoffs/FOLLOWING_harder_test_claude.md`](plan/handoffs/FOLLOWING_harder_test_claude.md).
+Both live here, not in `docs/plans/`, so every leader-following document is in
+this one folder.
 
 ## References
 
@@ -51,4 +56,11 @@ tools/leader_follow_results_page
 ```
 
 Both read the run folders under `artifacts/leader-following/`, which are not
-in git.
+in git. After committing, publish the site to GitHub Pages:
+
+```bash
+tools/publish_leader_follow_site
+```
+
+It copies the committed `site/` and `assets/` folders to the `gh-pages` branch
+and pushes it; nothing else from the repository is published.

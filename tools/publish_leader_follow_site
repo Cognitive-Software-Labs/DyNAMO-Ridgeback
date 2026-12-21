@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Publish the leader-following site to GitHub Pages.
+#
+# Copies docs/leader_following/site/ and docs/leader_following/assets/ from the current commit into the
+# gh-pages branch and pushes it. The site then lives at
+#   https://cognitive-software-labs.github.io/DyNAMO-Ridgeback/
+# Run it after committing site changes (refresh the data first with tools/leader_follow_site_data and
+# tools/leader_follow_results_page). It never touches your working tree: gh-pages is edited in a
+# temporary worktree. Usage: tools/publish_leader_follow_site [remote]   (default remote: origin)
+set -euo pipefail
+remote=${1:-origin}
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+if ! git diff --quiet HEAD -- docs/leader_following/site docs/leader_following/assets; then
+  echo "Commit the site changes first: only committed files are published." >&2
+  exit 1
+fi
+rev=$(git rev-parse --short HEAD)
+work=$(mktemp -d)
+trap 'git worktree remove --force "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+
+if git ls-remote --exit-code --heads "$remote" gh-pages >/dev/null; then
+  git fetch -q "$remote" gh-pages
+  git worktree add -q -B gh-pages "$work" FETCH_HEAD
+else
+  git worktree add -q --detach "$work"
+  git -C "$work" checkout -q --orphan gh-pages
+  git -C "$work" rm -rq --cached . >/dev/null 2>&1 || true
+fi
+
+# Exactly the committed site and assets; nothing else from the repository.
+find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+git archive HEAD docs/leader_following/site docs/leader_following/assets | tar -x -C "$work" --strip-components=2
+touch "$work/.nojekyll"   # serve files as they are, no Jekyll processing
+cat > "$work/index.html" <<'HTML'
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Leader following · DyNAMO-Ridgeback</title>
+<meta http-equiv="refresh" content="0; url=site/index.html"><link rel="canonical" href="site/index.html"></head>
+<body><p><a href="site/index.html">Open the leader-following site</a></p></body></html>
+HTML
+
+git -C "$work" add -A
+if git -C "$work" diff --cached --quiet; then
+  echo "gh-pages already matches $rev; nothing to publish."
+else
+  git -C "$work" -c core.hooksPath=/dev/null commit -q -m "Publish leader-following site from $rev"
+  git -C "$work" push -q "$remote" gh-pages
+  echo "Published $rev to gh-pages."
+fi
+echo "https://cognitive-software-labs.github.io/DyNAMO-Ridgeback/"

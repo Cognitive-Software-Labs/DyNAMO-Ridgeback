@@ -159,7 +159,7 @@ The completed campaign's accepted-case index is
 `f2-simulation-results-final.json` under the same leader-following artifact root;
 the selected per-case reports are under `f2-fused-owlv2-lfe-ppn-selected/`.
 Earlier diagnostics and failed attempts are excluded from those selections.
-The [plan](../plans/FOLLOWING_leader_in_crowds.md) owns remaining phase work.
+The [plan](plan/FOLLOWING_leader_in_crowds.md) owns remaining phase work.
 
 ## Archived evidence
 

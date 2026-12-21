@@ -1,7 +1,7 @@
 # Leader-following crowd simulation
 
 This reference owns the F1 crowd scenes and their qualification. The
-[FOLLOWING plan](../plans/FOLLOWING_leader_in_crowds.md) owns subsequent
+[FOLLOWING plan](plan/FOLLOWING_leader_in_crowds.md) owns subsequent
 people tracking, leader recognition and closed-loop following work.
 
 ## Scene set

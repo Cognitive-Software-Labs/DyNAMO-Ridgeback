@@ -21,7 +21,7 @@ def main():
     (a.output/'base-revision.txt').write_text(subprocess.check_output(['git','rev-parse','HEAD'],text=True))
     (a.output/'working-tree.patch').write_bytes(subprocess.check_output(['git','diff','--binary']))
     with tarfile.open(a.output/'source.tar.gz','w:gz') as archive:
-        for name in ('src/ridgeback_leader_follow','src/leader_follow_interfaces','docs/leader_following','docs/plans/FOLLOWING_leader_in_crowds.md'):
+        for name in ('src/ridgeback_leader_follow','src/leader_follow_interfaces','docs/leader_following'):
             archive.add(workspace/name,arcname=name,filter=lambda info:None if '__pycache__' in info.name or info.name.endswith('.pyc') else info)
     environment={}
     script='import importlib.metadata as m,json,platform,sys;print(json.dumps({"python":sys.version,"platform":platform.platform(),"packages":sorted({d.metadata["Name"]:d.version for d in m.distributions() if d.metadata["Name"]}.items())}))'

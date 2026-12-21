@@ -137,7 +137,7 @@ rollback resets identity acquisition.
 Five-model comparison, threshold calibration and the selected profile’s
 integrated simulation acceptance checks are complete.
 Synthetic-crop loading checks do not establish leader-recognition accuracy.
-The [plan](../plans/FOLLOWING_leader_in_crowds.md) owns F3 completion criteria.
+The [plan](plan/FOLLOWING_leader_in_crowds.md) owns F3 completion criteria.
 
 ## Appearance-corpus evaluation
 

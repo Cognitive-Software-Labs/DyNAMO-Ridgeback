@@ -38,6 +38,7 @@ Before editing any Markdown page:
 | Target-distance benchmarking and controlled estimator-evaluation gaps | `docs/target_distance_benchmarking/BACKLOG.md` |
 | Approved work not yet complete | `docs/plans/` |
 | Unabsorbed handoff snapshots between owners of a plan | `docs/plans/handoffs/` |
+| Leader following: its plan, handoffs, references, site and results, kept in one folder at the owner's request | `docs/leader_following/` (plan in `plan/`, handoffs in `plan/handoffs/`) |
 | Rejected, deferred, or unselected approaches | `docs/do_not_try_again/` |
 | Dated experiments, migrations, and validation evidence | `archive/engineering/` |
 | Plain-language explainer pages for people outside the project | `docs/<area>/assets/explainer.html`; derived views that own no facts ([rules](#explainer-pages)) |

@@ -122,6 +122,8 @@ def page_kind(relative: Path) -> str:
         return 'archive'
     if parts[:2] == ('docs', 'plans'):
         return 'plan' if len(parts) == 3 else 'handoff'
+    if parts[:3] == ('docs', 'leader_following', 'plan'):   # leader following keeps its plan in its own folder
+        return 'plan' if len(parts) == 4 else 'handoff'
     if relative.name == 'BACKLOG.md':
         return 'backlog'
     if parts[:2] == ('docs', 'do_not_try_again'):
