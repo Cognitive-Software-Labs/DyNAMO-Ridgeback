@@ -109,7 +109,7 @@ function build(fig) {
         placed.push([px, best]); l.dy[q] = best;
       }
       const spread = Math.max(0, ...l.dy.map(Math.abs));
-      l.h = Math.max(laneH, 2 * spread + STEP + 6); l.spread = spread;
+      l.h = 2 * Math.max(spread + RAD + 17, laneH / 2); l.spread = spread;   // room for the median bar and its pointer
     }
     let y = top; const ys = [];
     let prev = null;
@@ -149,9 +149,15 @@ function build(fig) {
       const both = lanes.filter(o => o.c === l.c).length > 1;
       if (!narrow && both) out += `<text x="${left - 10}" y="${cy + 4}" text-anchor="end" font-size="12" class="m">${l.sl}</text>`;
       out += `<line x1="${left}" x2="${x1}" y1="${cy}" y2="${cy}" stroke="var(--line)"/>`;
-      const md = median(l.vals), mh = Math.max(10, l.spread + RAD + 2);
-      // The median line goes under the dots, so every dot stays visible and clickable.
-      if (!(strip && far(md))) out += `<line x1="${X(md)}" x2="${X(md)}" y1="${cy - mh}" y2="${cy + mh}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" opacity=".75"/>`;
+      const md = median(l.vals), mh = l.spread + RAD + 1;
+      // The median bar sits behind the dots, so no dot is hidden, and sticks out above and below the pile
+      // with a pointer on top, so it is easy to find even inside a tall pile.
+      if (!(strip && far(md))) {
+        const mx = X(md), y0 = cy - mh - 5, y1 = cy + mh + 5;
+        out += `<g pointer-events="none" class="rc-med"><rect x="${mx - 8}" y="${y0 - 2}" width="16" height="${y1 - y0 + 4}" rx="8" fill="var(--ink)" opacity=".13"/>` +
+          `<line x1="${mx}" x2="${mx}" y1="${y0}" y2="${y1}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>` +
+          `<path d="M${mx - 6.5} ${y0 - 9}h13l-6.5 7.5z" fill="var(--ink)"/></g>`;
+      }
       l.rs.forEach((r, q) => {
         const v = l.vals[q], cx = P(v), jy = cy + l.dy[q], noisy = r.noise === 'realistic', d = RAD + 1;
         const fill = r.success ? `var(${l.col})` : 'var(--panel)', stroke = r.success ? 'var(--panel)' : 'var(--red)';
@@ -163,7 +169,7 @@ function build(fig) {
       });
       const lab = `${narrow && both ? l.sl + ' · ' : ''}median ${fmt(md, M)} · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}`;
       out += narrow ? `<text x="${left}" y="${cy - l.h / 2 - 3}" font-size="11.5" class="m" stroke="var(--panel)" stroke-width="4" paint-order="stroke">${lab}</text>`
-        : `<text x="${W - right + 10}" y="${cy + 4}" font-size="12" class="m">median ${fmt(md, M)}<tspan class="m" font-size="11"> · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}</tspan></text>`;
+        : `<text x="${W - right + 10}" y="${cy + 4}" font-size="12"><tspan class="m">median </tspan><tspan font-weight="700">${fmt(md, M)}</tspan><tspan class="m" font-size="11"> · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}</tspan></text>`;
     });
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
     svg.setAttribute('aria-label', `${M.label} for every run in ${GROUPS[group][0]}, one dot per run with a median line per situation and simulator`);
@@ -174,9 +180,9 @@ function build(fig) {
       `<span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(${col})"/></svg>${sl} run</span>`).join('') +
       (hasNoisy ? `<span><svg width="14" height="14"><path d="M7 1L13 7L7 13L1 7Z" fill="var(--mute)"/></svg>noisy sensors</span>` : '') +
       (hasFail ? `<span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--red)" stroke-width="2.5"/><path d="M4 4L10 10M10 4L4 10" stroke="var(--red)" stroke-width="1.8"/></svg>failed run</span>` : '') +
-      `<span><svg width="6" height="18"><line x1="3" x2="3" y1="2" y2="16" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></svg>median</span>`;
+      `<span><svg width="16" height="22"><rect x="1" y="4" width="14" height="17" rx="7" fill="var(--ink)" opacity=".13"/><line x1="8" x2="8" y1="6" y2="19" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/><path d="M3 0h10l-5 5z" fill="var(--ink)"/></svg>median (the middle run)</span>`;
     const n = rows.length, failed = rows.filter(r => !r.success).length;
-    fig.querySelector('figcaption').innerHTML = `<b>${esc(GROUPS[group][0])}.</b> ${esc(GROUPS[group][1])}. ${n} runs shown${failed ? `, ${failed} failed` : ', all passed'}. Each dot is one run; the dark line is the median of that row. Hover or focus a dot for the run.`;
+    fig.querySelector('figcaption').innerHTML = `<b>${esc(GROUPS[group][0])}.</b> ${esc(GROUPS[group][1])}. ${n} runs shown${failed ? `, ${failed} failed` : ', all passed'}. Each dot is one run; the highlighted bar with a ▼ pointer is the median of that row. Hover or focus a dot for the run.`;
     fig.querySelector('.rc-table .scroll').innerHTML = `<table><thead><tr><th>Situation</th><th>Simulator</th><th>Runs</th><th>Median</th><th>Lowest</th><th>Highest</th></tr></thead><tbody>` +
       lanes.map(l => `<tr><td>${esc(l.cl)}</td><td>${l.sl}</td><td>${l.vals.length}</td><td>${fmt(median(l.vals), M)}</td><td>${fmt(Math.min(...l.vals), M)}</td><td>${fmt(Math.max(...l.vals), M)}</td></tr>`).join('') + '</tbody></table>';
   }
