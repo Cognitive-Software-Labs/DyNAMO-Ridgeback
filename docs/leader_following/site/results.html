@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Results and lessons · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">Evidence</p>
+  <h1>286 of 288 simulated following runs succeeded, with no time on the wrong person</h1>
+  <p class="lead">A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. Every run's numbers are on the generated page <code>artifacts/leader-following/results.html</code>.</p>
+  <div class="stats">
+    <div class="stat"><b>286 / 288</b><span>runs succeeded: the 160-run campaign, 80 escape-hold repeats and 48 on the new routes</span></div>
+    <div class="stat"><b>0 s</b><span>wrong-follow time, no identity switch</span></div>
+    <div class="stat"><b>14 / 15</b><span>with realistic sensor noise; the failure was fixed</span></div>
+  </div>
+  <nav class="chips" id="chips" style="margin-top:18px"></nav>
+</header>
+
+<section class="ch" id="problems" data-chip="Problems solved" style="--c:var(--violet)">
+  <p class="eyebrow">Problems we hit</p>
+  <h2>Nine failures found in runs, each with the rule that fixed it</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Problem</th><th>What happened</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Lock dropped on an unbroken track</td><td>Confidence for a leader 1 m away dipped to 0.23, under the 0.25 floor, for one frame.</td><td>Hold the lock for up to 0.5 s of low confidence while the track fits.</td></tr>
+      <tr><td>Loose re-ID followed a bystander</td><td>0.65 over 6 messages locked onto a bystander for 38 s.</td><td>Similarity 0.75, ten messages as the only match, a margin over every bystander.</td></tr>
+      <tr><td>Duplicate tracks of the leader</td><td>A duplicate 0.48 m away was remembered as a bystander and blocked recovery.</td><td>The 0.3 m duplicate and 0.6 m shadow radii.</td></tr>
+      <tr><td>Late lidar dropped camera frames</td><td>Isaac's lidar arrives about 0.3 s after its stamp.</td><td>Keep the camera frame; track walkers on the scans. Correct lock rose to 99.5–100%.</td></tr>
+      <tr><td>Walkers vanished beside the robot</td><td>Lidar missed a crosser for a few scans; passes at 0.21–0.48 m in 8 of 40 runs.</td><td>Keep reporting a walker for 0.5 s after a miss.</td></tr>
+      <tr><td>Fast crossers within 0.03 m (Gazebo)</td><td>Escapes lapsed and flipped between updates.</td><td>Hold an escape once started. No Gazebo pass under 0.5 m afterwards.</td></tr>
+      <tr><td>Froze beside a standing person</td><td>Speed scored along the heading, so it crawled at 0.05 m/s; a first fix moved the freeze into the stop zone.</td><td>A 0.6 m ring around standing people and a 0.95 m exemption check.</td></tr>
+      <tr><td>Trailed by a constant gap</td><td>It only matched the leader's speed.</td><td>Lead the goal by 1.5 s; pace from the leader's motion plus the gap error.</td></tr>
+      <tr><td>Gazebo controller timed out</td><td>Under load the robot could not move.</td><td>A patch that waits up to 30 s; Gazebo transport on loopback.</td></tr>
+    </tbody></table></div>
+</section>
+
+<section class="ch" id="weak" data-chip="Still weak" style="--c:var(--amber)">
+  <p class="eyebrow">Still weak</p>
+  <h2>Close approaches in roam, slow re-ID and a Gazebo trailing gap remain</h2>
+  <figure>
+    <div class="bars">
+      <div class="bar" style="--c:var(--teal)"><span>Median distance error, Isaac crowds</span><span class="t"><i style="width:7.5%;margin-left:25%"></i></span><span class="v">1.0–1.3 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Median distance error, Gazebo crowds</span><span class="t"><i style="width:30%;margin-left:40%"></i></span><span class="v">1.6–2.8 m</span></div>
+    </div>
+    <figcaption><b>Figure 1.</b> Ranges of median distance error in crowd scenes, drawn as spans on a 0–4 m scale.</figcaption>
+  </figure>
+  <ul>
+    <li>In roam the robot sometimes comes within <b>0.4–0.9 m</b> of the leader: the leader turns towards the robot's side while it drives at 0.8–1 m/s, and the turn reaches the controller about 0.4 s late.</li>
+    <li>A track lost for more than 3 s takes about <b>7 s</b> to re-identify.</li>
+    <li>Scripted walkers do not avoid the robot, so a stopped robot can still be walked into (0.3–0.5 m in the campaign).</li>
+    <li>Simulation never reached real time (0.54–0.57), so perception had about twice its real-time budget.</li>
+    <li>The evidence uses scripted paths and a limited set of human models. It says nothing yet about real people or the robot's own computer.</li>
+  </ul>
+  <p><a class="more" href="open-work.html">What is being done about them →</a></p>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>

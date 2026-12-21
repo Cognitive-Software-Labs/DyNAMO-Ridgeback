@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open work · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero" style="--teal:var(--amber)">
+  <p class="kicker">Open work</p>
+  <h1>Three phases are open: finish F4 in simulation, then the real robot, then the comparison</h1>
+  <p class="lead">F4 needs more repeats on the new routes; F5 needs robot time; F6 waits for F5. The plan in <code>docs/plans/FOLLOWING_leader_in_crowds.md</code> owns the status.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="f4" data-chip="Finish F4" style="--c:var(--amber)">
+  <p class="eyebrow">Finish F4 in simulation · small and next</p>
+  <h2>Repeat the new routes until one run per case becomes ten</h2>
+  <ol>
+    <li>Repeat crowd 8 about 10 times with ideal sensors and 10 with noise, to confirm the standing-person fix. Only 3 runs so far actually met the standing walker.</li>
+    <li>Rerun the 10-repetition campaign on the new following routes in both simulators.</li>
+    <li>Rerun the full campaign with the escape hold and the standing ring switched on.</li>
+    <li>Reduce the close approaches to the leader in roam (0.4–0.9 m).</li>
+    <li>Shorten re-identification after a long loss (about 7 s now).</li>
+    <li>Close the Gazebo trailing gap in crowds.</li>
+    <li>Archive the harder-test handoff note under <code>archive/engineering/</code> once its results are in the docs.</li>
+  </ol>
+</section>
+
+<section class="ch" id="f5" data-chip="F5 real robot" style="--c:var(--blue)">
+  <p class="eyebrow">F5 · the real robot · needs robot time</p>
+  <h2>Replay real people offline first, then drive behind a leader under the readiness gates</h2>
+  <figure>
+    <ol class="steps">
+      <li><b>Record real people</b>Around the robot; replay them offline through the tracker first.</li>
+      <li><b>Fine-tune the legs</b>The lidar leg detector on robot scans, labelled automatically from camera detections (~35 cm vs our 23 cm).</li>
+      <li><b>Time it</b>Per-frame time and GPU memory on the robot and on Thor. RF-DETR is the measured faster fallback.</li>
+      <li><b>Check thresholds</b>0.65 lock, 0.75 re-ID, 0.25 confidence and 0.6 m shadow, on real people.</li>
+      <li class="gate"><b>Drive</b>Behind a leader under the driving-readiness gates; the leader wears a ground-truth tag the system never reads.</li>
+      <li><b>Report</b>Every case and every metric for the real robot.</li>
+    </ol>
+    <figcaption><b>Figure 1.</b> The F5 sequence. The filled step is the first time a following controller would drive the physical robot.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="f6" data-chip="F6 comparison" style="--c:var(--violet)">
+  <p class="eyebrow">F6 · comparison with OmTrackVLA · after F5</p>
+  <h2>One learned model from images to a path, beside our models plus maths</h2>
+  <ol>
+    <li>Write <code>vla_client</code>: send camera frames with the leader's box to the OmTrackVLA server in planner mode and publish its waypoints as a path.</li>
+    <li>Run OmTrackVLA on the same cases, in simulation and on the robot, and put its metrics beside ours.</li>
+  </ol>
+</section>
+
+<section class="ch" id="housekeeping" data-chip="Housekeeping">
+  <p class="eyebrow">Housekeeping</p>
+  <h2>Merge, vary the people, check the licence</h2>
+  <ul>
+    <li>Merge <code>leader-following</code> into <code>dev</code> when the team agrees. It is pushed but not merged.</li>
+    <li>Add more variety to the simulated people and their paths.</li>
+    <li>Check the AGPL-3.0 licence of the Ultralytics ByteTrack used at runtime before the code is distributed.</li>
+  </ul>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>

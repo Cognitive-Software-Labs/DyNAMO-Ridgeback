@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get started · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">Start here</p>
+  <h1>Build the package, then one command runs a scene and the follow stack together</h1>
+  <p class="lead">Everything runs from the workspace root, so the tracker finds <code>perception_venv</code>. Each run gets a private ROS domain and writes its evidence under <code>artifacts/leader-following/</code>.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="path" data-chip="The path">
+  <p class="eyebrow">The path</p>
+  <h2>Four steps from a fresh build to a page of results</h2>
+  <figure>
+    <ol class="steps">
+      <li><b>Build</b>Build <code>ridgeback_leader_follow</code> and source the workspace.</li>
+      <li><b>Watch a scene</b>Run one crowd scene in Gazebo or Isaac Sim, without the robot moving.</li>
+      <li class="gate"><b>Follow</b><code>tools/run_leader_follow_sim</code> runs a scene with the follow stack and scores it.</li>
+      <li><b>Campaign and page</b>Run the matrix of cases, then collect every run into one results page.</li>
+    </ol>
+    <figcaption><b>Figure 1.</b> The usual order. The filled step is the closed-loop run that everything else serves.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="build" data-chip="Build">
+  <p class="eyebrow">Step 1</p>
+  <h2>Build and source</h2>
+  <pre><code>colcon build --symlink-install --base-paths src --packages-select leader_follow_interfaces ridgeback_leader_follow
+source install/setup.bash</code></pre>
+  <p>Isaac Sim runs from <code>isaac_venv/</code>; the camera and appearance models need <code>perception_venv/</code>. <code>ISAAC_PYTHON</code> selects a non-default Isaac environment.</p>
+</section>
+
+<section class="ch" id="scene" data-chip="One scene" style="--c:var(--violet)">
+  <p class="eyebrow">Step 2</p>
+  <h2>Run one crowd scene in either simulator</h2>
+  <pre><code>ros2 run ridgeback_leader_follow crowd_scene --backend gz --scenario crossing --gui</code></pre>
+  <pre><code>isaac_venv/bin/python3 -m ridgeback_leader_follow.crowd_runner --backend isaac --scenario crossing --gui</code></pre>
+  <p>Omit <code>--gui</code> for headless runs. <code>--scenario</code> takes the six case names below; <code>--crowd-size 2|4|8</code> sets the bystanders for <code>crowd</code>. <code>--scene-profile realistic --environment modern_office</code> selects the furnished office; <code>--record</code> also writes the sensor topics to a bag.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Case</th><th>CLI name</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>Alone</td><td><code>leader_alone</code></td><td>Straight sections and turns</td></tr>
+      <tr><td>Crossing</td><td><code>crossing</code></td><td>A passer-by crosses between the robot and the leader</td></tr>
+      <tr><td>Look-alike</td><td><code>lookalike_parallel</code></td><td>A matching-looking person walks beside the leader</td></tr>
+      <tr><td>Swap</td><td><code>lookalike_crossing</code></td><td>Leader and look-alike cross paths</td></tr>
+      <tr><td>Stop in a group</td><td><code>leader_stop</code></td><td>The leader stops among standing people</td></tr>
+      <tr><td>Crowd</td><td><code>crowd</code></td><td>Combined paths with 2, 4 or 8 bystanders</td></tr>
+    </tbody></table></div>
+  <p>The office also has <code>explainer</code>, <code>explainer_weave</code>, <code>wander</code> (a random 40 s leader route, <code>--seed</code>) and <code>roam</code> (all eleven walkers keep moving for 60 s).</p>
+</section>
+
+<section class="ch" id="follow" data-chip="Follow" style="--c:var(--teal)">
+  <p class="eyebrow">Step 3</p>
+  <h2>Run a scene with the follow stack and get it scored</h2>
+  <p><code>tools/run_leader_follow_sim</code> starts the simulator and the follow stack in one private ROS domain and stops both when the scene ends. It defaults to Isaac, the modern office and the wandering leader.</p>
+  <pre><code>tools/run_leader_follow_sim --backend isaac --scenario crowd --gui</code></pre>
+  <ul>
+    <li><code>--backend gz</code>, <code>--scenario NAME</code>, <code>--seed N</code>, <code>--output DIR</code> and other <code>crowd_runner</code> options pass through.</li>
+    <li><code>--rviz</code> opens <code>rviz/follow.rviz</code>: the leader and people, plans, follow goal, costmaps, predicted bystanders, scans, stop zone and the front camera.</li>
+    <li><code>--sensor-noise realistic</code> adds D455 depth noise and odometry drift (Isaac).</li>
+    <li>Evidence goes to <code>artifacts/leader-following/&lt;time&gt;-follow-&lt;backend&gt;-&lt;scenario&gt;/</code>, with the stack log, <code>.events.jsonl</code> and <code>.metrics.json</code> beside it.</li>
+  </ul>
+  <h3>The same thing by hand</h3>
+  <pre><code>export ROS_DOMAIN_ID=171 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+OMNI_KIT_ACCEPT_EULA=YES isaac_venv/bin/python -m ridgeback_leader_follow.crowd_runner \
+  --backend isaac --scene-profile f3 --scenario leader_alone --drive --ros-domain 171 &amp;
+ros2 launch ridgeback_leader_follow follow_leader.launch.py</code></pre>
+  <p><code>--drive</code> moves the robot from <code>cmd_vel</code>, paces simulation to <code>--real-time-factor</code> (default 0.5, so perception keeps up) and holds people still until the follow stack publishes. For Gazebo pass <code>odom_topic:=platform/odom/filtered</code> to the launch.</p>
+</section>
+
+<section class="ch" id="campaign" data-chip="Campaign" style="--c:var(--amber)">
+  <p class="eyebrow">Step 4</p>
+  <h2>Run the whole matrix, then put every run on one page</h2>
+  <pre><code>tools/run_leader_follow_campaign --backends gz isaac --crowd-sizes 2 4 8 --repetitions 10</code></pre>
+  <p>Six cases, three crowd sizes, both simulators, ten repeats, one after another, each in a fresh private domain. A crashed simulator or a timed-out Gazebo controller spawner is retried; completed runs are kept, so an interrupted campaign resumes. <code>metrics.json</code> and <code>metrics.md</code> hold every run and the median and range per configuration.</p>
+  <pre><code>tools/leader_follow_results_page    # writes artifacts/leader-following/results.html</code></pre>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Who is the leader · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">How it works</p>
+  <h1>The robot only follows while it is sure, and would rather stop than guess</h1>
+  <p class="lead"><code>leader_identity</code> runs the lock in <code>lock_on.py</code>. Identity rests on two cues that must agree: appearance, what the person looks like to the camera, and continuity, the same track moving the way a body can move. Thresholds live in <code>config/recognition.json</code>.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="choose" data-chip="Choosing">
+  <p class="eyebrow">1 · Choosing the leader</p>
+  <h2>The leader is the nearest person in front, chosen by geometry alone</h2>
+  <ul>
+    <li>Within <b>8 m</b> and inside a <b>±30°</b> sector around the robot's heading. No language prompt and no click.</li>
+    <li>People within <b>0.25 m</b> of the nearest range tie. A tie goes to the most central person (sideways offset within 0.1 m of the best), then the person on the robot's right, then distance and track id. Never names, roles or clothes.</li>
+    <li>The proposed person is locked only after their appearance matches their own first view on <b>3 messages</b> in a row at cosine similarity <b>≥ 0.65</b>. A person seen by lidar only cannot be locked.</li>
+  </ul>
+  <div class="note">A leader standing 30.6° off the robot's heading was skipped and the look-alike locked instead. Every scene now starts the leader inside the sector, and the leader stands still for 0.5 s before walking so the lock forms first.</div>
+</section>
+
+<section class="ch" id="remember" data-chip="Galleries">
+  <p class="eyebrow">2 · Remembering the leader</p>
+  <h2>Two galleries: strict codes that cannot drift, and new views vouched for by continuity</h2>
+  <div class="cards">
+    <div class="card"><div class="tag">Appearance gallery</div><h4>Up to 8 codes</h4><p>A code is added only when it matches the gallery at ≥ 0.85 and detection confidence is ≥ 0.5, so the gallery cannot drift onto someone else.</p></div>
+    <div class="card"><div class="tag">View gallery</div><h4>Up to 24 views</h4><p>Views that look different, such as the leader's side or back after a turn. Learned only after the track passed continuity for 5 messages with nobody else within 1 m.</p></div>
+  </div>
+</section>
+
+<section class="ch" id="keep" data-chip="Keeping">
+  <p class="eyebrow">3 · Keeping the lock</p>
+  <h2>A verified lock holds on continuity alone, so a leader turning round stays the leader</h2>
+  <p>The lock holds without appearance on every frame while all three hold:</p>
+  <ol>
+    <li>the same track id, with detection confidence ≥ <b>0.25</b>;</li>
+    <li>observations at most <b>0.75 s</b> apart;</li>
+    <li>the new position within <b>0.75 m</b> of where the leader's velocity predicted them.</li>
+  </ol>
+  <p>With <code>hold_on_appearance_mismatch</code>, a mismatch does not break a lock that continuity confirms; the gallery is not updated from such frames. A confidence dip below 0.25 is tolerated for up to <b>0.5 s</b> (<code>low_confidence_hold</code>) while the position fits and nobody competes. Before this, a single frame at 0.23 dropped the lock in every roam run.</p>
+</section>
+
+<section class="ch" id="states" data-chip="States" style="--c:var(--violet)">
+  <p class="eyebrow">4 · The lock states</p>
+  <h2>Only LOCKED moves the robot</h2>
+  <div class="cards">
+    <div class="card" style="--c:var(--blue)"><div class="tag">SEARCHING</div><p>No leader yet. A candidate is being confirmed over 3 messages.</p></div>
+    <div class="card" style="--c:var(--green)"><div class="tag">LOCKED</div><p>Leader confirmed. The only state that may move the robot.</p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">UNCERTAIN</div><p>Leader missing, ambiguous or mismatched. The robot coasts for 1 s, then stops.</p></div>
+    <div class="card" style="--c:var(--red)"><div class="tag">LOST</div><p>Unconfirmed for 8 messages in a row. The robot searches by turning.</p></div>
+  </div>
+  <p><code>LeaderState</code> carries the state, a machine-readable <code>reason</code>, and the selected track id and position when <code>has_leader</code> is true.</p>
+</section>
+
+<section class="ch" id="recover" data-chip="Recovery" style="--c:var(--violet)">
+  <p class="eyebrow">5 · Recovery</p>
+  <h2>Short gaps recover on motion plus appearance; long losses need appearance alone, and are strict</h2>
+  <figure>
+    <svg viewBox="0 0 900 200" role="img" aria-label="Time line of recovery windows after a loss">
+      <path d="M40 110H870" stroke="var(--line)" stroke-width="2"/>
+      <g font-size="12.5" class="m"><text x="40" y="140" text-anchor="middle">0 s</text><text x="95" y="140" text-anchor="middle">1 s</text><text x="205" y="140" text-anchor="middle">3 s</text><text x="860" y="140" text-anchor="middle">20 s</text></g>
+      <rect x="40" y="96" width="55" height="28" rx="4" fill="color-mix(in srgb,var(--amber) 35%,transparent)" stroke="var(--amber)"/>
+      <rect x="40" y="40" width="165" height="30" rx="6" fill="color-mix(in srgb,var(--teal) 22%,transparent)" stroke="var(--teal)"/>
+      <rect x="205" y="40" width="655" height="30" rx="6" fill="color-mix(in srgb,var(--violet) 18%,transparent)" stroke="var(--violet)"/>
+      <g font-size="13"><text x="48" y="60">short-gap recovery</text><text x="215" y="60">long-loss re-identification: look ≥ 0.75, the only match for 10 messages, 0.05 over every bystander</text>
+        <text x="48" y="170">coast 1 s</text><text x="120" y="170">then stop</text><text x="330" y="170">search: face where the leader was heading, then turn at 0.6 rad/s until 20 s after the last lock</text></g>
+    </svg>
+    <figcaption><b>Figure 1.</b> What can bring the lock back, by time since the last verified position (axis to scale up to 3 s, compressed after). Short-gap recovery needs a person within 0.75 m of the predicted path, look ≥ 0.65, a 0.15 margin over everyone else, for 3 messages. Re-identification after a long loss takes about 7 s today.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Measured to the whole path.</b> Distance is taken to the path from the leader's last verified position to the predicted one, so a leader who stopped while hidden is found where they stopped.</li>
+    <li><b>Bystanders count against.</b> A track seen beside the confirmed leader can be promoted only if it matches the leader and differs from its own stored history by 0.15. A look-alike cannot take over by stepping into the predicted spot.</li>
+    <li><b>Ties mean no decision.</b> Two people within 0.1 m of the same prediction error: recovery is refused.</li>
+    <li><b>Why re-ID is strict.</b> A looser setting, 0.65 over 6 messages, once locked onto a bystander for 38 s.</li>
+  </ul>
+</section>
+
+<section class="ch" id="shadow" data-chip="Shadows" style="--c:var(--amber)">
+  <p class="eyebrow">6 · The leader's own duplicates</p>
+  <h2>A second track on the leader's body is a shadow, never a bystander</h2>
+  <p>The tracker sometimes makes a second track on the leader, one from the camera and one from the legs. Tracks within <b>0.3 m</b> of the leader are the same body. A track first seen within <b>0.6 m</b> while locked, and never farther since, is the leader's shadow: never remembered as a bystander, though it still needs a matching appearance to take the lock.</p>
+  <figure>
+    <div class="bars">
+      <div class="bar" style="--c:var(--amber)"><span>Farthest duplicate of the leader</span><span class="t"><i style="width:60%"></i></span><span class="v">0.60 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Closest real bystander</span><span class="t"><i style="width:73%"></i></span><span class="v">0.73 m</span></div>
+    </div>
+    <figcaption><b>Figure 2.</b> In the campaigns duplicates reached 0.6 m from the leader and no real bystander passed closer than 0.73 m, so 0.6 m separates the two. Bars to scale up to 1 m. Without this rule a duplicate 0.48 m away was once remembered as a bystander and the lock never recovered.</figcaption>
+  </figure>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>
