@@ -10,9 +10,9 @@
 <header class="hero">
   <p class="kicker">Results</p>
   <h1>Does it work? In simulation, yes</h1>
-  <div class="answer"><div class="big">99%</div><p><b>289 of 291 test runs passed.</b> In every one of them the robot never followed the wrong person, not even for a moment. The two runs that failed were caused by one problem that has since been fixed. All of this is in simulation; the real robot has not been tested yet.</p></div>
+  <div class="answer"><div class="big">99%</div><p><b>289 of 291 test runs passed.</b> In all 291 the robot never followed the wrong person, not even for a moment. The two that failed had one cause, a person standing still that slowed the robot while the leader walked away, and it has since been fixed. All of this is in simulation; the real robot has not been tested yet.</p></div>
   <div class="kpis">
-    <div class="kpi" style="--c:var(--green)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--green)" stroke-width="2.5"/><path d="M13 23l6 6 12-13" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>289 / 291</b><strong>test runs passed</strong><span>Each run is about 40 seconds of following one person.</span></div>
+    <div class="kpi" style="--c:var(--green)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--green)" stroke-width="2.5"/><path d="M13 23l6 6 12-13" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>289 / 291</b><strong>test runs passed</strong><span>Each run is 20 to 40 seconds of following one person through a planned situation.</span></div>
     <div class="kpi" style="--c:var(--teal)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--teal)" stroke-width="2.5"/><circle cx="22" cy="15" r="4.5" fill="var(--teal)"/><path d="M14 33c1-6 4.5-9 8-9s7 3 8 9" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round"/><path d="M9 9l26 26" stroke="var(--red)" stroke-width="0" /></svg><b>0 s</b><strong>following the wrong person</strong><span>Across all 291 runs, including people dressed exactly like the leader.</span></div>
     <div class="kpi" style="--c:var(--violet)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--violet)" stroke-width="2.5"/><circle cx="12" cy="22" r="3.5" fill="var(--violet)"/><circle cx="32" cy="22" r="3.5" fill="var(--blue)"/><path d="M16 22h12" stroke="var(--violet)" stroke-width="2" stroke-dasharray="2 2"/></svg><b>1.6 m</b><strong>typical distance at the end</strong><span>The robot aims for 1.2 m and needs 3 m or less to pass.</span></div>
     <div class="kpi warn"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-dasharray="4 3"/><rect x="13" y="17" width="18" height="12" rx="3" fill="none" stroke="var(--amber)" stroke-width="2.4"/><circle cx="17" cy="32" r="2" fill="var(--amber)"/><circle cx="27" cy="32" r="2" fill="var(--amber)"/><path d="M22 17v-4" stroke="var(--amber)" stroke-width="2.4" stroke-linecap="round"/></svg><b>Not yet</b><strong>on the real robot</strong><span>That is the next phase of the plan (F5).</span></div>
@@ -30,9 +30,9 @@
 <section class="ch" id="runs" data-chip="Every run" style="--c:var(--blue)">
   <p class="eyebrow">Every run, one dot</p>
   <h2>Not just an average: where each single run landed</h2>
-  <p>An average can hide a bad run. Here every run is its own dot, so one bad run stands out from a row of good ones. Start with <b>Final distance</b>: how far the robot was from the leader when the run ended. Then try the other buttons.</p>
+  <p>An average can hide a bad run. Here every run is its own dot, so one bad run stands out from a row of good ones. It opens on all 291 runs and <b>Final distance</b>: how far the robot was from the leader when the run ended. Then try the other buttons, or pick one test set.</p>
   <div class="withside">
-    <figure class="runchart" data-group="routes" data-metric="final_distance_m" data-metrics="final_distance_m,distance_error_median_m,leader_distance_min_m,bystander_clearance_min_m,correct_lock_fraction,recovery_max_s"></figure>
+    <figure class="runchart" data-group="all" data-metric="final_distance_m" data-metrics="final_distance_m,distance_error_median_m,leader_distance_min_m,bystander_clearance_min_m,correct_lock_fraction,recovery_max_s"></figure>
     <div class="howto" role="note" aria-label="How to read the dot chart">
       <h4>How to read it</h4>
       <ul>
@@ -42,7 +42,7 @@
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--ink)" stroke-width="3"/></svg></i><span><b>Dark line</b>: the middle run of that row (the median)</span></li>
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="3 2"/></svg></i><span><b>Red dashed line</b>: a limit, such as the 3 m pass limit</span></li>
       </ul>
-      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
+      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line, in <b>Crowd of 8</b>: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
     </div>
   </div>
 </section>
@@ -58,6 +58,13 @@
     <li><b>Right person, all the time</b>Not a single moment was spent following anyone other than the leader.</li>
     <li><b>Still with the leader at the end</b>The robot ended within 3 m of the leader and still knew who they were.</li>
   </ul>
+  <h3>Three sets of tests</h3>
+  <p>The buttons on the charts above pick one of these. Together they make the 291 runs.</p>
+  <div class="cards sets">
+    <div class="card" style="--c:var(--teal)"><div class="tag">10 Dec · 160 runs</div><h4>160-run test</h4><p>Every situation 10 times in each simulator. The leader walks a short route of 4–9 m. <b>160 of 160 passed.</b></p></div>
+    <div class="card" style="--c:var(--violet)"><div class="tag">11 Dec · 80 runs</div><h4>Repeat test</h4><p>The crossing and crowd situations 10 more times in each simulator, after a change to how the robot steps aside. <b>80 of 80 passed.</b></p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">13–21 Dec · 51 runs</div><h4>Office loop</h4><p>A longer 35 m walk around the office, mostly in Isaac Sim, 15 of them with noisy, realistic sensors. <b>49 of 51 passed</b>; both failures came before the fix.</p></div>
+  </div>
 </section>
 
 <section class="ch" id="scorecard" data-chip="Six situations" style="--c:var(--violet)">

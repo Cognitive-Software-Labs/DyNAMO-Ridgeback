@@ -16,7 +16,7 @@ const CASES = [
    text: 'The leader stops among people standing around. The robot must stop at a polite distance and wait.'},
   {keys: ['crowd-2', 'crowd-4', 'crowd-8'], title: 'Through a crowd', img: 'crowd-10s', replay: 'crowd',
    text: 'Two, four or eight other people walk around the leader and the robot at the same time.'}];
-const GROUPS = {campaign: '160-run test', hold: 'repeat test', routes: 'office loop'};
+const GROUPS = {campaign: '160-run test', hold: 'Repeat test', routes: 'Office loop'};
 
 const score = document.getElementById('score');
 if (score) score.innerHTML = CASES.map(c => {
@@ -39,7 +39,7 @@ if (score) score.innerHTML = CASES.map(c => {
 const pick = document.getElementById('pick');
 const DATA = window.LF_REPLAYS;
 if (pick && DATA && window.LF_replay) {
-  const label = {alone: 'Alone', crossing: 'Someone in between', beside: 'Double beside', swap: 'Double crosses',
+  const label = {alone: 'Leader alone', crossing: 'Someone in between', beside: 'Double beside', swap: 'Double crosses',
                  stop: 'Leader stops', crowd: 'Crowd of 8', freeze: 'The failure (before the fix)'};
   pick.innerHTML = DATA.runs.map(r => `<button data-replay="${r.key}" class="${r.metrics.success ? '' : 'bad'}">${esc(label[r.key] || r.title)}</button>`).join('');
   const show = (key, scroll) => {
