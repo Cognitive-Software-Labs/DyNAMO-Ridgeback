@@ -79,7 +79,15 @@ ros2 launch ridgeback_leader_follow follow_leader.launch.py</code></pre>
   <h2>Run the whole matrix, then put every run on one page</h2>
   <pre><code>tools/run_leader_follow_campaign --backends gz isaac --crowd-sizes 2 4 8 --repetitions 10</code></pre>
   <p>Six cases, three crowd sizes, both simulators, ten repeats, one after another, each in a fresh private domain. A crashed simulator or a timed-out Gazebo controller spawner is retried; completed runs are kept, so an interrupted campaign resumes. <code>metrics.json</code> and <code>metrics.md</code> hold every run and the median and range per configuration.</p>
-  <pre><code>tools/leader_follow_results_page    # writes artifacts/leader-following/results.html</code></pre>
+  <pre><code>tools/leader_follow_results_page    # writes docs/leader_following/site/all-runs.html</code></pre>
+</section>
+
+<section class="ch" id="site-data" data-chip="Refresh this site" style="--c:var(--teal)">
+  <p class="eyebrow">Step 5</p>
+  <h2>Refresh the replays and per-run charts on this site</h2>
+  <pre><code>tools/leader_follow_site_data</code></pre>
+  <p>Reads the run folders under <code>artifacts/leader-following/</code> and writes <code>data/replays.js</code> (the top-down replays and their camera pictures in <code>img/runs/</code>) and <code>data/runs.js</code> (one row per scored run, for the dot charts). The runs to replay are listed at the top of the tool. Run it and <code>tools/leader_follow_results_page</code> after new runs, then commit both with the pages.</p>
+  <p>Open any replay at a chosen moment by adding <code>?t=</code> seconds to a page's address, for example <code>following.html?t=18.6</code>.</p>
 </section>
 
 <nav class="pn" id="pn"></nav>

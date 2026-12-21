@@ -126,3 +126,76 @@ th{font-size:13.5px;color:var(--mute);font-weight:600}
 .pn a span{display:block;font-size:13px;color:var(--mute)}
 .pn a.nx{text-align:right;grid-column:2}
 .foot{margin-top:28px;font-size:13.5px;color:var(--mute)}
+
+/* run replays (replay.js) */
+:root{--isaac:light-dark(#1f6fd1,#4f9cf0);--gazebo:light-dark(#b25d00,#cf7f2a)}
+.replay .rp-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:10px}
+.replay .rp-head b{font-size:16.5px}.replay .rp-head span{font-size:13.5px;color:var(--mute)}
+.rp-body{display:block}
+.rp-side{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+.rp-stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rp-stage canvas{display:block;width:100%}
+.rp-hud{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
+.rp-hud>span{background:color-mix(in srgb,var(--panel) 88%,transparent);border-radius:6px;padding:2px 8px;font-size:13px}
+.rp-hud .rp-t{font-family:"IBM Plex Mono",monospace}
+.rp-hud .state{padding:2px 8px}
+.rp-cam{position:relative;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:var(--panel2);aspect-ratio:4/3}
+.rp-cam img{width:100%;height:100%;object-fit:cover;border-radius:0}
+.rp-camlabel{position:absolute;left:6px;bottom:6px;background:color-mix(in srgb,var(--panel) 85%,transparent);border-radius:5px;padding:1px 7px;font-size:12.5px}
+.rp-read{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.rp-read div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.rp-read dt{font-size:12px;color:var(--mute)}.rp-read dd{margin:0;font:600 14.5px "IBM Plex Mono",monospace}
+.rp-read .rp-wide{grid-column:1/-1}.rp-read .rp-why{font:600 14px "IBM Plex Sans",sans-serif}
+.rp-read dd.ok{color:var(--green)}.rp-read dd.bad,.rp-read dd.warn{color:var(--red)}
+@media(max-width:560px){.rp-side{grid-template-columns:1fr}}
+.rp-ctl{display:flex;gap:10px;align-items:center;margin-top:12px}
+.rp-ctl button,.rp-ctl select{min-height:40px;min-width:44px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:8px;font:inherit;cursor:pointer}
+.rp-ctl input{flex:1;accent-color:var(--teal)}
+.rp-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+.rp-strip button{all:unset;cursor:pointer;position:relative;border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+.rp-strip button:focus-visible{outline:2px solid var(--teal)}
+.rp-strip img{border-radius:0;aspect-ratio:4/3;object-fit:cover;font-size:0}
+.rp-strip span{position:absolute;right:4px;bottom:4px;font:12px "IBM Plex Mono",monospace;background:color-mix(in srgb,var(--panel) 85%,transparent);padding:0 5px;border-radius:4px}
+.rp-key{display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;padding:0;margin:12px 0 0;font-size:13.5px;color:var(--mute);max-width:none}
+.rp-key li{display:flex;align-items:center;gap:6px}
+.rp-key i{flex:none;display:inline-block}
+.k-dot{width:12px;height:12px;border-radius:50%;background:var(--k)}
+.k-robot{width:16px;height:12px;border:2px solid var(--ink);border-radius:3px}
+.k-ring{width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;opacity:.6}
+.k-ring.k-lock{border:3px solid var(--green);opacity:1}
+.k-x{font-style:normal;font-weight:700;color:var(--ink);width:12px;text-align:center}
+.k-pts{width:14px;height:6px;background:radial-gradient(circle,var(--red) 1.3px,transparent 1.6px) 0 0/5px 6px}
+
+/* per-run charts (charts.js) */
+.rc-ctl{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px}
+.rc-ctl fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rc-ctl legend{float:left;font-size:12.5px;color:var(--mute);margin-right:4px}
+.rc-ctl button{font:13px "IBM Plex Sans",sans-serif;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:34px}
+.rc-ctl button[aria-pressed=true]{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 16%,var(--panel));font-weight:600}
+.rc-plot{position:relative}
+.rc-plot svg{overflow:visible}
+.rc-tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;box-shadow:0 4px 14px #0002;white-space:nowrap;z-index:2;display:none}
+.rc-tip b{font-family:"IBM Plex Mono",monospace}
+.rc-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:var(--mute);margin-top:8px}
+.rc-legend span{display:inline-flex;align-items:center;gap:6px}
+.rc-def{font-size:14.5px;color:var(--mute);margin:0 0 10px}
+details.rc-table summary{cursor:pointer;color:var(--teal);font-size:14px;margin-top:10px}
+.rc-legend svg{width:auto;height:auto;display:inline-block;flex:none}
+
+/* false alarms vs people found (perception.html) */
+.fa{display:grid;gap:5px;font-size:14px}
+.fa-r{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) minmax(0,1fr);gap:0;align-items:center}
+.fa-r .n{padding-right:10px}.fa-r .n em{font-style:normal;font-size:12px;color:var(--teal);font-weight:600;margin-left:4px}
+.fa-r.sel .n{font-weight:600}
+.fa-r .l{border-right:1.5px solid var(--ink)}
+.fa-r .t{display:flex;align-items:center;gap:6px;height:20px}
+.fa-r .l .t{justify-content:flex-end}
+.fa-r i{display:block;flex:none;height:14px;width:calc((100% - 4.4em) * var(--v))}
+.fa-r .l i{background:var(--red);border-radius:4px 0 0 4px}
+.fa-r .r i{background:var(--teal);border-radius:0 4px 4px 0}
+.fa-r b{flex:none;font:500 12.5px "IBM Plex Mono",monospace;white-space:nowrap}
+.fa-h{font-size:12.5px;color:var(--mute)}.fa-h .l{border:0;text-align:right;padding-right:8px}.fa-h .r{padding-left:8px}
+@media(max-width:560px){.fa-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fa-r .n{grid-column:1/-1;margin-top:4px}}
+
+.camstrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.camstrip img{aspect-ratio:4/3;object-fit:cover;border-radius:7px}
+@media(max-width:560px){.camstrip{grid-template-columns:repeat(3,minmax(0,1fr))}}

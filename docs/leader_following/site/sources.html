@@ -10,7 +10,7 @@
 <header class="hero" style="--teal:var(--blue)">
   <p class="kicker">Reference</p>
   <h1>This site explains; the repository decides</h1>
-  <p class="lead">Every fact here has one home in the repository. When this site and a reference disagree, the reference is right. Status and numbers are as of 14 Dec 2026, branch <code>leader-following</code> at <code>f2b48fe</code>.</p>
+  <p class="lead">Every fact here has one home in the repository. When this site and a reference disagree, the reference is right. Status is as of 14 Dec 2026, branch <code>leader-following</code> at <code>f2b48fe</code>; run counts, replays and charts include the runs of 21 Dec.</p>
   <nav class="chips" id="chips"></nav>
 </header>
 
@@ -20,29 +20,34 @@
   <div class="scroll"><table class="stack">
     <thead><tr><th>Topic</th><th>Owner in the repository</th></tr></thead>
     <tbody>
-      <tr><td>Plan and phase status</td><td><code>docs/plans/FOLLOWING_leader_in_crowds.md</code></td></tr>
-      <tr><td>Packages, messages, lock, controller, predictor, metrics</td><td><code>docs/leader_following/architecture.md</code></td></tr>
-      <tr><td>Recognition rules</td><td><code>docs/leader_following/recognition.md</code></td></tr>
-      <tr><td>People tracker</td><td><code>docs/leader_following/people_tracker.md</code></td></tr>
-      <tr><td>Tracking candidates and scores</td><td><code>docs/leader_following/benchmarks.md</code></td></tr>
-      <tr><td>Scenes, routes, ground truth</td><td><code>docs/leader_following/simulation.md</code></td></tr>
-      <tr><td>Worlds and people</td><td><code>docs/leader_following/environments.md</code></td></tr>
-      <tr><td>Lock thresholds</td><td><code>src/ridgeback_leader_follow/config/recognition.json</code></td></tr>
-      <tr><td>Nav2 for following</td><td><code>src/ridgeback_leader_follow/config/follow_nav2_params.yaml</code></td></tr>
-      <tr><td>Follow stack launch</td><td><code>src/ridgeback_leader_follow/launch/follow_leader.launch.py</code></td></tr>
-      <tr><td>Messages</td><td><code>src/leader_follow_interfaces/msg/</code></td></tr>
-      <tr><td>Harder test and standing-person fix</td><td><code>docs/plans/handoffs/FOLLOWING_harder_test_claude.md</code></td></tr>
-      <tr><td>Every run's numbers</td><td><code>artifacts/leader-following/results.html</code> (from <code>tools/leader_follow_results_page</code>)</td></tr>
+      <tr><td>Plan and phase status</td><td><a href="../../plans/FOLLOWING_leader_in_crowds.md"><code>docs/plans/FOLLOWING_leader_in_crowds.md</code></a></td></tr>
+      <tr><td>Packages, messages, lock, controller, predictor, metrics</td><td><a href="../architecture.md"><code>docs/leader_following/architecture.md</code></a></td></tr>
+      <tr><td>Recognition rules</td><td><a href="../recognition.md"><code>docs/leader_following/recognition.md</code></a></td></tr>
+      <tr><td>People tracker</td><td><a href="../people_tracker.md"><code>docs/leader_following/people_tracker.md</code></a></td></tr>
+      <tr><td>Tracking candidates and scores</td><td><a href="../benchmarks.md"><code>docs/leader_following/benchmarks.md</code></a></td></tr>
+      <tr><td>Scenes, routes, ground truth</td><td><a href="../simulation.md"><code>docs/leader_following/simulation.md</code></a></td></tr>
+      <tr><td>Worlds and people</td><td><a href="../environments.md"><code>docs/leader_following/environments.md</code></a></td></tr>
+      <tr><td>Lock thresholds</td><td><a href="../../../src/ridgeback_leader_follow/config/recognition.json"><code>src/ridgeback_leader_follow/config/recognition.json</code></a></td></tr>
+      <tr><td>Nav2 for following</td><td><a href="../../../src/ridgeback_leader_follow/config/follow_nav2_params.yaml"><code>src/ridgeback_leader_follow/config/follow_nav2_params.yaml</code></a></td></tr>
+      <tr><td>Follow stack launch</td><td><a href="../../../src/ridgeback_leader_follow/launch/follow_leader.launch.py"><code>src/ridgeback_leader_follow/launch/follow_leader.launch.py</code></a></td></tr>
+      <tr><td>Messages</td><td><a href="../../../src/leader_follow_interfaces/msg/"><code>src/leader_follow_interfaces/msg/</code></a></td></tr>
+      <tr><td>Harder test and standing-person fix</td><td><a href="../../plans/handoffs/FOLLOWING_harder_test_claude.md"><code>docs/plans/handoffs/FOLLOWING_harder_test_claude.md</code></a></td></tr>
+      <tr><td>Every run's numbers</td><td><a href="all-runs.html">all-runs page</a> (from <code>tools/leader_follow_results_page</code>)</td></tr>
+      <tr><td>Replays and per-run charts</td><td><code>data/replays.js</code>, <code>data/runs.js</code> (from <code>tools/leader_follow_site_data</code>)</td></tr>
       <tr><td>F2 and F3 evidence</td><td><code>archive/engineering/2026-11-02-f2-simulation.md</code>, <code>2026-11-03-f3-recognition.md</code></td></tr>
     </tbody></table></div>
 </section>
 
-<section class="ch" id="explainers" data-chip="Other pages">
-  <p class="eyebrow">Other pages</p>
-  <h2>Two single-page explainers sit beside the references</h2>
+<section class="ch" id="explainers" data-chip="Every document">
+  <p class="eyebrow">Every document in one place</p>
+  <h2>One folder holds the site, the results and the references</h2>
+  <p>Everything about leader following lives in <code>docs/leader_following/</code>; its <a href="../README.md"><code>README.md</code></a> lists every page. The one exception is the plan, which the documentation policy keeps in <code>docs/plans/</code> while its work is unfinished. The links above open the repository files when this site is opened from the repository folder or on GitHub.</p>
   <div class="cards">
-    <div class="card"><h4><code>assets/explainer.html</code></h4><p>A plain-language visual explainer for people outside the project.</p></div>
-    <div class="card"><h4><code>assets/progress.html</code></h4><p>Progress and next steps on one long page; this site splits the same material into topics.</p></div>
+    <a class="card" href="../README.md"><h4><code>README.md</code></h4><p>The folder's front page: every document, the plan and how to refresh the site's data.</p></a>
+    <a class="card" href="all-runs.html"><h4><code>site/all-runs.html</code></h4><p>Every scored run with its numbers, false alarms and per-run dot charts.</p></a>
+    <a class="card" href="../assets/progress.html"><h4><code>assets/progress.html</code></h4><p>Progress and next steps on one long page; this site splits the same material into topics.</p></a>
+    <a class="card" href="../assets/explainer.html"><h4><code>assets/explainer.html</code></h4><p>A plain-language visual explainer for people outside the project.</p></a>
+    <a class="card" href="../../plans/FOLLOWING_leader_in_crowds.md"><h4><code>plans/FOLLOWING_leader_in_crowds.md</code></h4><p>The plan the work started from: six phases, each with its check.</p></a>
   </div>
 </section>
 

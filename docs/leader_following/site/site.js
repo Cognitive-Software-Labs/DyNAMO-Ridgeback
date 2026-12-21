@@ -9,13 +9,14 @@ const NAV = [
   {g: 'How it works', c: '--violet', items: [
     ['perception.html', 'Seeing people', 'Two lidars and one camera, three pretrained models and ByteTrack fused into tracked people.'],
     ['identity.html', 'Who is the leader', 'The leader lock: choosing, remembering, keeping and recovering the leader, and its four states.'],
-    ['following.html', 'Following and the six cases', 'The follow controller and how each of the plan\'s six cases is handled, with its result.'],
+    ['following.html', 'Following and the six cases', 'The follow controller and each of the plan\'s six cases, with a replay of a recorded run and its result.'],
     ['safety.html', 'Speed and safety', 'Every distance the system works with, drawn to scale, and the four safety layers.']]},
   {g: 'Evidence', c: '--amber', items: [
     ['simulation.html', 'Simulation and scoring', 'Scenes in Gazebo and Isaac Sim, the modern office, the recorder, the metrics and the harder test.'],
-    ['results.html', 'Results and lessons', 'What passed, the problems we hit and how we solved them, and what is still weak.']]},
+    ['results.html', 'Results and lessons', 'Every run as a dot, a failure replayed, the problems we hit and how we solved them, and what is still weak.'],
+    ['all-runs.html', 'Every run\'s numbers', 'The generated page with every scored run, false alarms per detector and a dot chart per measure.']]},
   {g: 'Reference', c: '--blue', items: [
-    ['sources.html', 'Sources and settings', 'Where each fact on this site is owned in the repository: plan, references, settings and evidence.']]}
+    ['sources.html', 'Sources and every document', 'Where each fact is owned, and every leader-following document in one place: plan, references, results and explainers.']]}
 ];
 const OPEN = ['open-work.html', 'Open work', '3 open'];
 

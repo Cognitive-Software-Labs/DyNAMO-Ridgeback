@@ -39,6 +39,9 @@
     <figcaption><b>Figure 1.</b> The camera branch can create people and give them an appearance; the lidar branch keeps an existing track alive (a cluster up to 0.4 m wide within 0.3 m of the prediction) but never creates a new identity. Times are medians per frame on the development workstation.</figcaption>
   </figure>
   <p>Positions are moved into the robot's frame with the transform from the exact moment of the camera image; if that transform is missing, the frame is not used. A crop touching the image edge (within 2 pixels) gives no appearance code: a half-visible person would look like a stranger.</p>
+  <h3>What the sensors see</h3>
+  <p>The replay below opens paused at <b>6 s</b> of a crowd-8 run, the moment one camera frame and both lidar scans were saved. The red dots are the lidar returns (walls, furniture and legs), the shaded wedge is the camera's 80° view, and the picture is that camera frame. Rings are the people the tracker reported; an × is a walker followed by lidar alone, outside the camera view. Grey and blue dots are where people truly were.</p>
+  <figure class="replay" data-replay="crowd" data-t="6"></figure>
 </section>
 
 <section class="ch" id="models" data-chip="Models" style="--c:var(--violet)">
@@ -65,6 +68,60 @@
   </figure>
 </section>
 
+<section class="ch" id="false-alarms" data-chip="False alarms" style="--c:var(--red)">
+  <p class="eyebrow">False alarms</p>
+  <h2>Finding people is half the score; not inventing them is the other half</h2>
+  <p>A <b>false alarm</b> (false positive) is a detection where there is no person: 1 − precision. It matters here for two reasons. A phantom person near the robot is marked on the costmap, so the robot slows, steps aside or stops for nobody. A phantom near the leader could, in principle, compete for the lock. The red bars below are those false alarms; the bars to the right are the people found (recall).</p>
+  <figure>
+    <h3 style="margin-top:0">Camera person detectors</h3>
+    <div class="fa">
+      <div class="fa-r fa-h"><span class="n"></span><span class="l">← false alarms</span><span class="r">people found →</span></div>
+      <div class="fa-r sel"><span class="n">OWLv2 <em>chosen</em></span><span class="l"><span class="t"><b>5.2%</b><i style="--v:0.0520"></i></span></span><span class="r"><span class="t"><i style="--v:0.7470"></i><b>74.7%</b></span></span></div>
+      <div class="fa-r"><span class="n">RF-DETR</span><span class="l"><span class="t"><b>8.9%</b><i style="--v:0.0890"></i></span></span><span class="r"><span class="t"><i style="--v:0.4530"></i><b>45.3%</b></span></span></div>
+      <div class="fa-r"><span class="n">RT-DETRv2</span><span class="l"><span class="t"><b>38.0%</b><i style="--v:0.3800"></i></span></span><span class="r"><span class="t"><i style="--v:0.4570"></i><b>45.7%</b></span></span></div>
+      <div class="fa-r"><span class="n">D-FINE</span><span class="l"><span class="t"><b>26.4%</b><i style="--v:0.2640"></i></span></span><span class="r"><span class="t"><i style="--v:0.4090"></i><b>40.9%</b></span></span></div>
+      <div class="fa-r"><span class="n">YOLO11</span><span class="l"><span class="t"><b>5.9%</b><i style="--v:0.0590"></i></span></span><span class="r"><span class="t"><i style="--v:0.3600"></i><b>36.0%</b></span></span></div>
+      <div class="fa-r"><span class="n">DEIM</span><span class="l"><span class="t"><b>11.7%</b><i style="--v:0.1170"></i></span></span><span class="r"><span class="t"><i style="--v:0.2860"></i><b>28.6%</b></span></span></div>
+      <div class="fa-r"><span class="n">YOLO26</span><span class="l"><span class="t"><b>2.7%</b><i style="--v:0.0270"></i></span></span><span class="r"><span class="t"><i style="--v:0.1560"></i><b>15.6%</b></span></span></div>
+    </div>
+    <h3>Lidar leg detectors</h3>
+    <div class="fa">
+      <div class="fa-r fa-h"><span class="n"></span><span class="l">← false alarms</span><span class="r">people found →</span></div>
+      <div class="fa-r sel"><span class="n">LFE-PPN <em>chosen</em></span><span class="l"><span class="t"><b>8.3%</b><i style="--v:0.0830"></i></span></span><span class="r"><span class="t"><i style="--v:0.7200"></i><b>72.0%</b></span></span></div>
+      <div class="fa-r"><span class="n">DR-SPAAM</span><span class="l"><span class="t"><b>20.0%</b><i style="--v:0.2000"></i></span></span><span class="r"><span class="t"><i style="--v:0.6180"></i><b>61.8%</b></span></span></div>
+      <div class="fa-r"><span class="n">DROW3</span><span class="l"><span class="t"><b>31.8%</b><i style="--v:0.3180"></i></span></span><span class="r"><span class="t"><i style="--v:0.6750"></i><b>67.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Scan clustering</span><span class="l"><span class="t"><b>81.5%</b><i style="--v:0.8150"></i></span></span><span class="r"><span class="t"><i style="--v:0.9430"></i><b>94.3%</b></span></span></div>
+      <div class="fa-r"><span class="n">ROS leg detector</span><span class="l"><span class="t"><b>83.0%</b><i style="--v:0.8300"></i></span></span><span class="r"><span class="t"><i style="--v:0.9460"></i><b>94.6%</b></span></span></div>
+      <div class="fa-r"><span class="n">PeTra</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.0130"></i><b>1.3%</b></span></span></div>
+    </div>
+    <figcaption><b>Figure 3.</b> F2 scores on the same 16 recorded cases, against the simulator's true positions. Plain clustering and the ROS leg detector find almost everyone but over 80% of what they report is not a person; PeTra raises no false alarms because it detects almost nothing. The chosen pair, OWLv2 and LFE-PPN, keep false alarms to 5% and 8% while finding about three people in four.</figcaption>
+  </figure>
+  <figure>
+    <h3 style="margin-top:0">The chosen combination, case by case</h3>
+    <div class="fa">
+      <div class="fa-r fa-h"><span class="n"></span><span class="l">← false alarms</span><span class="r">people found →</span></div>
+      <div class="fa-r"><span class="n">Isaac leader alone</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.9850"></i><b>98.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac crossing</span><span class="l"><span class="t"><b>1.0%</b><i style="--v:0.0100"></i></span></span><span class="r"><span class="t"><i style="--v:0.9760"></i><b>97.6%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac look-alike beside</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.9750"></i><b>97.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac look-alike crossing</span><span class="l"><span class="t"><b>22.6%</b><i style="--v:0.2260"></i></span></span><span class="r"><span class="t"><i style="--v:0.8550"></i><b>85.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac leader stop</span><span class="l"><span class="t"><b>3.8%</b><i style="--v:0.0380"></i></span></span><span class="r"><span class="t"><i style="--v:0.9740"></i><b>97.4%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac crowd 2</span><span class="l"><span class="t"><b>0.2%</b><i style="--v:0.0020"></i></span></span><span class="r"><span class="t"><i style="--v:0.9950"></i><b>99.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac crowd 4</span><span class="l"><span class="t"><b>11.7%</b><i style="--v:0.1170"></i></span></span><span class="r"><span class="t"><i style="--v:0.9900"></i><b>99.0%</b></span></span></div>
+      <div class="fa-r"><span class="n">Isaac crowd 8</span><span class="l"><span class="t"><b>28.5%</b><i style="--v:0.2850"></i></span></span><span class="r"><span class="t"><i style="--v:0.8260"></i><b>82.6%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo leader alone</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.8150"></i><b>81.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo crossing</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.9390"></i><b>93.9%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo look-alike beside</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.9310"></i><b>93.1%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo look-alike crossing</span><span class="l"><span class="t"><b>0.0%</b><i style="--v:0.0000"></i></span></span><span class="r"><span class="t"><i style="--v:0.8070"></i><b>80.7%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo leader stop</span><span class="l"><span class="t"><b>16.7%</b><i style="--v:0.1670"></i></span></span><span class="r"><span class="t"><i style="--v:0.9310"></i><b>93.1%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo crowd 2</span><span class="l"><span class="t"><b>0.9%</b><i style="--v:0.0090"></i></span></span><span class="r"><span class="t"><i style="--v:0.9450"></i><b>94.5%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo crowd 4</span><span class="l"><span class="t"><b>9.0%</b><i style="--v:0.0900"></i></span></span><span class="r"><span class="t"><i style="--v:0.9000"></i><b>90.0%</b></span></span></div>
+      <div class="fa-r"><span class="n">Gazebo crowd 8</span><span class="l"><span class="t"><b>2.9%</b><i style="--v:0.0290"></i></span></span><span class="r"><span class="t"><i style="--v:0.5120"></i><b>51.2%</b></span></span></div>
+    </div>
+    <figcaption><b>Figure 4.</b> OWLv2 + LFE-PPN + ByteTrack + Kalman fusion on each recorded case (F2, robot standing still). False alarms climb in dense scenes: <b>28.5%</b> of tracked people in Isaac crowd 8 and 22.6% in the Isaac look-alike crossing were not where a person was, mostly duplicate or displaced tracks where people overlap.</figcaption>
+  </figure>
+  <div class="note"><b>Why false alarms did not cause wrong-follow.</b> The leader lock never accepts a new person on position alone: a track must match the leader's appearance and continuity, a second track within 0.3 m of the leader is treated as a duplicate and one within 0.6 m as a shadow, and lidar-only walkers can never become the leader. So in the closed-loop runs false alarms show up as caution, not as following the wrong person: 0 s on the wrong person in all 291 scored runs. The cost that remains is motion: phantoms near the path can slow the robot.</div>
+</section>
+
 <section class="ch" id="candidates" data-chip="Candidates">
   <p class="eyebrow">Everything that was measured</p>
   <h2>Seven camera detectors, six lidar detectors, five trackers and two single-target trackers</h2>
@@ -80,4 +137,5 @@
 <nav class="pn" id="pn"></nav>
 </main></div>
 <script src="site.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
 </body></html>

@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Export leader-following run data for the documentation site.
+
+    tools/leader_follow_site_data [--site DIR]
+
+Writes under docs/leader_following/site/ (or --site):
+
+- data/replays.js: top-down replays of the runs in REPLAYS, five frames a
+  second: every person's true position, the robot's true pose, the people the
+  robot tracked, the leader lock (state, track, position), the follow status,
+  the predictor's speed limit, escapes, and lidar points at the camera-frame
+  times. Tracks are recorded in odometry and drawn in the world through the
+  robot's true pose, so odometry drift shows as tracks offset from people.
+- data/runs.js: one row per scored following run, as columns and rows (the 160-run campaign, the
+  80 escape-hold repeats and every following-route run), for the per-run
+  charts. It applies the same run selection as tools/leader_follow_results_page.
+- img/runs/<replay>-<seconds>s.jpg: the robot camera frames of each replay.
+
+Inputs are run folders under artifacts/leader-following/, which are not in
+git; rerun this after new runs and commit the outputs with the pages.
+"""
+import argparse, csv, glob, json, math, os, sys
+from bisect import bisect_right
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LF = os.path.join(ROOT, 'artifacts/leader-following')
+sys.path.insert(0, os.path.join(ROOT, 'src/ridgeback_leader_follow'))
+
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument('--site', default=os.path.join(ROOT, 'docs/leader_following/site'))
+SITE = parser.parse_args().site
+FOLLOWING_ROUTES_FROM = '20261213'          # keep in step with tools/leader_follow_results_page
+FAILED_RUN_MARKERS = ('spawner-timeout',)
+DT = .2                                     # replay frame period, s
+LIDARS = {'front': (.3922, 0., 0.), 'rear': (-.3922, 0., math.pi)}   # clearpath/robot.yaml mounts
+
+# key, run folder, title, what to watch
+REPLAYS = [
+    ('alone', '20261214-ring-isaac-leader_alone', 'Case 1 · Leader alone',
+     'The robot keeps about 1.2 m behind a standing leader and further back while they walk, through three turns.'),
+    ('crossing', '20261214-ring-isaac-crossing', 'Case 2 · Crossing',
+     'Passers-by cross between the robot and the leader. The lock coasts through each short gap and comes back.'),
+    ('beside', '20261214-ring-isaac-lookalike_parallel', 'Case 3 · Look-alike beside',
+     'The double (violet) walks 1 m beside the leader in the same clothes. The lock stays on the leader\'s own track.'),
+    ('swap', '20261214-ring-isaac-lookalike_crossing', 'Case 4 · Look-alike crossing',
+     'Leader and double cross paths. A track that jumps to the other person\'s path would fail the continuity check.'),
+    ('stop', '20261214-ring-isaac-leader_stop', 'Case 5 · Leader stops in a group',
+     'The leader stops beside three standing people. The robot slows, stops about 1.2 m away and keeps clear of the group.'),
+    ('crowd', '20261221T132824Z-follow-isaac-crowd', 'Case 6 · Crowd of 8',
+     'Eight people cross, overtake and stand near the path. Watch the speed limit drop when a walker comes close.'),
+    ('freeze', '20261214-hard-isaac-crowd-8', 'Failure · Frozen beside a standing walker (before the fix)',
+     'Noisy sensors, crowd 8, 14 Dec. A walker stops beside the path; the speed limit stays at 0.05 m/s and the leader walks away.'),
+]
+NAMES = {'leader_alone': 'Leader alone', 'crossing': 'Crossing', 'lookalike_parallel': 'Look-alike beside',
+         'lookalike_crossing': 'Look-alike crossing', 'leader_stop': 'Leader stop', 'crowd': 'Crowd'}
+
+
+def rnd(v, n=2):
+    return None if v is None else round(float(v), n)
+
+
+def office():
+    """Walls and furniture of the modern office as rotated boxes; glass as lines."""
+    from ridgeback_leader_follow.realistic_layout import layout
+    boxes, _ = layout('modern_office')
+    solid, glass = [], []
+    for b in boxes:
+        (x, y, z), (sx, sy, sz) = b.position, b.size
+        if b.name == 'Ground' or z - sz / 2 > 1.9 or z + sz / 2 < .1:
+            continue
+        item = [rnd(x), rnd(y), rnd(sx), rnd(sy), rnd(b.yaw, 3)]
+        if b.material == 'glass':
+            glass.append(item)
+        elif b.collision and sx * sy > .02:
+            solid.append(item)
+    return {'solid': solid, 'glass': glass}
+
+
+def scan_points(path, pose):
+    """World points of one recorded LaserScan, through the robot's true pose."""
+    scan = json.load(open(path))
+    which = 'front' if '/front_scan' in path else 'rear'
+    mx, my, myaw = LIDARS[which]
+    rx, ry, ryaw = pose
+    out = []
+    for i, r in enumerate(scan['ranges']):
+        if i % 4 or r is None or not (.05 < r < 12):   # every fourth beam (1°) is plenty at this scale
+            continue
+        a = scan['angle_min'] + i * scan['angle_increment'] + myaw
+        lx, ly = mx + r * math.cos(a), my + r * math.sin(a)
+        c, s = math.cos(ryaw), math.sin(ryaw)
+        out += [rnd(rx + c * lx - s * ly), rnd(ry + s * lx + c * ly)]
+    return out
+
+
+def latest(times, values, t):
+    k = bisect_right(times, t) - 1
+    return values[k] if k >= 0 else None
+
+
+def replay(key, folder, title, note):
+    run = os.path.join(LF, folder)
+    metrics = json.load(open(run + '.metrics.json'))['runs'][0]
+    manifest = json.load(open(os.path.join(run, 'manifest.json')))
+    pacing = os.path.join(run, 'pacing.json')
+    pacing = json.load(open(pacing)) if os.path.exists(pacing) else {}
+
+    truth = list(csv.DictReader(open(os.path.join(run, 'ground_truth.csv'))))
+    people = []
+    for r in truth:
+        if r['person'] not in [p['name'] for p in people]:
+            role = 'lookalike' if 'lookalike' in r['person'] else r['role']
+            people.append({'name': r['person'], 'role': role})
+    order = {p['name']: i for i, p in enumerate(people)}
+    by_time = {}
+    for r in truth:
+        by_time.setdefault(float(r['sim_time']), [None] * len(people))[order[r['person']]] = (float(r['x']), float(r['y']))
+    ttimes = sorted(by_time)
+
+    robot = list(csv.DictReader(open(os.path.join(run, 'robot_truth.csv'))))
+    rt = [float(r['stamp']) for r in robot]
+    rpose = [(float(r['x']), float(r['y']), float(r['yaw'])) for r in robot]
+    t0 = rt[0] - float(robot[0]['scenario_time'])   # sim time at scene start
+
+    ev = {}
+    for line in open(run + '.events.jsonl'):
+        d = json.loads(line)
+        ev.setdefault(d['kind'], []).append(d)
+    odom_t = [d['t'] for d in ev.get('odom', [])]
+    odom = [(d['x'], d['y'], d['yaw']) for d in ev.get('odom', [])]
+
+    def world_of(t, x, y):
+        """Odometry point at time t to world, through the true pose and odometry pose."""
+        o = latest(odom_t, odom, t)
+        p = interp_pose(t)
+        if o is None:
+            return x, y
+        ox, oy, oyaw = o
+        c, s = math.cos(-oyaw), math.sin(-oyaw)
+        bx, by = c * (x - ox) - s * (y - oy), s * (x - ox) + c * (y - oy)   # in the robot frame
+        c, s = math.cos(p[2]), math.sin(p[2])
+        return p[0] + c * bx - s * by, p[1] + s * bx + c * by
+
+    def interp_pose(t):
+        k = min(max(bisect_right(rt, t) - 1, 0), len(rt) - 2)
+        a, b = rpose[k], rpose[k + 1]
+        f = min(max((t - rt[k]) / (rt[k + 1] - rt[k]), 0.), 1.)
+        dyaw = math.atan2(math.sin(b[2] - a[2]), math.cos(b[2] - a[2]))
+        return a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * dyaw
+
+    def series(kind):
+        items = ev.get(kind, [])
+        return [d['t'] for d in items], items
+
+    pt, pv = series('people')
+    lt, lv = series('leader')
+    st, sv = series('status')
+    mt, mv = series('limit')
+    et, _ = series('escape')
+    wt, wv = series('movers')
+    statuses, reasons = [], []
+
+    def idx(table, value):
+        if value not in table:
+            table.append(value)
+        return table.index(value)
+
+    duration = float(robot[-1]['scenario_time'])
+    f = {k: [] for k in ('t', 'robot', 'truth', 'tracks', 'lead', 'status', 'limit', 'escape', 'movers')}
+    n = int(duration / DT) + 1
+    for i in range(n):
+        ts = t0 + i * DT
+        f['t'].append(rnd(i * DT, 1))
+        x, y, yaw = interp_pose(ts)
+        f['robot'].append([rnd(x), rnd(y), rnd(yaw, 3)])
+        tp = by_time[ttimes[min(bisect_right(ttimes, ts), len(ttimes) - 1)]]
+        f['truth'].append([v for q in tp for v in ((rnd(q[0]), rnd(q[1])) if q else (None, None))])
+        d = latest(pt, pv, ts)
+        tracks = []
+        for p in (d['people'] if d and ts - d['t'] < .6 else []):
+            wx, wy = world_of(ts, p[1], p[2])
+            tracks += [p[0], rnd(wx), rnd(wy)]
+        f['tracks'].append(tracks)
+        d = latest(wt, wv, ts)
+        movers = []
+        for p in (d['people'] if d and ts - d['t'] < .6 else []):
+            wx, wy = world_of(ts, p[1], p[2])
+            movers += [rnd(wx), rnd(wy)]
+        f['movers'].append(movers)
+        d = latest(lt, lv, ts)
+        if d:
+            lx, ly = world_of(ts, d['x'], d['y']) if d['has_leader'] else (None, None)
+            f['lead'].append([d['state'], d['track_id'] if d['has_leader'] else None, rnd(lx), rnd(ly), idx(reasons, d['reason'])])
+        else:
+            f['lead'].append([0, None, None, None, idx(reasons, 'starting')])
+        d = latest(st, sv, ts)
+        f['status'].append(idx(statuses, d['status'] if d else 'starting'))
+        d = latest(mt, mv, ts)
+        f['limit'].append(rnd(d['speed']) if d else None)
+        k = bisect_right(et, ts) - 1
+        f['escape'].append(1 if k >= 0 and ts - et[k] < .4 else 0)
+
+    # Camera frames and lidar snapshots
+    frames = []
+    os.makedirs(os.path.join(SITE, 'img/runs'), exist_ok=True)
+    for png in sorted(glob.glob(os.path.join(run, 'frames/rgb_*s.png'))):
+        sec = os.path.basename(png)[4:-5]
+        name = f'{key}-{sec}s.jpg'
+        from PIL import Image
+        im = Image.open(png).convert('RGB')
+        im.thumbnail((480, 360))
+        im.save(os.path.join(SITE, 'img/runs', name), quality=76, optimize=True, progressive=True)
+        scans = []
+        for which in ('front', 'rear'):
+            path = os.path.join(run, f'frames/{which}_scan_{sec}s.json')
+            if os.path.exists(path):
+                stamp = json.load(open(path))['stamp']
+                scans += scan_points(path, interp_pose(stamp))
+        frames.append({'t': int(sec), 'src': 'img/runs/' + name, 'scan': scans})
+
+    info = os.path.join(run, 'camera_info.json')
+    info = json.load(open(info)) if os.path.exists(info) else None
+    hfov = 2 * math.atan(info['width'] / 2 / info['k'][0]) if info else None
+
+    return {
+        'key': key, 'title': title, 'note': note, 'folder': folder, 'camera_hfov': rnd(hfov, 3),
+        'scenario': metrics['scenario'], 'crowd': metrics.get('crowd_size'), 'backend': metrics['backend'],
+        'noise': pacing.get('sensor_noise', 'off'), 'pace': pacing.get('achieved_real_time_factor'),
+        'dt': DT, 'duration': rnd(duration, 1), 'people': people, 'statuses': statuses, 'reasons': reasons,
+        'frames': f, 'camera': frames,
+        'metrics': {k: metrics.get(k) for k in ('success', 'correct_lock_fraction', 'wrong_follow_s', 'id_switches', 'losses',
+                                               'recovery_max_s', 'distance_error_median_m', 'leader_distance_min_m',
+                                               'final_distance_m', 'bystander_clearance_min_m', 'safety_stops')},
+        'revision': manifest.get('base_revision'),
+    }
+
+
+FIELDS = ('success', 'correct_lock_fraction', 'wrong_follow_s', 'id_switches', 'losses', 'recovery_max_s',
+          'distance_error_median_m', 'leader_distance_min_m', 'final_distance_m', 'bystander_clearance_min_m', 'safety_stops')
+
+
+def row(r, group, run, date, noise='off', pace=None):
+    case = r['scenario'] + (f'-{r["crowd_size"]}' if r['scenario'] == 'crowd' else '')
+    out = {'group': group, 'run': run, 'date': date, 'case': case, 'backend': r['backend'], 'noise': noise, 'pace': pace}
+    out.update({k: r.get(k) for k in FIELDS})
+    return out
+
+
+def runs():
+    rows = []
+    for r in json.load(open(os.path.join(LF, '20261210-f4-shadow/metrics.json')))['runs']:
+        rows.append(row(r, 'campaign', '20261210-f4-shadow/' + r['run'], '2026-12-10'))
+    for r in json.load(open(os.path.join(LF, '20261211-f4-escape-light/metrics.json')))['runs']:
+        rows.append(row(r, 'hold', '20261211-f4-escape-light/' + r['run'], '2026-12-11'))
+    for f in sorted(glob.glob(os.path.join(LF, '2026*.metrics.json'))):
+        name = os.path.basename(f)
+        if name[:8] < FOLLOWING_ROUTES_FROM or any(m in name for m in FAILED_RUN_MARKERS):
+            continue
+        rs = json.load(open(f))['runs']
+        if not rs:
+            continue
+        run = f[:-len('.metrics.json')]
+        pacing = os.path.join(run, 'pacing.json')
+        pacing = json.load(open(pacing)) if os.path.exists(pacing) else {}
+        rows.append(row(rs[0], 'routes', os.path.basename(run), f'{name[:4]}-{name[4:6]}-{name[6:8]}',
+                        pacing.get('sensor_noise', 'off'), pacing.get('achieved_real_time_factor')))
+    return rows
+
+
+def write_js(path, var, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as out:
+        out.write(f'// Generated by tools/leader_follow_site_data from artifacts/leader-following/. Do not edit.\n')
+        out.write(f'window.{var} = ')
+        json.dump(value, out, separators=(',', ':'))
+        out.write(';\n')
+    print(path, f'{os.path.getsize(path) / 1024:.0f} KiB')
+
+
+write_js(os.path.join(SITE, 'data/replays.js'), 'LF_REPLAYS',
+         {'office': office(), 'runs': [replay(*r) for r in REPLAYS]})
+rows = runs()
+cols = list(rows[0])
+write_js(os.path.join(SITE, 'data/runs.js'), 'LF_RUNS', {'cols': cols, 'rows': [[r[c] for c in cols] for r in rows]})

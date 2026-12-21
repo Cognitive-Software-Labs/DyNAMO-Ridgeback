@@ -10,7 +10,9 @@ from run metrics under artifacts/leader-following/: the 160-run campaign
 (20261210-f4-shadow), the adopted light escape hold (20261211-f4-escape-light)
 and every following-route run (folders from 20261213 on with a metrics file).
 Distance driven comes from each run's robot_truth.csv. The default output is
-artifacts/leader-following/results.html.
+docs/leader_following/site/all-runs.html, the documentation site's every-run
+page; rerun after new runs and commit it with tools/leader_follow_site_data's
+outputs.
 """
 import argparse, csv, glob, html, json, math, os, sys
 from collections import defaultdict
@@ -18,7 +20,7 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LF = os.path.join(ROOT, 'artifacts/leader-following')
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-parser.add_argument('--output', default=os.path.join(LF, 'results.html'))
+parser.add_argument('--output', default=os.path.join(ROOT, 'docs/leader_following/site/all-runs.html'))
 OUT = parser.parse_args().output
 FOLLOWING_ROUTES_FROM = '20261213'   # first day the plan scenarios used the following routes
 FAILED_RUN_MARKERS = ('spawner-timeout',)
@@ -138,6 +140,83 @@ def bar(value, top=1., fmt='{:.3f}', note=''):
             f'<i style="--w:{pct:.1f}%"></i></div></td>')
 
 
+def false_alarms(precision):
+    """1 - precision as a red bar: the share of reports that were not a person."""
+    value = None if precision is None else 1 - precision
+    pct = 0 if value is None else value * 100
+    text = '–' if value is None else f'{pct:.1f}%'
+    return (f'<td class="num" title="{text} of detections were not a person"><div class="barcell fa"><span>{text}</span>'
+            f'<i style="--w:{pct:.1f}%"></i></div></td>')
+
+
+def strip(runs, metric, label, unit, refs=(), scale=1., note=''):
+    """One dot per run and a median tick per case and simulator, as inline SVG."""
+    lanes = []
+    for scen in ORDER:
+        for size in ((2, 4, 8) if scen == 'crowd' else (None,)):
+            for backend, sim in (('isaac', 'Isaac'), ('gz', 'Gazebo')):
+                rs = [r for r in runs if r['scenario'] == scen and r['backend'] == backend and r.get(metric) is not None
+                      and (size is None or r['crowd_size'] == size)]
+                if rs:
+                    lanes.append((NAMES[scen] + (f' {size}' if size else ''), sim, backend, rs))
+    if not lanes:
+        return ''
+    vals = [r[metric] * scale for *_, rs in lanes for r in rs] + [v * scale for v, _ in refs]
+    lo, hi = min(min(vals), 0.), max(vals)
+    step = next(x for x in (.1, .2, .25, .5, 1, 2, 2.5, 5, 10, 20, 25, 50) if (hi - lo) / x <= 6)
+    lo, hi = math.floor(lo / step) * step, math.ceil(hi / step) * step
+    W, L, R, lane = 1000, 210, 130, 22
+    X = lambda v: L + (v - lo) / (hi - lo or 1) * (W - L - R)
+    y, out, prev, ys = 6, [], None, []
+    for name, sim, backend, rs in lanes:
+        y += 10 if prev not in (None, name) else 2
+        ys.append(y + lane / 2); y += lane; prev = name
+    H = y + 30
+    t = lo
+    while t <= hi + 1e-9:
+        out.append(f'<line x1="{X(t):.1f}" x2="{X(t):.1f}" y1="2" y2="{H - 24}" class="grid"/>'
+                   f'<text x="{X(t):.1f}" y="{H - 8}" text-anchor="middle" class="tick">{t:g}{" " + unit if t + step > hi + 1e-9 else ""}</text>')
+        t += step
+    for v, text in refs:
+        out.append(f'<line x1="{X(v * scale):.1f}" x2="{X(v * scale):.1f}" y1="2" y2="{H - 24}" class="ref"/>'
+                   f'<text x="{X(v * scale) + 4:.1f}" y="{H - 26}" class="reft">{e(text)}</text>')
+    prev = None
+    for (name, sim, backend, rs), cy in zip(lanes, ys):
+        both = sum(1 for n, *_ in lanes if n == name) > 1
+        if name != prev:
+            out.append(f'<text x="4" y="{cy + 4:.1f}" class="case">{e(name)}</text>')
+            prev = name
+        if both:
+            out.append(f'<text x="{L - 8}" y="{cy + 4:.1f}" text-anchor="end" class="tick">{sim}</text>')
+        out.append(f'<line x1="{L}" x2="{W - R}" y1="{cy:.1f}" y2="{cy:.1f}" class="grid"/>')
+        values = sorted(r[metric] * scale for r in rs)
+        n = len(values)
+        med = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+        for k, r in enumerate(rs):
+            v = r[metric] * scale
+            jy = cy + ((hash_run(r) % 9) - 4) * 1.4
+            tip = f'{v:.2f} {unit} · {"passed" if r["success"] else "FAILED"} · {r.get("folder") or r.get("run")}'
+            if r['success']:
+                out.append(f'<circle cx="{X(v):.1f}" cy="{jy:.1f}" r="4.5" class="dot {backend}"><title>{e(tip)}</title></circle>')
+            else:
+                out.append(f'<g class="fail"><title>{e(tip)}</title><circle cx="{X(v):.1f}" cy="{jy:.1f}" r="5"/>'
+                           f'<path d="M{X(v) - 3:.1f} {jy - 3:.1f}l6 6m0 -6l-6 6"/></g>')
+        out.append(f'<line x1="{X(med):.1f}" x2="{X(med):.1f}" y1="{cy - 9:.1f}" y2="{cy + 9:.1f}" class="med"/>'
+                   f'<text x="{W - R + 8}" y="{cy + 4:.1f}" class="tick">median {med:.2f} · n {n}</text>')
+    legend = ('<span><i class="ld isaac"></i>Isaac run</span><span><i class="ld gz"></i>Gazebo run</span>'
+              '<span><i class="lf"></i>failed run</span><span><i class="lm"></i>median</span>')
+    return (f'<figure class="strip"><figcaption><b>{e(label)}</b> — {e(note)}</figcaption>'
+            f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{e(label)}, one dot per run">{"".join(out)}</svg>'
+            f'<div class="legend">{legend}</div></figure>')
+
+
+def hash_run(r):
+    h = 7
+    for c in (r.get('folder') or r.get('run') or ''):
+        h = (h * 31 + ord(c)) % 4294967296
+    return h
+
+
 def num(value, fmt='{}', cls=''):
     text = '–' if value is None else fmt.format(value)
     return f'<td class="num {cls}">{text}</td>'
@@ -200,15 +279,15 @@ f2 = ['<section><h2 id="f2">F2 · People tracking — 20 candidates</h2>',
       '<p class="lede">320 scored runs: every method on the same 16 recorded cases (6 scene types and crowd sizes, '
       'Gazebo and Isaac), robot standing still, 20 s each, scored against the simulator\'s true positions. '
       'Times are workstation GPU, not the robot or Thor.</p>',
-      '<h3>Camera person detector</h3><p class="note">Precision: share of detections that were real people. Recall: share of real people found.</p>']
-rows = [f'<tr class="{"sel" if t == "chosen" else ""}"><td>{e(n)}{chosen(t)}</td>{bar(p)}{bar(r)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}{num(g, "{} MiB")}<td>{e(l)}</td></tr>'
+      '<h3>Camera person detector</h3><p class="note">Precision: share of detections that were real people. <b class="faink">False alarms</b> (red): the rest, 1 − precision — detections where there was no person, which the robot would treat as an obstacle. Recall: share of real people found.</p>']
+rows = [f'<tr class="{"sel" if t == "chosen" else ""}"><td>{e(n)}{chosen(t)}</td>{bar(p)}{false_alarms(p)}{bar(r)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}{num(g, "{} MiB")}<td>{e(l)}</td></tr>'
         for n, p, r, m, q, g, l, t in CAMERA]
-f2.append(table([('Candidate', 0), ('Precision', 1), ('Recall', 1), ('Median', 1), ('Slowest (p95)', 1), ('GPU', 1), ('License', 0)], rows))
+f2.append(table([('Candidate', 0), ('Precision', 1), ('False alarms', 1), ('Recall', 1), ('Median', 1), ('Slowest (p95)', 1), ('GPU', 1), ('License', 0)], rows))
 f2.append('<p class="why">OWLv2 found about twice as many people as the others at the same precision; it is the slowest (≈7 frames/s). RF-DETR is the faster alternative.</p>')
 f2.append('<h3>Lidar person detector</h3>')
-rows = [f'<tr class="{"sel" if t == "chosen" else ""}"><td>{e(n)}{chosen(t)}</td>{bar(p)}{bar(r)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}{num(g, "{} MiB")}<td>{e(l)}</td></tr>'
+rows = [f'<tr class="{"sel" if t == "chosen" else ""}"><td>{e(n)}{chosen(t)}</td>{bar(p)}{false_alarms(p)}{bar(r)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}{num(g, "{} MiB")}<td>{e(l)}</td></tr>'
         for n, p, r, m, q, g, l, t in LIDAR]
-f2.append(table([('Candidate', 0), ('Precision', 1), ('Recall', 1), ('Median', 1), ('Slowest (p95)', 1), ('GPU', 1), ('License', 0)], rows))
+f2.append(table([('Candidate', 0), ('Precision', 1), ('False alarms', 1), ('Recall', 1), ('Median', 1), ('Slowest (p95)', 1), ('GPU', 1), ('License', 0)], rows))
 f2.append('<p class="why">LFE-PPN: most accurate overall and about 15× faster than the next best, on the CPU. Clustering and the leg detector find nearly everyone but over 80% of their detections are false alarms; PeTra almost never detects.</p>')
 f2.append('<h3>Multi-person tracker</h3><p class="note">All trackers were fed the same YOLO11 boxes (36% recall), so scores rank trackers against each other, not the final system.</p>')
 rows = [f'<tr class="{"sel" if t == "chosen" else ""}"><td>{e(n)}{chosen(t)}</td>{bar(h)}{bar(i)}{num(s)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}</tr>'
@@ -219,9 +298,9 @@ rows = [f'<tr><td>{e(n)}</td>{bar(c)}{num(m, "{:.1f} ms")}{num(q, "{:.1f} ms")}{
 f2.append(table([('Candidate', 0), ('Leader coverage', 1), ('Median', 1), ('Slowest (p95)', 1), ('GPU', 1)], rows))
 f2.append('<p class="why">Neither chosen: about 60% leader coverage, and neither detects the other people the robot must avoid.</p>')
 f2.append('<h3>Chosen combination per case — OWLv2 + LFE-PPN + ByteTrack + Kalman fusion</h3>')
-rows = [f'<tr><td>{e(c)}</td>{num(l)}{num(s, cls="warn" if s >= 20 else "")}{bar(p)}{bar(r)}</tr>' for c, l, s, p, r in FUSION]
-f2.append(table([('Case', 0), ('Leader-track losses', 1), ('ID switches', 1), ('Precision', 1), ('Recall', 1)], rows))
-f2.append('<p class="why">Finds people well, but IDs still switch in dense crowds (235 in Isaac crowd 8) — which is why F3 adds appearance plus movement continuity.</p></section>')
+rows = [f'<tr><td>{e(c)}</td>{num(l)}{num(s, cls="warn" if s >= 20 else "")}{bar(p)}{false_alarms(p)}{bar(r)}</tr>' for c, l, s, p, r in FUSION]
+f2.append(table([('Case', 0), ('Leader-track losses', 1), ('ID switches', 1), ('Precision', 1), ('False alarms', 1), ('Recall', 1)], rows))
+f2.append('<p class="why">Finds people well, but IDs still switch in dense crowds (235 in Isaac crowd 8) and false alarms rise there (28.5% of tracked people in Isaac crowd 8, 22.6% in the Isaac look-alike crossing) — which is why F3 adds appearance plus movement continuity, and why the lock never accepts a person on position alone.</p></section>')
 S.append(''.join(f2))
 
 # F3
@@ -269,6 +348,10 @@ for key in sorted(groups, key=lambda k: (ORDER.index(k[0]), k[1], k[2])):
                 f'{num(rng([r["safety_stops"] for r in rs], "{:.0f}"))}</tr>')
 f4.append(table([('Case', 0), ('Simulator', 0), ('Succeeded', 1), ('On leader', 1), ('Wrong-follow (max)', 1), ('Switches (max)', 1),
                  ('Longest recovery', 1), ('Gap error (median)', 1), ('Closest to leader', 1), ('Closest bystander', 1), ('Safety stops / run', 1)], rows, 'dense'))
+f4.append('<h3>Every campaign run, one dot each</h3><p class="note">Hover a dot for the run. The dark tick in each row is its median; red lines are reference distances.</p>')
+f4.append(strip(campaign, 'distance_error_median_m', 'Gap error', 'm', note='distance from the 1.2 m target, median over each run'))
+f4.append(strip(campaign, 'bystander_clearance_min_m', 'Closest other person', 'm', ((.5, '0.5 m'),), note='closest pass by anyone but the leader'))
+f4.append(strip(campaign, 'leader_distance_min_m', 'Closest to the leader', 'm', ((.95, '0.95 m stop distance'),), note='centre to centre'))
 hold_close = defaultdict(list)
 for r in hold:
     if r['bystander_clearance_min_m'] is not None:
@@ -302,6 +385,12 @@ f4.append(f'<p class="why">{sum(r["success"] for r in route_runs)} of {len(route
           '(blank before 14 Dec, when 0.5 was requested). Asked for 1.0, Isaac reached only 0.54–0.57, so perception still had about twice its real-time budget. '
           'The failed noisy crowd 8 (<code>20261214-hard-isaac-crowd-8</code>) is the standing-person deadlock: a walker stopped beside the robot\'s path held the speed limit at 0.05 m/s; '
           'runs named <code>hardfix</code> and <code>fix</code> are after the fix.</p>')
+
+f4.append('<h3>Every following-route run, one dot each</h3><p class="note">Includes the latest runs. Failed runs are red rings with a cross.</p>')
+f4.append(strip(route_runs, 'distance_error_median_m', 'Gap error', 'm', note='distance from the 1.2 m target, median over each run'))
+f4.append(strip(route_runs, 'final_distance_m', 'Final distance', 'm', ((1.2, '1.2 m target'), (3, '3 m pass limit')), note='robot to leader when the run ended'))
+f4.append(strip(route_runs, 'correct_lock_fraction', 'Time on the leader', '%', scale=100., note='share of the run locked on the true leader'))
+f4.append(strip(route_runs, 'bystander_clearance_min_m', 'Closest other person', 'm', ((.5, '0.5 m'),), note='closest pass by anyone but the leader'))
 
 # F4 harder test: the same routes with ideal and with noisy sensors, one row per case
 def case_key(r):
@@ -364,11 +453,12 @@ S.append('<section><h2 id="sources">Sources and limits</h2><ul class="src">'
 NAV = ''.join(f'<a href="#{i}">{t}</a>' for i, t in (('plan', 'Plan'), ('f2', 'F2 Tracking'), ('f3', 'F3 Recognition'), ('f4', 'F4 Following'), ('sources', 'Sources')))
 CSS = """
 :root{--surface:#ffffff;--page:#f6f6f4;--ink:#191919;--ink2:#666666;--line:#e3e3df;--bar:#257de0;--bartrack:#e8eef7;
---good:#0aac23;--goodink:#006c10;--warn:#fbb315;--warnink:#8a5a00;--sel:#f0f6ff;--look:#fff8e8}
+--good:#0aac23;--goodink:#006c10;--warn:#fbb315;--warnink:#8a5a00;--sel:#f0f6ff;--look:#fff8e8;
+--fa:#c23434;--isaac:#1f6fd1;--gazebo:#b25d00}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--surface:#191919;--page:#111111;--ink:#efefef;--ink2:#9c9c9c;--line:#2e2e2e;
---bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416}}
+--bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416;--fa:#ff7a7a;--isaac:#4f9cf0;--gazebo:#cf7f2a}}
 :root[data-theme=dark]{--surface:#191919;--page:#111111;--ink:#efefef;--ink2:#9c9c9c;--line:#2e2e2e;
---bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416}
+--bar:#338ced;--bartrack:#22303f;--goodink:#4fd264;--warnink:#fbc54a;--sel:#16243a;--look:#2a2416;--fa:#ff7a7a;--isaac:#4f9cf0;--gazebo:#cf7f2a}
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:32px 24px 8px;max-width:1240px;margin:auto}header .kicker{color:var(--ink2);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 h1{font-size:32px;margin:4px 0 6px}header p{color:var(--ink2);max-width:860px;margin:0}
@@ -394,11 +484,23 @@ tr.sel td{background:var(--sel)}tr.look td{background:var(--look)}tbody tr:hover
 td.good{color:var(--goodink);font-weight:600}td.warn{color:var(--warnink);font-weight:700}
 code{font-size:12.5px;background:var(--bartrack);padding:1px 5px;border-radius:4px}ul.src li{margin:4px 0}
 footer{color:var(--ink2);font-size:12px;text-align:center;padding-bottom:30px}
+.barcell.fa i::after{background:var(--fa)}.faink{color:var(--fa)}
+figure.strip{margin:14px 0 4px}figure.strip figcaption{font-size:13.5px;color:var(--ink2);margin-bottom:4px}figure.strip figcaption b{color:var(--ink)}
+figure.strip svg{width:100%;height:auto;display:block;font:12px system-ui,sans-serif}
+.strip .grid{stroke:var(--line)}.strip .tick{fill:var(--ink2)}.strip .case{fill:var(--ink);font-weight:600;font-size:13px}
+.strip .ref{stroke:var(--fa);stroke-dasharray:4 4;stroke-width:1.5}.strip .reft{fill:var(--fa);font-size:11.5px}
+.strip .dot{stroke:var(--surface);stroke-width:1.5}.strip .dot.isaac{fill:var(--isaac)}.strip .dot.gz{fill:var(--gazebo)}
+.strip .fail circle{fill:var(--surface);stroke:var(--fa);stroke-width:2.5}.strip .fail path{stroke:var(--fa);stroke-width:1.8}
+.strip .med{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.strip .legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--ink2)}.strip .legend span{display:inline-flex;align-items:center;gap:5px}
+.ld{width:10px;height:10px;border-radius:50%;display:inline-block}.ld.isaac{background:var(--isaac)}.ld.gz{background:var(--gazebo)}
+.lf{width:10px;height:10px;border-radius:50%;border:2.5px solid var(--fa);display:inline-block}.lm{width:3px;height:14px;background:var(--ink);border-radius:2px;display:inline-block}
+.back{display:inline-block;margin-bottom:10px;font-size:14px;color:var(--bar);text-decoration:none;font-weight:600}
 """
 page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Leader following — results</title><meta name="claude:search" content="Results report for a mobile robot that follows one person through a crowd in simulation. Tables compare person detectors, trackers and re-identification models, then list every following run with success, time on the leader, wrong-follow time and clearances. Reads like a benchmark scorecard with inline bars."><style>{CSS}</style></head><body>
-<header><div class="kicker">DyNAMO-Ridgeback · leader following in crowds</div><h1>Results so far: F2 tracking, F3 recognition, F4 following</h1>
-<p>Every number below is read from the saved run files and archived records listed under Sources. Hover a bar for its value. Orange marks a bystander pass under 0.5 m; yellow rows are the look-alike cases.</p></header>
+<header><a class="back" href="index.html">← Leader following site</a><div class="kicker">DyNAMO-Ridgeback · leader following in crowds</div><h1>Results so far: F2 tracking, F3 recognition, F4 following</h1>
+<p>Every number below is read from the saved run files and archived records listed under Sources. Hover a bar or a dot for its value. Red bars are false alarms; orange marks a bystander pass under 0.5 m; yellow rows are the look-alike cases. Regenerate with <code>tools/leader_follow_results_page</code>.</p></header>
 <nav><div>{NAV}</div></nav><main>{''.join(S)}</main>
 <footer>Generated from the repository's run data. All results are simulation.</footer></body></html>"""
 open(OUT, 'w').write(page)

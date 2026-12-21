@@ -1,0 +1,50 @@
+# Leader following: every document in one place
+
+This folder is the home of the leader-following work. It routes to each page;
+the facts live in the pages themselves.
+
+## Start here
+
+- [Documentation site](site/index.html): the whole story in twelve pages,
+  with replays of recorded runs, per-run charts and pictures from the
+  simulators. Open `site/index.html` in a browser.
+- [Every run's numbers](site/all-runs.html): every scored run, generated
+  from the run files by `tools/leader_follow_results_page`.
+- [Progress and next steps](assets/progress.html): the same story on one
+  long page.
+- [Visual explainer](assets/explainer.html): a plain-language explainer for
+  readers outside the project.
+
+## The plan
+
+The plan this work started from stays in
+[`docs/plans/FOLLOWING_leader_in_crowds.md`](../plans/FOLLOWING_leader_in_crowds.md),
+because the [documentation policy](../project/documentation.md) keeps
+unfinished approved work in `docs/plans/`. Its latest handoff is
+[`FOLLOWING_harder_test_claude.md`](../plans/handoffs/FOLLOWING_harder_test_claude.md).
+
+## References
+
+- [Architecture](architecture.md): packages, messages, the leader lock, the
+  follow controller, the predictor and the metrics.
+- [Recognition](recognition.md): how the leader is chosen, remembered and
+  recovered.
+- [People tracker](people_tracker.md): camera and lidar fusion.
+- [Benchmarks](benchmarks.md): the F2 tracking candidates and their scores.
+- [Simulation](simulation.md): scenes, routes and ground truth.
+- [Environments](environments.md): worlds and people.
+- [Remote streaming](remote_streaming.md): measuring how many simulator
+  frames a remote browser session really delivers.
+
+## Regenerating the site's data
+
+After new runs, refresh the replays, the per-run charts and the all-runs page,
+then commit them with the pages:
+
+```bash
+tools/leader_follow_site_data
+tools/leader_follow_results_page
+```
+
+Both read the run folders under `artifacts/leader-following/`, which are not
+in git.

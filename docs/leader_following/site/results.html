@@ -9,15 +9,31 @@
 
 <header class="hero">
   <p class="kicker">Evidence</p>
-  <h1>286 of 288 simulated following runs succeeded, with no time on the wrong person</h1>
-  <p class="lead">A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. Every run's numbers are on the generated page <code>artifacts/leader-following/results.html</code>.</p>
+  <h1>289 of 291 simulated following runs succeeded, with no time on the wrong person</h1>
+  <p class="lead">A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. Every run's numbers are on the <a href="all-runs.html">all-runs page</a>, generated from the run files.</p>
   <div class="stats">
-    <div class="stat"><b>286 / 288</b><span>runs succeeded: the 160-run campaign, 80 escape-hold repeats and 48 on the new routes</span></div>
+    <div class="stat"><b>289 / 291</b><span>runs succeeded: the 160-run campaign, 80 escape-hold repeats and 51 on the new routes</span></div>
     <div class="stat"><b>0 s</b><span>wrong-follow time, no identity switch</span></div>
     <div class="stat"><b>14 / 15</b><span>with realistic sensor noise; the failure was fixed</span></div>
   </div>
   <nav class="chips" id="chips" style="margin-top:18px"></nav>
 </header>
+
+<section class="ch" id="runs" data-chip="Every run">
+  <p class="eyebrow">Every run, one dot</p>
+  <h2>Not just the median: where each run landed</h2>
+  <p>A median hides the spread. Here every scored run is a dot, so a single bad run stands out from a row of good ones. Pick a measure and a set of runs; the dark line in each row is that row's median. The following routes include the latest runs.</p>
+  <figure class="runchart" data-group="routes" data-metric="distance_error_median_m"></figure>
+  <div class="note ok"><b>How to read it.</b> Gap error is how far the robot was from its 1.2 m target distance, as a median over the run. It sits near 1 m in Isaac because a walking leader needs braking room: the robot trails about 1.7 m behind at 0.8 m/s. The two crowd-8 runs far to the right (red rings) came before the standing-ring fix: one crawled under the speed limit, the other was stopped by the collision monitor beside the same walker. The other 20 crowd-8 runs all passed with gap errors of 1.35–2.25 m, including the six recorded after the standing-ring fix and three from 21 Dec.</div>
+</section>
+
+<section class="ch" id="freeze" data-chip="A failure, replayed" style="--c:var(--red)">
+  <p class="eyebrow">A failure, replayed</p>
+  <h2>What the standing-walker freeze looked like</h2>
+  <p>This is the run that failed: noisy sensors, crowd 8, 14 Dec. A walker stops next to the robot's path. The speed limit drops to 0.05 m/s and stays there, so the robot crawls while the leader walks away and the final distance reaches 7.1 m. The lock never left the leader: this was a motion failure, not an identity one. The fix marks standing people with a 0.6 m ring, so plans keep about 1 m from them.</p>
+  <figure class="replay" data-replay="freeze"></figure>
+  <p>Compare it with the crowd-8 replay on the <a href="following.html#c6">six cases page</a>, recorded after the fix.</p>
+</section>
 
 <section class="ch" id="problems" data-chip="Problems solved" style="--c:var(--violet)">
   <p class="eyebrow">Problems we hit</p>
@@ -60,4 +76,6 @@
 <nav class="pn" id="pn"></nav>
 </main></div>
 <script src="site.js"></script>
+<script src="data/runs.js"></script><script src="charts.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
 </body></html>

@@ -41,6 +41,7 @@
   <p class="eyebrow">The following routes</p>
   <h2>Every case happens while the robot follows round a 35 m loop of an office hall</h2>
   <p>The leader (in blue) walks the open hall at 1.1 m/s — down the hall, a drift left, round the far end, back along the other side — then stands. Bystanders are grey; the look-alike wears the leader's blue. Scripted walkers do not avoid the robot. Results below are one Isaac run with ideal sensors (13 Dec) and one with realistic sensor noise (14 Dec), written <b>ideal / noisy</b>. The 160-run campaign on the older stationary routes passed every case 10 times in both simulators.</p>
+  <div class="note ok"><b>Each case below has a replay of a real recorded run.</b> It is drawn from the run's own files: the simulator's true positions of every person, the robot's pose, and what the robot itself tracked and locked. Press play or drag the time bar; the five pictures are the robot's camera at those moments, and clicking one jumps there. The replays use the latest Isaac runs with ideal sensors after the standing-ring fix.</div>
   <figure><img src="img/modern-office-overview.jpg" alt="Overview of the simulated modern office with its open hall" loading="lazy"><figcaption><b>Figure 2.</b> The modern office used for the following routes.</figcaption></figure>
 </section>
 
@@ -48,6 +49,7 @@
   <p class="eyebrow">Case 1 · Leader alone, straight and turning</p>
   <h2>Keeping the distance through three turns</h2>
   <p>40 s of straight legs and three turns. The goal geometry, pace formula and turning rule above are the whole story here.</p>
+  <figure class="replay" data-replay="alone"></figure>
   <div class="scroll"><table><tr><th>Passed</th><th>On leader</th><th>Losses</th><th>Distance error</th><th>Final distance</th></tr><tr><td>yes / yes</td><td>99.9% / 100%</td><td>0 / 0</td><td>0.93 / 1.01 m</td><td>1.23 / 1.24 m</td></tr></table></div>
 </section>
 
@@ -55,6 +57,7 @@
   <p class="eyebrow">Case 2 · A passer-by crosses between</p>
   <h2>A short occlusion, recovered in under 0.4 s each time</h2>
   <p>Each passer walks at 1.5 m/s and crosses the leader's path 1.05 m behind them, between the leader and a robot 2.2–2.6 m back, with about 0.85 m to each. The lock holds through the lidar track or coasts for 1 s and comes back through short-gap recovery; the passer was seen beside the leader, so they cannot take it. <code>people_predictor</code> brakes for a walker the robot would meet, not one passing behind, and steps aside if no forward speed is safe.</p>
+  <figure class="replay" data-replay="crossing"></figure>
   <div class="scroll"><table><tr><th>Passed</th><th>On leader</th><th>Losses</th><th>Final distance</th><th>Closest passer</th></tr><tr><td>yes / yes</td><td>98.2% / 98.2%</td><td>3 / 3, each &lt; 0.4 s</td><td>1.56 / 1.56 m</td><td>0.91 / 0.89 m</td></tr></table></div>
 </section>
 
@@ -63,6 +66,7 @@
   <h2>When appearance cannot decide, continuity does</h2>
   <p>The double walks 1 m to the leader's right, splits off at the drift and stands where the leader passes again. Their appearance codes are almost the same, so the lock stays on the same track id while it fits its own motion. The double is beyond the 0.6 m shadow radius, so they are a bystander; to take the lock they would have to match the leader and differ from themselves by 0.15, which a true double cannot.</p>
   <figure><img src="img/modern-office-lookalikes.jpg" alt="Two people dressed alike in the simulated office" loading="lazy"><figcaption><b>Figure 3.</b> The look-alike pair: the same model in the same colour.</figcaption></figure>
+  <figure class="replay" data-replay="beside"></figure>
   <div class="scroll"><table><tr><th>Passed</th><th>On leader</th><th>Losses</th><th>Final distance</th><th>Closest bystander</th></tr><tr><td>yes / yes</td><td>99.9% / 100%</td><td>0 / 0</td><td>1.23 / 1.24 m</td><td>1.72 / 1.72 m</td></tr></table></div>
 </section>
 
@@ -70,6 +74,7 @@
   <p class="eyebrow">Case 4 · Leader and look-alike cross paths</p>
   <h2>A track that jumps onto the other person's path fails the 0.75 m check</h2>
   <p>At the crossing the tracker could swap ids, and appearance could not catch it. Continuity is checked against each track's own predicted motion; a competing observation within 0.1 m of the same prediction error makes the lock uncertain instead of letting it slide. In the F3 recordings, when the leader walked directly behind the double, the lock deliberately stayed uncertain.</p>
+  <figure class="replay" data-replay="swap"></figure>
   <div class="scroll"><table><tr><th>Passed</th><th>On leader</th><th>Losses</th><th>Final distance</th><th>Closest bystander</th></tr><tr><td>yes / yes</td><td>99.9% / 99.7%</td><td>0 / 1, recovered</td><td>1.23 / 1.28 m</td><td>1.64 / 1.65 m</td></tr></table></div>
 </section>
 
@@ -78,6 +83,7 @@
   <h2>The robot slows and stops with the leader, clear of the group</h2>
   <p>The leader walks 15 m and joins three people standing 1.3–1.7 m from where they stop, beyond the shadow radius. The leader's speed counts less inside the follow distance, because it lags when they slow. Each standing person is marked with their body plus a ring at 0.6 m, so plans keep about 1 m from them.</p>
   <figure><img src="img/modern-office-group.jpg" alt="A group of people standing in the simulated office" loading="lazy"><figcaption><b>Figure 4.</b> A standing group in the office.</figcaption></figure>
+  <figure class="replay" data-replay="stop"></figure>
   <div class="scroll"><table><tr><th>Passed</th><th>On leader</th><th>Losses</th><th>Final distance</th><th>Closest bystander</th></tr><tr><td>yes / yes</td><td>99.9% / 99.5%</td><td>0 / 1, recovered</td><td>1.61 / 1.62 m</td><td>2.65 / 2.59 m</td></tr></table></div>
 </section>
 
@@ -85,17 +91,19 @@
   <p class="eyebrow">Case 6 · A crowd of 2, 4 and 8</p>
   <h2>Everything at once, including people the camera cannot see</h2>
   <p>Crowd 2 adds a fast crosser and an oncoming walker; crowd 4 adds a pair crossing far ahead; crowd 8 adds a walker overtaking on the way back who stops near the robot's path, a second crosser between the robot and the leader, and two people standing by the drift. People outside the camera view are followed by lidar alone: a detection more than 0.5 m from any tracked person with 3 hits, 0.3 m moved and ≥ 0.3 m/s becomes a walker, reported for 0.5 s after a miss. Walkers can never become the leader.</p>
+  <figure class="replay" data-replay="crowd"></figure>
   <figure>
     <div class="bars">
       <div class="bar"><span>Crowd 2 · on leader</span><span class="t"><i style="width:98.75%"></i></span><span class="v">99.2/98.3</span></div>
       <div class="bar"><span>Crowd 4 · on leader</span><span class="t"><i style="width:99.1%"></i></span><span class="v">98.9/99.3</span></div>
-      <div class="bar" style="--c:var(--amber)"><span>Crowd 8 after the standing-ring fix</span><span class="t"><i style="width:100%"></i></span><span class="v">6/6 runs</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Crowd 8 after the standing-ring fix</span><span class="t"><i style="width:100%"></i></span><span class="v">9/9 runs</span></div>
     </div>
-    <figcaption><b>Figure 5.</b> Crowd 2 and 4 passed with ideal and noisy sensors (bars show the mean of the two). Crowd 8 failed once with noise by freezing beside a standing walker; after the 0.6 m standing ring, 6 of 6 passed (3 ideal, 3 noisy), final distance 1.34–1.60 m, the walker passed at 0.91–1.09 m.</figcaption>
+    <figcaption><b>Figure 5.</b> Crowd 2 and 4 passed with ideal and noisy sensors (bars show the mean of the two). Crowd 8 failed once with noise by freezing beside a standing walker; after the 0.6 m standing ring, 9 of 9 passed (6 ideal, 3 noisy, three of the ideal runs on 21 Dec), final distance 1.34–1.60 m.</figcaption>
   </figure>
 </section>
 
 <nav class="pn" id="pn"></nav>
 </main></div>
 <script src="site.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
 </body></html>

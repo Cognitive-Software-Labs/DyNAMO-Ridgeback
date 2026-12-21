@@ -155,7 +155,7 @@ footer ul{padding-left:18px;margin:6px 0 0}
   <p class="legend">Filled = its check passes. A phase counts as done when its check passes, not when its code exists. Status as of 14 Dec 2026, branch <code>leader-following</code> at <code>f2b48fe</code>. Every number below comes from the code's settings or from scored simulation runs.</p>
 
   <div class="figs">
-    <div class="fig"><div class="big">286 / 288</div><p>following runs in simulation succeeded: the 160-run campaign, 80 escape-hold repeats and 48 runs on the new routes</p></div>
+    <div class="fig"><div class="big">289 / 291</div><p>following runs in simulation succeeded: the 160-run campaign, 80 escape-hold repeats and 51 runs on the new routes</p></div>
     <div class="fig"><div class="big">0 s</div><p>time spent following the wrong person, in every scored run, with no identity switch</p></div>
     <div class="fig"><div class="big">14 / 15</div><p>runs passed with realistic camera-depth noise and odometry drift. The one failure was traced and fixed.</p></div>
     <div class="fig"><div class="big">20 + 5</div><p>candidate methods measured before choosing: 20 for detection and tracking, 5 for recognising the leader</p></div>
@@ -411,7 +411,7 @@ footer ul{padding-left:18px;margin:6px 0 0}
     </div><div class="res"><b>Result on the route</b><dl>
       <dt>Crowd 2</dt><dd>yes / yes · 99.2% / 98.3% · final 1.56 / 1.25 m</dd>
       <dt>Crowd 4</dt><dd>yes / yes · 98.9% / 99.3% · final 1.23 / 1.24 m</dd>
-      <dt>Crowd 8</dt><dd>yes / no → fixed. After the standing-ring fix, 6 of 6 passed (3 ideal, 3 noisy), final 1.34–1.60 m.</dd>
+      <dt>Crowd 8</dt><dd>yes / no → fixed. After the standing-ring fix, 9 of 9 passed (6 ideal, three of them on 21 Dec, and 3 noisy), final 1.34–1.60 m.</dd>
       <dt>Standing walker</dt><dd>passed at 0.91–1.09 m with no crawl and no safety stop</dd></dl></div></div>
   </div>
 </div></section>
@@ -533,9 +533,9 @@ footer ul{padding-left:18px;margin:6px 0 0}
   const rows=[
     ['160-run campaign (both simulators)',160,160],
     ['Escape-hold repeats',80,80],
-    ['Following routes, all runs',46,48],
+    ['Following routes, all runs',49,51],
     ['Noisy sensors',14,15],
-    ['After the standing-person fix',13,13]
+    ['After the standing-person fix',16,16]
   ];
   document.getElementById('bars').innerHTML=rows.map(([n,a,b])=>
     `<div class="bar"><span>${n}</span><div class="tr"><div class="fl" style="width:${(100*a/b).toFixed(1)}%"></div></div><em>${a} / ${b}</em></div>`).join('');

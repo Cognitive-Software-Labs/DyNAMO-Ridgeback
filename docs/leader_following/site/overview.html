@@ -24,6 +24,16 @@
     <div class="card" style="--c:var(--amber)"><div class="tag">4 · people_predictor + follow_controller</div><h4>Where to go, how fast</h4><p>The predictor marks everyone except the leader for the planner and limits speed or steps aside. The controller turns the leader's position into a goal 1.2 m short of them and sets the pace.</p></div>
     <div class="card" style="--c:var(--green)"><div class="tag">5 · Nav2</div><h4>Plan and drive</h4><p>NavFn plans around people and furniture. MPPI drives, up to 1.3 m/s forward and 0.5 m/s sideways. The collision monitor stops the robot if anything is within about 0.25 m of its body.</p></div>
   </div>
+  <figure>
+    <div class="camstrip">
+      <img src="img/runs/crowd-00s.jpg" alt="Robot camera at 0 s: the leader stands just ahead" loading="lazy">
+      <img src="img/runs/crowd-06s.jpg" alt="Robot camera at 6 s: the leader walks ahead with other people crossing" loading="lazy">
+      <img src="img/runs/crowd-10s.jpg" alt="Robot camera at 10 s" loading="lazy">
+      <img src="img/runs/crowd-14s.jpg" alt="Robot camera at 14 s" loading="lazy">
+      <img src="img/runs/crowd-19s.jpg" alt="Robot camera at 19 s" loading="lazy">
+    </div>
+    <figcaption><b>Figure 1.</b> Stage 1 as the robot sees it: its own camera at 0, 6, 10, 14 and 19 s of a crowd-8 run on 21 Dec. This is all the camera gives the robot; the lidars add rings of distances at leg height. <a href="following.html#c6">Watch the whole run replayed from above →</a></figcaption>
+  </figure>
   <div class="note ok">The robot never reads simulator truth. Truth only moves the scripted walkers, scores the runs and places the viewing camera. The marker over the leader in the Isaac window is for people watching; the robot's camera cannot see it.</div>
 </section>
 
@@ -47,7 +57,7 @@
       </g>
       <g stroke="var(--mute)" stroke-width="1.6" fill="none"><path d="M282 115h30M587 115h30"/></g>
     </svg>
-    <figcaption><b>Figure 1.</b> The three kinds of part. Only the left column is learned, and none of it was trained on this robot. This diagram contains no measured results.</figcaption>
+    <figcaption><b>Figure 2.</b> The three kinds of part. Only the left column is learned, and none of it was trained on this robot. This diagram contains no measured results.</figcaption>
   </figure>
 </section>
 

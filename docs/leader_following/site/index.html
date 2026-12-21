@@ -177,7 +177,7 @@
     <div class="card"><div class="tag">3 · Look-alike beside</div><h4>99.9% / 100%</h4><p>Same colour 1 m to the right; continuity decides, not appearance.</p></div>
     <div class="card"><div class="tag">4 · Look-alike crosses</div><h4>99.9% / 99.7%</h4><p>Paths cross; a track that jumps fails the 0.75 m continuity check.</p></div>
     <div class="card"><div class="tag">5 · Stop in a group</div><h4>99.9% / 99.5%</h4><p>The leader joins three standing people; the robot stops 1.61 / 1.62 m back.</p></div>
-    <div class="card"><div class="tag">6 · Crowd of 2, 4, 8</div><h4>Crowd 8 fixed</h4><p>Crowd 2 and 4 passed; crowd 8 froze once by a standing walker, then 6 of 6 after the standing ring.</p></div>
+    <div class="card"><div class="tag">6 · Crowd of 2, 4, 8</div><h4>Crowd 8 fixed</h4><p>Crowd 2 and 4 passed; crowd 8 froze once by a standing walker, then 9 of 9 passed after the standing ring.</p></div>
   </div>
 </section>
 
@@ -186,7 +186,7 @@
   <h2>No scored run spent any time following the wrong person</h2>
   <p>A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. These are simulation results with scripted walkers; they say nothing yet about real people or the robot's own computer. <a class="more" href="results.html">Results, lessons and weak spots →</a></p>
   <div class="stats">
-    <div class="stat"><b>286 / 288</b><span>following runs succeeded in simulation</span></div>
+    <div class="stat"><b>289 / 291</b><span>following runs succeeded in simulation</span></div>
     <div class="stat"><b>0 s</b><span>on the wrong person, with no identity switch, in every scored run</span></div>
     <div class="stat"><b>14 / 15</b><span>passed with realistic depth noise and odometry drift; the failure was traced and fixed</span></div>
     <div class="stat"><b>20 + 5</b><span>candidate methods measured before choosing: tracking, then recognition</span></div>
@@ -194,10 +194,10 @@
   <figure>
     <div class="bars">
       <div class="bar"><span>160-run campaign, both simulators</span><span class="t"><i style="width:100%"></i></span><span class="v">160/160</span></div>
-      <div class="bar"><span>Escape-hold repeats and following routes (80 + 48)</span><span class="t"><i style="width:98.4%"></i></span><span class="v">126/128</span></div>
+      <div class="bar"><span>Escape-hold repeats and following routes (80 + 51)</span><span class="t"><i style="width:98.5%"></i></span><span class="v">129/131</span></div>
       <div class="bar" style="--c:var(--amber)"><span>Realistic sensor noise</span><span class="t"><i style="width:93.3%"></i></span><span class="v">14/15</span></div>
     </div>
-    <figcaption><b>Figure 5.</b> Share of runs that succeeded at each test stage. The middle row is the 286-run total less the 160-run campaign. Every run's numbers are on the generated results page, <code>artifacts/leader-following/results.html</code>.</figcaption>
+    <figcaption><b>Figure 5.</b> Share of runs that succeeded at each test stage. The middle row is the 289 successes less the 160-run campaign. Every run is a dot on the <a href="results.html#runs">results page</a>, and every number is on the <a href="all-runs.html">all-runs page</a>.</figcaption>
   </figure>
 </section>
 
@@ -208,6 +208,9 @@
     <img src="img/leader_following.gif" alt="The Ridgeback following a person through the simulated office" loading="lazy">
     <figcaption><b>Figure 6.</b> A simulated following run. The marker over the leader is an overlay on the viewer's window: green while locked, amber uncertain, red lost. The robot's camera and lidars never render it.</figcaption>
   </figure>
+  <h3>The same kind of run, replayed from its data</h3>
+  <p>This replay is drawn from one crowd-8 run's own files (21 Dec): the blue dot is the leader, grey dots are the other eight people, the outlined box is the robot with its camera's view, and the ring shows who the robot has locked. Press play, drag the time bar, or click a camera picture. Every case has its own replay on the <a href="following.html">six cases page</a>.</p>
+  <figure class="replay" data-replay="crowd"></figure>
 </section>
 
 <section class="ch" id="pages" data-chip="Every page">
@@ -220,4 +223,5 @@
 <nav class="pn" id="pn"></nav>
 </main></div>
 <script src="site.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
 </body></html>
