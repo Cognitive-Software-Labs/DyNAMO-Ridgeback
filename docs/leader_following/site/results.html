@@ -20,6 +20,33 @@
   <nav class="chips" id="chips" style="margin-top:20px"></nav>
 </header>
 
+<section class="ch" id="time" data-chip="Run by run, over time" style="--c:var(--teal)">
+  <p class="eyebrow">Every run, second by second</p>
+  <h2>How far the robot stayed from the leader, all the way through</h2>
+  <p>Each small panel is one situation; each thin line is one test run, from start to end. The thick line is the typical run at every moment. Lines that stay close together and near the dashed 1.2 m target line mean the robot behaved the same way every time.</p>
+  <figure class="linechart" data-group="campaign" data-measure="d"></figure>
+</section>
+
+<section class="ch" id="runs" data-chip="Every run" style="--c:var(--blue)">
+  <p class="eyebrow">Every run, one dot</p>
+  <h2>Not just an average: where each single run landed</h2>
+  <p>An average can hide a bad run. Here every run is its own dot, so one bad run stands out from a row of good ones. Start with <b>Final distance</b>: how far the robot was from the leader when the run ended. Then try the other buttons.</p>
+  <div class="withside">
+    <figure class="runchart" data-group="routes" data-metric="final_distance_m" data-metrics="final_distance_m,distance_error_median_m,leader_distance_min_m,bystander_clearance_min_m,correct_lock_fraction,recovery_max_s"></figure>
+    <div class="howto" role="note" aria-label="How to read the dot chart">
+      <h4>How to read it</h4>
+      <ul>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--isaac)"/></svg></i><span><b>Dot</b>: one test run (blue Isaac Sim, orange Gazebo)</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6 6-6 6-6-6z" fill="var(--isaac)"/></svg></i><span><b>Diamond</b>: a run with noisy, realistic sensors</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--red)" stroke-width="1.8"/><path d="M5 5l6 6M11 5l-6 6" stroke="var(--red)" stroke-width="1.6"/></svg></i><span><b>Red ring</b>: a run that failed</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--ink)" stroke-width="3"/></svg></i><span><b>Dark line</b>: the middle run of that row (the median)</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="3 2"/></svg></i><span><b>Red dashed line</b>: a limit, such as the 3 m pass limit</span></li>
+      </ul>
+      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
+    </div>
+  </div>
+</section>
+
 <section class="ch" id="tested" data-chip="How we tested">
   <p class="eyebrow">How we tested it</p>
   <h2>A virtual office, virtual people, and the same tests again and again</h2>
@@ -43,7 +70,7 @@
 <section class="ch" id="watch" data-chip="Watch a run">
   <p class="eyebrow">Watch a test run</p>
   <h2>See exactly what the robot saw and decided</h2>
-  <p>These are real recordings, redrawn from above. Pick a situation; the replay starts by itself. The pictures on the right are the robot's own camera at that moment.</p>
+  <p>These are real recordings, redrawn from above. Pick a situation; the replay starts by itself. The pictures on the right are the robot's own camera at that moment. To see how the robot knows who the leader is, mostly from their back, see <a href="identity.html#see">what the robot sees of the leader</a>.</p>
   <div class="picker" id="pick" role="group" aria-label="Choose a recorded run"></div>
   <div class="withside">
     <figure class="replay" data-replay="crowd"></figure>
@@ -58,26 +85,6 @@
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--green)" stroke-width="2.6"/></svg></i><span><b>Thick ring</b>: who the robot follows. Green means sure, orange unsure, red lost</span></li>
       </ul>
       <p>If a thick ring ever sat on a grey or orange dot, the robot would be following the wrong person. In all 291 runs it never did.</p>
-    </div>
-  </div>
-</section>
-
-<section class="ch" id="runs" data-chip="Every run" style="--c:var(--blue)">
-  <p class="eyebrow">Every run, one dot</p>
-  <h2>Not just an average: where each single run landed</h2>
-  <p>An average can hide a bad run. Here every run is its own dot, so one bad run stands out from a row of good ones. Start with <b>Final distance</b>: how far the robot was from the leader when the run ended. Then try the other buttons.</p>
-  <div class="withside">
-    <figure class="runchart" data-group="routes" data-metric="final_distance_m" data-metrics="final_distance_m,distance_error_median_m,leader_distance_min_m,bystander_clearance_min_m,correct_lock_fraction,recovery_max_s"></figure>
-    <div class="howto" role="note" aria-label="How to read the dot chart">
-      <h4>How to read it</h4>
-      <ul>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--isaac)"/></svg></i><span><b>Dot</b>: one test run (blue Isaac Sim, orange Gazebo)</span></li>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6 6-6 6-6-6z" fill="var(--isaac)"/></svg></i><span><b>Diamond</b>: a run with noisy, realistic sensors</span></li>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--red)" stroke-width="1.8"/><path d="M5 5l6 6M11 5l-6 6" stroke="var(--red)" stroke-width="1.6"/></svg></i><span><b>Red ring</b>: a run that failed</span></li>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--ink)" stroke-width="3"/></svg></i><span><b>Dark line</b>: the middle run of that row (the median)</span></li>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="3 2"/></svg></i><span><b>Red dashed line</b>: a limit, such as the 3 m pass limit</span></li>
-      </ul>
-      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
     </div>
   </div>
 </section>
@@ -142,6 +149,7 @@
 </main></div>
 <script src="site.js"></script>
 <script src="data/runs.js"></script><script src="charts.js"></script>
+<script src="data/series.js"></script><script src="lines.js"></script>
 <script src="data/replays.js"></script><script src="replay.js"></script>
 <script src="results.js"></script>
 </body></html>

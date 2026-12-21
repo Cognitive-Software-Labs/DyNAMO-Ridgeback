@@ -41,7 +41,7 @@ REPLAYS = [
     ('crossing', '20261214-ring-isaac-crossing', 'Case 2 · Crossing',
      'Passers-by cross between the robot and the leader. The lock coasts through each short gap and comes back.'),
     ('beside', '20261214-ring-isaac-lookalike_parallel', 'Case 3 · Look-alike beside',
-     'The double (violet) walks 1 m beside the leader in the same clothes. The lock stays on the leader\'s own track.'),
+     'The double (orange) walks 1 m beside the leader in the same clothes. The lock stays on the leader\'s own track.'),
     ('swap', '20261214-ring-isaac-lookalike_crossing', 'Case 4 · Look-alike crossing',
      'Leader and double cross paths. A track that jumps to the other person\'s path would fail the continuity check.'),
     ('stop', '20261214-ring-isaac-leader_stop', 'Case 5 · Leader stops in a group',
@@ -96,6 +96,57 @@ def scan_points(path, pose):
 def latest(times, values, t):
     k = bisect_right(times, t) - 1
     return values[k] if k >= 0 else None
+
+
+CAMERA_XYZ = (0.2692, 0.0, 1.04)   # D455 optical centre on base_link (clearpath/robot.yaml mount, deck 0.295 m)
+PERSON_HEIGHT, PERSON_WIDTH = 1.8, 0.75
+
+
+def leader_crops(key, run):
+    """Cut the leader (and the double, if any) out of each saved camera frame.
+
+    The box comes from projecting the simulator-truth position into the robot camera, so it shows what the
+    camera saw of that person, not what the detector boxed. The robot itself keeps no pictures: it keeps
+    appearance codes computed from crops like these.
+    """
+    from PIL import Image
+    info = json.load(open(os.path.join(run, 'camera_info.json')))
+    fx, cx, cy, w, h = info['k'][0], info['k'][2], info['k'][5], info['width'], info['height']
+    robot = [(float(r['scenario_time']), float(r['x']), float(r['y']), float(r['yaw'])) for r in csv.DictReader(open(os.path.join(run, 'robot_truth.csv')))]
+    who = {}
+    for r in csv.DictReader(open(os.path.join(run, 'ground_truth.csv'))):
+        tag = 'leader' if r['role'] == 'leader' else 'double' if 'lookalike' in r['person'] else None
+        if tag:
+            who.setdefault(tag, []).append((float(r['scenario_time']), float(r['x']), float(r['y'])))
+    near = lambda rows, t: min(rows, key=lambda q: abs(q[0] - t))
+    os.makedirs(os.path.join(SITE, 'img/leader'), exist_ok=True)
+    out = []
+    for png in sorted(glob.glob(os.path.join(run, 'frames/rgb_*s.png'))):
+        sec = int(os.path.basename(png)[4:-5])
+        _, rx, ry, yaw = near(robot, sec)
+        im = Image.open(png).convert('RGB')
+        item = {'t': sec}
+        for tag, rows in who.items():
+            _, px, py = near(rows, sec)
+            dx, dy = px - rx, py - ry
+            fwd = math.cos(yaw) * dx + math.sin(yaw) * dy - CAMERA_XYZ[0]
+            left = -math.sin(yaw) * dx + math.cos(yaw) * dy
+            if fwd < .4:
+                item[tag] = None; continue
+            u = cx - fx * left / fwd
+            half = PERSON_WIDTH * fx / fwd / 2
+            top, bottom = cy - fx * (PERSON_HEIGHT - CAMERA_XYZ[2]) / fwd, cy + fx * CAMERA_XYZ[2] / fwd
+            box = (max(0, u - half), max(0, top), min(w, u + half), min(h, bottom))
+            if box[2] - box[0] < half * .8 or box[3] - box[1] < 20:   # mostly outside the picture
+                item[tag] = None; continue
+            crop = im.crop(tuple(int(round(v)) for v in box))
+            crop.thumbnail((140, 200))
+            name = f'{key}-{tag}-{sec:02d}s.jpg'
+            crop.save(os.path.join(SITE, 'img/leader', name), quality=80, optimize=True)
+            item[tag] = {'src': 'img/leader/' + name, 'm': rnd(math.hypot(fwd + CAMERA_XYZ[0], left), 1),
+                         'cut': box[2] - box[0] < 2 * half - 1}
+        out.append(item)
+    return out
 
 
 def replay(key, folder, title, note):
@@ -227,7 +278,7 @@ def replay(key, folder, title, note):
         'scenario': metrics['scenario'], 'crowd': metrics.get('crowd_size'), 'backend': metrics['backend'],
         'noise': pacing.get('sensor_noise', 'off'), 'pace': pacing.get('achieved_real_time_factor'),
         'dt': DT, 'duration': rnd(duration, 1), 'people': people, 'statuses': statuses, 'reasons': reasons,
-        'frames': f, 'camera': frames,
+        'frames': f, 'camera': frames, 'crops': leader_crops(key, run),
         'metrics': {k: metrics.get(k) for k in ('success', 'correct_lock_fraction', 'wrong_follow_s', 'id_switches', 'losses',
                                                'recovery_max_s', 'distance_error_median_m', 'leader_distance_min_m',
                                                'final_distance_m', 'bystander_clearance_min_m', 'safety_stops')},
@@ -277,8 +328,73 @@ def write_js(path, var, value):
     print(path, f'{os.path.getsize(path) / 1024:.0f} KiB')
 
 
+SERIES_DT = 0.5
+
+
+def series_of(run):
+    """Robot-to-leader and robot-to-nearest-other-person distance every SERIES_DT s, from simulator truth."""
+    folder = os.path.join(LF, run)
+    gt, rt = os.path.join(folder, 'ground_truth.csv'), os.path.join(folder, 'robot_truth.csv')
+    if not (os.path.exists(gt) and os.path.exists(rt)):
+        return None
+    robot = [(float(r['scenario_time']), float(r['x']), float(r['y'])) for r in csv.DictReader(open(rt))]
+    people = {}
+    for r in csv.DictReader(open(gt)):
+        people.setdefault((r['person'], r['role']), []).append((float(r['scenario_time']), float(r['x']), float(r['y'])))
+    if not robot or not people:
+        return None
+    end = min(robot[-1][0], max(v[-1][0] for v in people.values()))
+    cursor = {}
+
+    def at(key, rows, t):   # last sample at or before t; rows are in time order
+        i = cursor.get(key, 0)
+        while i + 1 < len(rows) and rows[i + 1][0] <= t:
+            i += 1
+        cursor[key] = i
+        return rows[i] if rows[i][0] <= t + SERIES_DT else None
+
+    d, n, t = [], [], SERIES_DT
+    while t <= end + 1e-9:
+        _, rx, ry = at('robot', robot, t)
+        lead, near = None, None
+        for (name, role), rows in people.items():
+            p = at(name, rows, t)
+            if p is None:
+                continue
+            dist = math.hypot(p[1] - rx, p[2] - ry)
+            if role == 'leader':
+                lead = dist
+            else:
+                near = dist if near is None else min(near, dist)
+        d.append(rnd(lead)); n.append(rnd(near)); t += SERIES_DT
+    return {'d': d, 'n': n}
+
+
 write_js(os.path.join(SITE, 'data/replays.js'), 'LF_REPLAYS',
          {'office': office(), 'runs': [replay(*r) for r in REPLAYS]})
 rows = runs()
 cols = list(rows[0])
 write_js(os.path.join(SITE, 'data/runs.js'), 'LF_RUNS', {'cols': cols, 'rows': [[r[c] for c in cols] for r in rows]})
+write_js(os.path.join(SITE, 'data/series.js'), 'LF_SERIES',
+         {'dt': SERIES_DT, 'runs': {r['run']: x for r in rows if (x := series_of(r['run']))}})
+
+
+def reason_share(rows):
+    """How the lock was held, as shares of all leader messages in every scored run with an event log."""
+    count, runs_seen = {}, 0
+    for r in rows:
+        base = os.path.join(LF, r['run'])
+        path = base + '.events.jsonl'
+        if not os.path.exists(path):
+            continue
+        runs_seen += 1
+        for line in open(path):
+            if '"kind": "leader"' not in line:
+                continue
+            e = json.loads(line)
+            k = f"{e['state']}:{e['reason']}"
+            count[k] = count.get(k, 0) + 1
+    return {'runs': runs_seen, 'messages': sum(count.values()), 'count': count}
+
+
+write_js(os.path.join(SITE, 'data/lockreasons.js'), 'LF_LOCK_REASONS', reason_share(rows))

@@ -15,6 +15,32 @@
   <nav class="chips" id="chips"></nav>
 </header>
 
+<section class="ch" id="see" data-chip="What it sees">
+  <p class="eyebrow">What the robot sees, and how it keeps the leader</p>
+  <h2>The robot mostly sees the leader's back, and that is what it learns</h2>
+  <p>Yes, the robot uses pictures. Its camera looks forward, so from the first moment it sees the leader from behind. It turns that view into an <b>appearance code</b>: 512 numbers that describe clothes, colours and shape. It never stores the pictures themselves; the pictures below are cut from the robot's own camera frames to show you what it saw.</p>
+  <ol class="how4">
+    <li><img src="img/leader/alone-leader-00s.jpg" alt="The leader from behind at the start of a run" loading="lazy"><div><small>1 · Choose</small><b>The nearest person in front</b>At the start the robot picks the closest person standing in front of it, at most 8 m away and 30° either side. Their looks must match on 3 camera frames in a row before the robot locks on.</div></li>
+    <li><span class="how4-imgs"><img src="img/leader/alone-leader-06s.jpg" alt="" loading="lazy"><img src="img/leader/alone-leader-10s.jpg" alt="" loading="lazy"><img src="img/leader/alone-leader-14s.jpg" alt="The leader from behind while walking" loading="lazy"></span><div><small>2 · Remember</small><b>Up to eight views of the leader's back</b>Each clear camera view becomes an appearance code. The robot keeps up to eight and adds a new one only while it is sure it is looking at the leader, so a stranger never gets learned as the leader.</div></li>
+    <li><img src="img/leader/crowd-leader-14s.jpg" alt="The leader from behind among other people" loading="lazy"><div><small>3 · Check every frame</small><b>Two checks that must agree</b>Does this person <b>look</b> like the stored codes (a similarity of at least 0.65)? And is it the <b>same tracked person</b>, who moved there the way a body can move? Both yes: the lock stays on and the robot follows.</div></li>
+    <li><img src="img/leader/stop-leader-19s.jpg" alt="The leader turned sideways" loading="lazy"><div><small>4 · When the view changes</small><b>Movement carries the lock</b>When the leader turns, is hidden, or leaves the camera picture, the look stops matching or disappears. The robot keeps the lock only because the track never broke, and it does not learn from that view. If the track breaks too, it stops and searches.</div></li>
+  </ol>
+
+  <h3>From behind, a double looks the same. Can you tell?</h3>
+  <p>Two scenes use a second person in exactly the same clothes. Here is what the robot's camera saw of both at the same moment.</p>
+  <div class="lq" id="lead-quiz"></div>
+  <div class="note ok"><b>Why the robot is not fooled.</b> Looks alone cannot tell these two apart, so the robot never switches on looks alone. The leader's tracked position never jumped onto the double's path, so the lock stayed on the leader in every one of these runs: 0 s on the double.</div>
+
+  <h3>What the robot saw of the leader in every recorded run</h3>
+  <p>Each row is one recorded run. The pictures are the leader as the robot's camera saw them at five moments; the coloured bar underneath shows, for the whole run, why the robot was sure. Green means both checks agreed. Point at the bar for the exact times.</p>
+  <div class="ls" id="lead-strip"></div>
+
+  <h3>Across all 291 test runs</h3>
+  <p>Every moment of every run, the robot reported why it held or dropped the lock. Added up:</p>
+  <figure class="lsh" id="lead-share"></figure>
+  <p>So most of the time the robot recognises the leader by both looks and movement. When the camera cannot help, about one moment in sixteen, movement alone holds the lock. When neither is enough, it slows and stops rather than guess.</p>
+</section>
+
 <section class="ch" id="choose" data-chip="Choosing">
   <p class="eyebrow">1 · Choosing the leader</p>
   <h2>The leader is the nearest person in front, chosen by geometry alone</h2>
@@ -104,4 +130,5 @@
 </main></div>
 <script src="site.js"></script>
 <script src="data/replays.js"></script><script src="replay.js"></script>
+<script src="data/lockreasons.js"></script><script src="identity.js"></script>
 </body></html>

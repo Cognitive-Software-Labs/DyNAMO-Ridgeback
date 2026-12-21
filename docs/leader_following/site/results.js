@@ -54,6 +54,7 @@ if (pick && DATA && window.LF_replay) {
   };
   pick.addEventListener('click', e => { const b = e.target.closest('button[data-replay]'); if (b) show(b.dataset.replay); });
   score?.addEventListener('click', e => { const b = e.target.closest('button.watch'); if (b) show(b.dataset.replay, true); });
-  show(document.querySelector('#watch figure.replay').dataset.replay);
+  const asked = new URLSearchParams(location.search).get('run');
+  show(DATA.runs.some(r => r.key === asked) ? asked : document.querySelector('#watch figure.replay').dataset.replay);
 }
 }
