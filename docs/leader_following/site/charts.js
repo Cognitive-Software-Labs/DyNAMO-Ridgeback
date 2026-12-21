@@ -1,16 +1,18 @@
 {
-// Per-run dot charts: one dot per run, one median line per case and simulator.
+// Per-run dot charts: one dot per run, one median line per situation and simulator.
 // Data: data/runs.js (tools/leader_follow_site_data).
 // Usage: <figure class="runchart" data-group="campaign" data-metric="distance_error_median_m"></figure>
 const RAW = window.LF_RUNS;
 const RUNS = RAW ? RAW.rows.map(r => Object.fromEntries(RAW.cols.map((c, i) => [c, r[i]]))) : [];
-const CASES = [['leader_alone', 'Leader alone'], ['crossing', 'Crossing'], ['lookalike_parallel', 'Look-alike beside'],
-  ['lookalike_crossing', 'Look-alike crossing'], ['leader_stop', 'Leader stop'], ['crowd-2', 'Crowd 2'], ['crowd-4', 'Crowd 4'], ['crowd-8', 'Crowd 8']];
+// Names match lines.js and results.js, so a situation or a test set reads the same everywhere.
+const CASES = [['leader_alone', 'Leader alone'], ['crossing', 'Someone in between'], ['lookalike_parallel', 'Double beside'],
+  ['lookalike_crossing', 'Double crosses'], ['leader_stop', 'Leader stops'], ['crowd-2', 'Crowd of 2'], ['crowd-4', 'Crowd of 4'], ['crowd-8', 'Crowd of 8']];
 const SIMS = [['isaac', 'Isaac Sim', '--isaac'], ['gz', 'Gazebo', '--gazebo']];
 const GROUPS = {
-  campaign: ['Campaign', '10 Dec · every case 10 times in both simulators · leader walked 4–9 m'],
-  hold: ['Escape-hold repeats', '11 Dec · crossing and crowds 10 more times with the adopted escape hold'],
-  routes: ['Following routes', 'From 13 Dec · the leader walks a 35 m loop · includes the latest runs']};
+  all: ['All 291 runs', 'Every scored run from all three test sets'],
+  campaign: ['160-run test', '10 Dec · every situation 10 times in each simulator · the leader walks 4–9 m'],
+  hold: ['Repeat test', '11 Dec · the crossing and crowd situations 10 more times in each simulator'],
+  routes: ['Office loop', 'From 13 Dec · the leader walks a 35 m loop through the office · includes the latest runs']};
 const METRICS = {
   distance_error_median_m: {label: 'Gap error', unit: 'm', def: 'How far the robot–leader distance was from the 1.2 m target: the median over each run. Lower is better.', refs: []},
   final_distance_m: {label: 'Final distance', unit: 'm', def: 'Distance from robot to leader when the run ended. A run passes only within 3 m.', refs: [[1.2, '1.2 m target'], [3, '3 m pass limit']]},
@@ -31,13 +33,13 @@ function nice(lo, hi) {
 }
 
 function build(fig) {
-  const groups = (fig.dataset.groups || 'campaign,hold,routes').split(',');
+  const groups = (fig.dataset.groups || 'all,campaign,hold,routes').split(',');
   const metrics = (fig.dataset.metrics || Object.keys(METRICS).join(',')).split(',');
   let group = fig.dataset.group || groups[0], metric = fig.dataset.metric || metrics[0], sims = 'both';
   fig.innerHTML = `<div class="rc-ctl">
     <fieldset><legend>Measure</legend>${metrics.map(m => `<button data-m="${m}">${METRICS[m].label}</button>`).join('')}</fieldset>
     ${groups.length > 1 ? `<fieldset><legend>Runs</legend>${groups.map(g => `<button data-g="${g}">${GROUPS[g][0]}</button>`).join('')}</fieldset>` : ''}
-    <fieldset><legend>Simulator</legend><button data-s="both">Both</button><button data-s="isaac">Isaac</button><button data-s="gz">Gazebo</button></fieldset></div>
+    <fieldset><legend>Simulator</legend><button data-s="both">Both</button><button data-s="isaac">Isaac Sim</button><button data-s="gz">Gazebo</button></fieldset></div>
     <p class="rc-def"></p><div class="rc-plot"><svg role="img"></svg><div class="rc-tip"></div></div>
     <div class="rc-legend"></div><figcaption></figcaption><details class="rc-table"><summary>Show the numbers as a table</summary><div class="scroll"></div></details>`;
   const svg = fig.querySelector('svg'), tip = fig.querySelector('.rc-tip'), plot = fig.querySelector('.rc-plot');
@@ -52,17 +54,22 @@ function build(fig) {
     fig.querySelectorAll('.rc-ctl button').forEach(b => b.setAttribute('aria-pressed',
       b.dataset.m === metric || b.dataset.g === group || b.dataset.s === sims));
     const M = METRICS[metric], sc = M.scale || 1;
-    const rows = RUNS.filter(r => r.group === group && (sims === 'both' || r.backend === sims) && r[metric] != null);
+    const rows = RUNS.filter(r => (group === 'all' || r.group === group) && (sims === 'both' || r.backend === sims) && r[metric] != null);
     const lanes = [];
     for (const [c, cl] of CASES) for (const [s, sl, col] of SIMS) {
       const rs = rows.filter(r => r.case === c && r.backend === s);
       if (rs.length) lanes.push({c, cl, s, sl, col, rs, vals: rs.map(r => r[metric] * sc)});
     }
     const W = plot.getBoundingClientRect().width || 700, narrow = W < 560;
-    const left = narrow ? 8 : 214, right = narrow ? 8 : 118, laneH = 24, caseGap = narrow ? 30 : 12, top = M.refs.length ? 26 : 8;
+    const left = narrow ? 8 : 214, right = narrow ? 8 : 132, laneH = 24, caseGap = narrow ? 30 : 12, top = M.refs.length ? (narrow && M.refs.length > 1 ? 40 : 26) : 8;
     let y = top; const ys = [];
     let prev = null;
-    for (const l of lanes) { if (l.c !== prev) { y += prev === null ? (narrow ? 18 : 0) : caseGap; prev = l.c; } else if (!narrow) y += 4; ys.push(y + laneH / 2); y += laneH; }
+    // A row with many runs gets more height, so its dots spread out instead of piling up.
+    for (const l of lanes) {
+      l.h = laneH + Math.min(18, Math.max(0, l.vals.length - 10) * 0.6);
+      if (l.c !== prev) { y += prev === null ? (narrow ? 18 : 0) : caseGap; prev = l.c; } else if (!narrow) y += 4;
+      ys.push(y + l.h / 2); y += l.h;
+    }
     const H = y + 40;
     const all = lanes.flatMap(l => l.vals).concat(M.refs.map(r => r[0] * sc));
     const {a, b, ticks} = nice(Math.min(...all, metric === 'correct_lock_fraction' ? 95 : 0), Math.max(...all));
@@ -71,16 +78,17 @@ function build(fig) {
     for (const t of ticks) out += `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 4}" y2="${H - 30}" stroke="var(--line)"/><text x="${X(t)}" y="${H - 14}" text-anchor="middle">${t}${t === ticks[ticks.length - 1] ? ' ' + M.unit : ''}</text>`;
     out += '</g>';
     // Reference labels sit above the plot; with two, the first reads leftwards so they never overlap.
+    // On a phone there is no room to the left, so the two labels stack instead.
     M.refs.forEach(([v, lab], i) => {
-      const end = M.refs.length > 1 && i === 0;
-      out += `<line x1="${X(v * sc)}" x2="${X(v * sc)}" y1="${top - 6}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X(v * sc) + (end ? -4 : 4)}" y="${top - 10}" text-anchor="${end ? 'end' : 'start'}" font-size="12" fill="var(--red)">${esc(lab)}</text>`;
+      const two = M.refs.length > 1, end = two && i === 0 && !narrow, ty = narrow && two && i === 0 ? top - 24 : top - 10;
+      out += `<line x1="${X(v * sc)}" x2="${X(v * sc)}" y1="${ty + 4}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X(v * sc) + (end ? -4 : 4)}" y="${ty}" text-anchor="${end ? 'end' : 'start'}" font-size="12" fill="var(--red)">${esc(lab)}</text>`;
     });
     prev = null;
     lanes.forEach((l, i) => {
       const cy = ys[i];
       if (l.c !== prev) {
         prev = l.c;
-        out += narrow ? `<text x="${left}" y="${cy - laneH / 2 - 5}" font-weight="600" font-size="13.5">${esc(l.cl)}</text>`
+        out += narrow ? `<text x="${left}" y="${cy - l.h / 2 - 5}" font-weight="600" font-size="13.5">${esc(l.cl)}</text>`
           : `<text x="8" y="${cy + 4.5}" font-weight="600" font-size="13.5">${esc(l.cl)}</text>`;
       }
       const both = lanes.filter(o => o.c === l.c).length > 1;
@@ -88,7 +96,7 @@ function build(fig) {
       out += `<line x1="${left}" x2="${W - right}" y1="${cy}" y2="${cy}" stroke="var(--line)"/>`;
       const md = median(l.vals);
       l.rs.forEach((r, q) => {
-        const v = l.vals[q], cx = X(v), jy = cy + ((hash(r.run) % 9) - 4) * 1.6, noisy = r.noise === 'realistic';
+        const v = l.vals[q], cx = X(v), jy = cy + ((hash(r.run) % 9) - 4) * (l.h - 11) / 8, noisy = r.noise === 'realistic';
         const fill = r.success ? `var(${l.col})` : 'var(--panel)', stroke = r.success ? 'var(--panel)' : 'var(--red)';
         const shape = noisy ? `<path d="M${cx} ${jy - 6}L${cx + 6} ${jy}L${cx} ${jy + 6}L${cx - 6} ${jy}Z" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.5 : 2.5}"/>`
           : `<circle cx="${cx}" cy="${jy}" r="5" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.5 : 2.5}"/>`;
@@ -98,10 +106,10 @@ function build(fig) {
       out += `<line x1="${X(md)}" x2="${X(md)}" y1="${cy - 10}" y2="${cy + 10}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`;
       const lab = `${narrow && both ? l.sl + ' · ' : ''}median ${fmt(md, M)} · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}`;
       out += narrow ? `<text x="${W - right}" y="${cy - 8}" text-anchor="end" font-size="11.5" class="m">${lab}</text>`
-        : `<text x="${W - right + 10}" y="${cy + 4}" font-size="12" class="m">median ${fmt(md, M)}<tspan class="m" font-size="11"> · n ${l.vals.length}</tspan></text>`;
+        : `<text x="${W - right + 10}" y="${cy + 4}" font-size="12" class="m">median ${fmt(md, M)}<tspan class="m" font-size="11"> · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}</tspan></text>`;
     });
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
-    svg.setAttribute('aria-label', `${M.label} for every run in ${GROUPS[group][0]}, one dot per run with a median line per case and simulator`);
+    svg.setAttribute('aria-label', `${M.label} for every run in ${GROUPS[group][0]}, one dot per run with a median line per situation and simulator`);
     svg.innerHTML = lanes.length ? out : `<text x="10" y="24">No runs with this measure in this set.</text>`;
     fig.querySelector('.rc-def').textContent = M.def;
     const hasNoisy = rows.some(r => r.noise === 'realistic'), hasFail = rows.some(r => !r.success);
@@ -112,14 +120,15 @@ function build(fig) {
       `<span><svg width="6" height="18"><line x1="3" x2="3" y1="2" y2="16" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></svg>median</span>`;
     const n = rows.length, failed = rows.filter(r => !r.success).length;
     fig.querySelector('figcaption').innerHTML = `<b>${esc(GROUPS[group][0])}.</b> ${esc(GROUPS[group][1])}. ${n} runs shown${failed ? `, ${failed} failed` : ', all passed'}. Each dot is one run; the dark line is the median of that row. Hover or focus a dot for the run.`;
-    fig.querySelector('.rc-table .scroll').innerHTML = `<table><thead><tr><th>Case</th><th>Simulator</th><th>Runs</th><th>Median</th><th>Lowest</th><th>Highest</th></tr></thead><tbody>` +
+    fig.querySelector('.rc-table .scroll').innerHTML = `<table><thead><tr><th>Situation</th><th>Simulator</th><th>Runs</th><th>Median</th><th>Lowest</th><th>Highest</th></tr></thead><tbody>` +
       lanes.map(l => `<tr><td>${esc(l.cl)}</td><td>${l.sl}</td><td>${l.vals.length}</td><td>${fmt(median(l.vals), M)}</td><td>${fmt(Math.min(...l.vals), M)}</td><td>${fmt(Math.max(...l.vals), M)}</td></tr>`).join('') + '</tbody></table>';
   }
 
   function fmt(v, M) { return M.unit === '%' ? v.toFixed(1) + '%' : v.toFixed(2) + ' ' + M.unit; }
   function show(g) {
     const r = RUNS[+g.dataset.i], M = METRICS[metric];
-    tip.innerHTML = `<b>${fmt(r[metric] * (M.scale || 1), M)}</b> · ${r.success ? 'passed' : 'failed'}<br><span class="m">${esc(r.run)}</span><br>${r.date} · ${r.backend === 'isaac' ? 'Isaac' : 'Gazebo'} · ${r.noise === 'realistic' ? 'noisy' : 'ideal'} sensors`;
+    const cl = (CASES.find(([c]) => c === r.case) || [, r.case])[1];
+    tip.innerHTML = `<b>${fmt(r[metric] * (M.scale || 1), M)}</b> · ${r.success ? 'passed' : '<span style="color:var(--red)">failed</span>'}<br>${esc(cl)} · ${esc(GROUPS[r.group][0])}<br>${r.date} · ${r.backend === 'isaac' ? 'Isaac Sim' : 'Gazebo'} · ${r.noise === 'realistic' ? 'noisy' : 'ideal'} sensors<br><span class="m">${esc(r.run)}</span>`;
     tip.style.display = 'block';
     const pb = plot.getBoundingClientRect(), gb = g.getBoundingClientRect();
     let x = gb.left - pb.left + 12, yy = gb.top - pb.top - tip.offsetHeight - 6;
