@@ -10,6 +10,7 @@
 <header class="hero">
   <p class="kicker">How it works</p>
   <h1>The robot only follows while it is sure, and would rather stop than guess</h1>
+  <div class="short"><b>In short</b><ul><li>The robot recognises the leader by two things at once: how they look, and that the same tracked person moved there.</li><li>If the two disagree, or it loses sight of the leader, it stops and searches instead of guessing.</li><li>Someone in the same clothes cannot take over, because they never had the leader's track.</li></ul></div>
   <p class="lead"><code>leader_identity</code> runs the lock in <code>lock_on.py</code>. Identity rests on two cues that must agree: appearance, what the person looks like to the camera, and continuity, the same track moving the way a body can move. Thresholds live in <code>config/recognition.json</code>.</p>
   <nav class="chips" id="chips"></nav>
 </header>

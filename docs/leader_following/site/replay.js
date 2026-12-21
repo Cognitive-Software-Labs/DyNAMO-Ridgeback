@@ -236,7 +236,7 @@ function build(fig) {
   }
 
   function tick(now) {
-    if (!playing) return;
+    if (!playing || !fig.isConnected) return;
     const dt = Math.min((now - last) / 1000, .1); last = now;
     if (wait > 0) { wait -= dt; if (wait <= 0) t = 0; }
     else { t += dt * +speed.value; if (t >= run.duration) { t = run.duration; wait = 1.5; } }
@@ -267,5 +267,6 @@ function build(fig) {
   size();
 }
 
+window.LF_replay = build;   // results.js swaps runs with it
 document.querySelectorAll('figure.replay[data-replay]').forEach(build);
 }

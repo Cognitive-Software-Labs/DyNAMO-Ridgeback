@@ -8,36 +8,96 @@
 <div class="wrap"><aside id="side"></aside><main>
 
 <header class="hero">
-  <p class="kicker">Evidence</p>
-  <h1>289 of 291 simulated following runs succeeded, with no time on the wrong person</h1>
-  <p class="lead">A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. Every run's numbers are on the <a href="all-runs.html">all-runs page</a>, generated from the run files.</p>
-  <div class="stats">
-    <div class="stat"><b>289 / 291</b><span>runs succeeded: the 160-run campaign, 80 escape-hold repeats and 51 on the new routes</span></div>
-    <div class="stat"><b>0 s</b><span>wrong-follow time, no identity switch</span></div>
-    <div class="stat"><b>14 / 15</b><span>with realistic sensor noise; the failure was fixed</span></div>
+  <p class="kicker">Results</p>
+  <h1>Does it work? In simulation, yes</h1>
+  <div class="answer"><div class="big">99%</div><p><b>289 of 291 test runs passed.</b> In every one of them the robot never followed the wrong person, not even for a moment. The two runs that failed were caused by one problem that has since been fixed. All of this is in simulation; the real robot has not been tested yet.</p></div>
+  <div class="kpis">
+    <div class="kpi" style="--c:var(--green)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--green)" stroke-width="2.5"/><path d="M13 23l6 6 12-13" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>289 / 291</b><strong>test runs passed</strong><span>Each run is about 40 seconds of following one person.</span></div>
+    <div class="kpi" style="--c:var(--teal)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--teal)" stroke-width="2.5"/><circle cx="22" cy="15" r="4.5" fill="var(--teal)"/><path d="M14 33c1-6 4.5-9 8-9s7 3 8 9" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round"/><path d="M9 9l26 26" stroke="var(--red)" stroke-width="0" /></svg><b>0 s</b><strong>following the wrong person</strong><span>Across all 291 runs, including people dressed exactly like the leader.</span></div>
+    <div class="kpi" style="--c:var(--violet)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--violet)" stroke-width="2.5"/><circle cx="12" cy="22" r="3.5" fill="var(--violet)"/><circle cx="32" cy="22" r="3.5" fill="var(--blue)"/><path d="M16 22h12" stroke="var(--violet)" stroke-width="2" stroke-dasharray="2 2"/></svg><b>1.6 m</b><strong>typical distance at the end</strong><span>The robot aims for 1.2 m and needs 3 m or less to pass.</span></div>
+    <div class="kpi warn"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-dasharray="4 3"/><rect x="13" y="17" width="18" height="12" rx="3" fill="none" stroke="var(--amber)" stroke-width="2.4"/><circle cx="17" cy="32" r="2" fill="var(--amber)"/><circle cx="27" cy="32" r="2" fill="var(--amber)"/><path d="M22 17v-4" stroke="var(--amber)" stroke-width="2.4" stroke-linecap="round"/></svg><b>Not yet</b><strong>on the real robot</strong><span>That is the next phase of the plan (F5).</span></div>
   </div>
-  <nav class="chips" id="chips" style="margin-top:18px"></nav>
+  <nav class="chips" id="chips" style="margin-top:20px"></nav>
 </header>
 
-<section class="ch" id="runs" data-chip="Every run">
+<section class="ch" id="tested" data-chip="How we tested">
+  <p class="eyebrow">How we tested it</p>
+  <h2>A virtual office, virtual people, and the same tests again and again</h2>
+  <p>Testing in a computer-made world means every situation can be repeated exactly and nobody can get hurt. We used two different simulators, so a result is not a quirk of one of them. In each run one virtual person, the leader, walks a route and the robot has to follow them while other people walk around, cross in front, or even wear exactly the same clothes.</p>
+  <figure><img src="img/isaac-crowd-overview.jpg" alt="The virtual office in Isaac Sim with the robot and a crowd of people" loading="lazy"><figcaption><b>Figure 1.</b> The virtual office in Isaac Sim. The robot only gets what its own sensors would see; where everyone really is gets used only to mark the test.</figcaption></figure>
+  <h3>A run passes only if all three are true</h3>
+  <ul class="rules">
+    <li><b>It finished</b>The whole situation played out without the software crashing or the robot getting stuck.</li>
+    <li><b>Right person, all the time</b>Not a single moment was spent following anyone other than the leader.</li>
+    <li><b>Still with the leader at the end</b>The robot ended within 3 m of the leader and still knew who they were.</li>
+  </ul>
+</section>
+
+<section class="ch" id="scorecard" data-chip="Six situations" style="--c:var(--violet)">
+  <p class="eyebrow">The scorecard</p>
+  <h2>Six tricky situations, each tested many times</h2>
+  <p>Each card is one situation from the plan. Every small square is one test run: <span style="color:var(--green);font-weight:600">filled green passed</span>, <span style="color:var(--red);font-weight:600">a red outline failed</span>. Press <b>Watch it</b> to see a recorded run of that situation.</p>
+  <div class="score" id="score"></div>
+</section>
+
+<section class="ch" id="watch" data-chip="Watch a run">
+  <p class="eyebrow">Watch a test run</p>
+  <h2>See exactly what the robot saw and decided</h2>
+  <p>These are real recordings, redrawn from above. Pick a situation; the replay starts by itself. The pictures on the right are the robot's own camera at that moment.</p>
+  <div class="picker" id="pick" role="group" aria-label="Choose a recorded run"></div>
+  <div class="withside">
+    <figure class="replay" data-replay="crowd"></figure>
+    <div class="howto" role="note" aria-label="How to read the replay">
+      <h4>How to read it</h4>
+      <ul>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--blue)"/></svg></i><span><b>Blue dot</b>: the leader</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--amber)"/></svg></i><span><b>Orange dot</b>: a double in the same clothes</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--mute)"/></svg></i><span><b>Grey dots</b>: everyone else</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="10" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 8l3-3v6z" fill="currentColor"/></svg></i><span><b>Box</b>: the robot; the shaded wedge is what its camera sees</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--mute)" stroke-width="1.6"/></svg></i><span><b>Ring</b>: a person the robot itself has noticed</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--green)" stroke-width="2.6"/></svg></i><span><b>Thick ring</b>: who the robot follows. Green means sure, orange unsure, red lost</span></li>
+      </ul>
+      <p>If a thick ring ever sat on a grey or orange dot, the robot would be following the wrong person. In all 291 runs it never did.</p>
+    </div>
+  </div>
+</section>
+
+<section class="ch" id="runs" data-chip="Every run" style="--c:var(--blue)">
   <p class="eyebrow">Every run, one dot</p>
-  <h2>Not just the median: where each run landed</h2>
-  <p>A median hides the spread. Here every scored run is a dot, so a single bad run stands out from a row of good ones. Pick a measure and a set of runs; the dark line in each row is that row's median. The following routes include the latest runs.</p>
-  <figure class="runchart" data-group="routes" data-metric="distance_error_median_m"></figure>
-  <div class="note ok"><b>How to read it.</b> Gap error is how far the robot was from its 1.2 m target distance, as a median over the run. It sits near 1 m in Isaac because a walking leader needs braking room: the robot trails about 1.7 m behind at 0.8 m/s. The two crowd-8 runs far to the right (red rings) came before the standing-ring fix: one crawled under the speed limit, the other was stopped by the collision monitor beside the same walker. The other 20 crowd-8 runs all passed with gap errors of 1.35–2.25 m, including the six recorded after the standing-ring fix and three from 21 Dec.</div>
+  <h2>Not just an average: where each single run landed</h2>
+  <p>An average can hide a bad run. Here every run is its own dot, so one bad run stands out from a row of good ones. Start with <b>Final distance</b>: how far the robot was from the leader when the run ended. Then try the other buttons.</p>
+  <div class="withside">
+    <figure class="runchart" data-group="routes" data-metric="final_distance_m" data-metrics="final_distance_m,distance_error_median_m,leader_distance_min_m,bystander_clearance_min_m,correct_lock_fraction,recovery_max_s"></figure>
+    <div class="howto" role="note" aria-label="How to read the dot chart">
+      <h4>How to read it</h4>
+      <ul>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--isaac)"/></svg></i><span><b>Dot</b>: one test run (blue Isaac Sim, orange Gazebo)</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6 6-6 6-6-6z" fill="var(--isaac)"/></svg></i><span><b>Diamond</b>: a run with noisy, realistic sensors</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--red)" stroke-width="1.8"/><path d="M5 5l6 6M11 5l-6 6" stroke="var(--red)" stroke-width="1.6"/></svg></i><span><b>Red ring</b>: a run that failed</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--ink)" stroke-width="3"/></svg></i><span><b>Dark line</b>: the middle run of that row (the median)</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="3 2"/></svg></i><span><b>Red dashed line</b>: a limit, such as the 3 m pass limit</span></li>
+      </ul>
+      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
+    </div>
+  </div>
 </section>
 
-<section class="ch" id="freeze" data-chip="A failure, replayed" style="--c:var(--red)">
-  <p class="eyebrow">A failure, replayed</p>
-  <h2>What the standing-walker freeze looked like</h2>
-  <p>This is the run that failed: noisy sensors, crowd 8, 14 Dec. A walker stops next to the robot's path. The speed limit drops to 0.05 m/s and stays there, so the robot crawls while the leader walks away and the final distance reaches 7.1 m. The lock never left the leader: this was a motion failure, not an identity one. The fix marks standing people with a 0.6 m ring, so plans keep about 1 m from them.</p>
-  <figure class="replay" data-replay="freeze"></figure>
-  <p>Compare it with the crowd-8 replay on the <a href="following.html#c6">six cases page</a>, recorded after the fix.</p>
-</section>
-
-<section class="ch" id="problems" data-chip="Problems solved" style="--c:var(--violet)">
-  <p class="eyebrow">Problems we hit</p>
-  <h2>Nine failures found in runs, each with the rule that fixed it</h2>
+<section class="ch" id="fixes" data-chip="Problems fixed" style="--c:var(--violet)">
+  <p class="eyebrow">What went wrong, and how we fixed it</p>
+  <h2>Nine problems found by testing, each one fixed</h2>
+  <p>Testing is only useful if it finds problems. These are the ones it found, in plain words. Each fix was checked by running the tests again.</p>
+  <div class="story">
+    <div class="st"><div class="p"><small>Problem</small>The robot let go of the leader for a split second, even though it could still see them, because its confidence dipped for one camera frame.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>It keeps holding on through up to half a second of low confidence, as long as the person keeps moving like the leader.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>When the robot was too easy to convince, it once took a passer-by for the leader and followed them for 38 seconds.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>It now needs a much closer match on looks, ten times in a row, and clearly better than everyone else nearby.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>The robot sometimes saw the leader twice, as two people half a metre apart. It treated the copy as a stranger, and that blocked it from finding the leader again.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>Anything within 0.3 m of the leader counts as the same person, and nobody in a 0.6 m zone around the leader is treated as a stranger.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>In one simulator the laser data arrived late, so camera pictures were thrown away while the robot waited for it.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>Camera pictures are used straight away, and the late laser data still keeps track of walkers. Time correctly on the leader rose to 99.5–100%.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>People crossing right beside the robot vanished from the laser scan for a moment, so the robot did not keep its distance: some passed within 0.2–0.5 m.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>A walker who briefly vanishes is still remembered for half a second.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>In Gazebo, fast walkers came within 3 cm because the robot kept starting and cancelling its step to the side.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>Once the robot starts stepping aside, it finishes the step. No pass under 0.5 m in Gazebo afterwards.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>Next to someone standing still, the robot slowed to a crawl (5 cm per second) while the leader walked away. This caused both failed runs.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>People standing still get a 0.6 m ring on the robot's map, so its path keeps about 1 m from them and it no longer slows down for them needlessly.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>The robot always lagged behind by the same gap, because it only copied the leader's speed.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>It aims for where the leader will be 1.5 seconds ahead, and speeds up a little when it falls behind.</div></div>
+    <div class="st"><div class="p"><small>Problem</small>When the computer was very busy, the Gazebo robot sometimes could not start moving at all.</div><i aria-hidden="true">→</i><div class="f"><small>Fix</small>A small patch lets the robot's motor software wait up to 30 seconds to start.</div></div>
+  </div>
+  <details class="eng"><summary>For engineers: the same nine problems in technical terms <small>· thresholds and numbers</small></summary><div>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Problem</th><th>What happened</th><th>Fix</th></tr></thead>
     <tbody>
@@ -51,11 +111,21 @@
       <tr><td>Trailed by a constant gap</td><td>It only matched the leader's speed.</td><td>Lead the goal by 1.5 s; pace from the leader's motion plus the gap error.</td></tr>
       <tr><td>Gazebo controller timed out</td><td>Under load the robot could not move.</td><td>A patch that waits up to 30 s; Gazebo transport on loopback.</td></tr>
     </tbody></table></div>
+  </div></details>
 </section>
 
-<section class="ch" id="weak" data-chip="Still weak" style="--c:var(--amber)">
-  <p class="eyebrow">Still weak</p>
-  <h2>Close approaches in roam, slow re-ID and a Gazebo trailing gap remain</h2>
+<section class="ch" id="weak" data-chip="Not proven yet" style="--c:var(--amber)">
+  <p class="eyebrow">What is not proven yet</p>
+  <h2>Good results, with honest limits</h2>
+  <div class="weak">
+    <div><b>Only in simulation</b>Nothing is proven yet about real people, real sensors or the robot's own computer. Testing on the real robot is the next phase.</div>
+    <div><b>Simulation ran at half speed</b>The software had about twice as much thinking time as it will have on the real robot.</div>
+    <div><b>Virtual walkers never dodge</b>They follow fixed paths, so a stopped robot can still be walked into. Real people usually step around.</div>
+    <div><b>Close when the leader turns</b>When the leader turns towards the robot, it sometimes gets within 0.4–0.9 m, because it notices the turn about 0.4 s late.</div>
+    <div><b>Slow to recognise again</b>If the leader is out of sight for more than 3 seconds, recognising them again takes about 7 seconds.</div>
+    <div><b>Gazebo trails further behind</b>In Gazebo crowds the robot stays 1.6–2.8 m further back than its target, compared with 1.0–1.3 m in Isaac Sim.</div>
+  </div>
+  <details class="eng"><summary>For engineers: distance error by simulator <small>· and the full numbers</small></summary><div>
   <figure>
     <div class="bars">
       <div class="bar" style="--c:var(--teal)"><span>Median distance error, Isaac crowds</span><span class="t"><i style="width:7.5%;margin-left:25%"></i></span><span class="v">1.0–1.3 m</span></div>
@@ -63,13 +133,8 @@
     </div>
     <figcaption><b>Figure 1.</b> Ranges of median distance error in crowd scenes, drawn as spans on a 0–4 m scale.</figcaption>
   </figure>
-  <ul>
-    <li>In roam the robot sometimes comes within <b>0.4–0.9 m</b> of the leader: the leader turns towards the robot's side while it drives at 0.8–1 m/s, and the turn reaches the controller about 0.4 s late.</li>
-    <li>A track lost for more than 3 s takes about <b>7 s</b> to re-identify.</li>
-    <li>Scripted walkers do not avoid the robot, so a stopped robot can still be walked into (0.3–0.5 m in the campaign).</li>
-    <li>Simulation never reached real time (0.54–0.57), so perception had about twice its real-time budget.</li>
-    <li>The evidence uses scripted paths and a limited set of human models. It says nothing yet about real people or the robot's own computer.</li>
-  </ul>
+  <p>Every scored run, with false alarms per detector and a dot chart for each measure, is on the <a href="all-runs.html">all-runs page</a>, generated from the run files by <code>tools/leader_follow_results_page</code>.</p>
+  </div></details>
   <p><a class="more" href="open-work.html">What is being done about them →</a></p>
 </section>
 
@@ -78,4 +143,5 @@
 <script src="site.js"></script>
 <script src="data/runs.js"></script><script src="charts.js"></script>
 <script src="data/replays.js"></script><script src="replay.js"></script>
+<script src="results.js"></script>
 </body></html>

@@ -499,7 +499,7 @@ figure.strip svg{width:100%;height:auto;display:block;font:12px system-ui,sans-s
 """
 page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Leader following — results</title><meta name="claude:search" content="Results report for a mobile robot that follows one person through a crowd in simulation. Tables compare person detectors, trackers and re-identification models, then list every following run with success, time on the leader, wrong-follow time and clearances. Reads like a benchmark scorecard with inline bars."><style>{CSS}</style></head><body>
-<header><a class="back" href="index.html">← Leader following site</a><div class="kicker">DyNAMO-Ridgeback · leader following in crowds</div><h1>Results so far: F2 tracking, F3 recognition, F4 following</h1>
+<header><a class="back" href="index.html">← Leader following site</a> <a class="back" href="results.html" style="margin-left:14px">Results in plain words →</a><div class="kicker">DyNAMO-Ridgeback · leader following in crowds</div><h1>Results so far: F2 tracking, F3 recognition, F4 following</h1>
 <p>Every number below is read from the saved run files and archived records listed under Sources. Hover a bar or a dot for its value. Red bars are false alarms; orange marks a bystander pass under 0.5 m; yellow rows are the look-alike cases. Regenerate with <code>tools/leader_follow_results_page</code>.</p></header>
 <nav><div>{NAV}</div></nav><main>{''.join(S)}</main>
 <footer>Generated from the repository's run data. All results are simulation.</footer></body></html>"""

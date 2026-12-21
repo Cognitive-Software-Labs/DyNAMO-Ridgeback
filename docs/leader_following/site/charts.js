@@ -59,7 +59,7 @@ function build(fig) {
       if (rs.length) lanes.push({c, cl, s, sl, col, rs, vals: rs.map(r => r[metric] * sc)});
     }
     const W = plot.getBoundingClientRect().width || 700, narrow = W < 560;
-    const left = narrow ? 8 : 214, right = narrow ? 8 : 118, laneH = 24, caseGap = narrow ? 30 : 12, top = 8;
+    const left = narrow ? 8 : 214, right = narrow ? 8 : 118, laneH = 24, caseGap = narrow ? 30 : 12, top = M.refs.length ? 26 : 8;
     let y = top; const ys = [];
     let prev = null;
     for (const l of lanes) { if (l.c !== prev) { y += prev === null ? (narrow ? 18 : 0) : caseGap; prev = l.c; } else if (!narrow) y += 4; ys.push(y + laneH / 2); y += laneH; }
@@ -70,7 +70,11 @@ function build(fig) {
     let out = `<g font-size="12" class="m">`;
     for (const t of ticks) out += `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 4}" y2="${H - 30}" stroke="var(--line)"/><text x="${X(t)}" y="${H - 14}" text-anchor="middle">${t}${t === ticks[ticks.length - 1] ? ' ' + M.unit : ''}</text>`;
     out += '</g>';
-    for (const [v, lab] of M.refs) out += `<line x1="${X(v * sc)}" x2="${X(v * sc)}" y1="${top - 4}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X(v * sc) + 4}" y="${H - 32}" font-size="12" fill="var(--red)">${esc(lab)}</text>`;
+    // Reference labels sit above the plot; with two, the first reads leftwards so they never overlap.
+    M.refs.forEach(([v, lab], i) => {
+      const end = M.refs.length > 1 && i === 0;
+      out += `<line x1="${X(v * sc)}" x2="${X(v * sc)}" y1="${top - 6}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X(v * sc) + (end ? -4 : 4)}" y="${top - 10}" text-anchor="${end ? 'end' : 'start'}" font-size="12" fill="var(--red)">${esc(lab)}</text>`;
+    });
     prev = null;
     lanes.forEach((l, i) => {
       const cy = ys[i];

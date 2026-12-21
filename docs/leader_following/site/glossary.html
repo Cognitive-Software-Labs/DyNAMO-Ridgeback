@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Words explained · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">Start here</p>
+  <h1>Every technical word on this site, in one plain sentence</h1>
+  <p class="lead">You do not need a robotics background to read this site. On every page, a word with a dotted underline shows its explanation when you point at it or tap it. This page lists them all.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="words" data-chip="All words">
+  <p class="eyebrow">A to Z</p>
+  <h2>The words, alphabetically</h2>
+  <dl class="glossary" id="glossary"></dl>
+</section>
+
+<section class="ch" id="picture" data-chip="The whole idea" style="--c:var(--violet)">
+  <p class="eyebrow">The whole idea in four sentences</p>
+  <h2>What the robot does, without any jargon</h2>
+  <ol class="steps">
+    <li><b>It looks around</b>Two laser scanners see legs all around the robot, and a camera sees what people in front look like.</li>
+    <li><b>It keeps track of everyone</b>Each person gets a number that stays with them as they move.</li>
+    <li><b>It knows who the leader is</b>It checks both how the person looks and that they moved the way a person can. If it is not sure, it stops.</li>
+    <li><b>It follows safely</b>It drives to a spot about 1.2 m behind the leader and keeps clear of everyone else.</li>
+  </ol>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>

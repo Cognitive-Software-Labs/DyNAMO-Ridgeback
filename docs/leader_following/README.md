@@ -8,6 +8,10 @@ the facts live in the pages themselves.
 - [Documentation site](site/index.html): the whole story in twelve pages,
   with replays of recorded runs, per-run charts and pictures from the
   simulators. Open `site/index.html` in a browser.
+- [Results in plain words](site/results.html): does it work, for any reader,
+  with a scorecard of the six situations and replays of recorded runs.
+- [Words explained](site/glossary.html): every technical word in one
+  sentence; the site also explains them on hover.
 - [Every run's numbers](site/all-runs.html): every scored run, generated
   from the run files by `tools/leader_follow_results_page`.
 - [Progress and next steps](assets/progress.html): the same story on one

@@ -10,6 +10,7 @@
 <header class="hero" style="--teal:var(--violet)">
   <p class="kicker">How it works</p>
   <h1>The camera says who someone is; the lidars keep them in place when the camera cannot</h1>
+  <div class="short"><b>In short</b><ul><li>Two laser scanners see legs all around the robot; the camera sees what people in front look like.</li><li>Combining both keeps a person tracked even after they walk out of the camera's view.</li><li>Sometimes a detector reports a person who is not there, a false alarm. The chosen detectors keep that rare.</li></ul></div>
   <p class="lead"><code>people_tracker</code> fuses camera detections and lidar leg detections into tracked people, each with a stable id, a position and velocity in <code>odom</code>, a confidence and, while in view, a 512-number appearance code.</p>
   <nav class="chips" id="chips"></nav>
 </header>
