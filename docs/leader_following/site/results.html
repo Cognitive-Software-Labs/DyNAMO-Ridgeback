@@ -36,13 +36,13 @@
     <div class="howto" role="note" aria-label="How to read the dot chart">
       <h4>How to read it</h4>
       <ul>
-        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--isaac)"/></svg></i><span><b>Dot</b>: one test run (blue Isaac Sim, orange Gazebo)</span></li>
+        <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--isaac)"/></svg></i><span><b>Dot</b>: one test run (blue Isaac Sim, orange Gazebo). Runs with nearly the same result stack up and down, so a tall pile means many runs ended the same way</span></li>
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6 6-6 6-6-6z" fill="var(--isaac)"/></svg></i><span><b>Diamond</b>: a run with noisy, realistic sensors</span></li>
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--red)" stroke-width="1.8"/><path d="M5 5l6 6M11 5l-6 6" stroke="var(--red)" stroke-width="1.6"/></svg></i><span><b>Red ring</b>: a run that failed</span></li>
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--ink)" stroke-width="3"/></svg></i><span><b>Dark line</b>: the middle run of that row (the median)</span></li>
         <li><i style="display:inline-flex"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v14" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="3 2"/></svg></i><span><b>Red dashed line</b>: a limit, such as the 3 m pass limit</span></li>
       </ul>
-      <p>Each row is one situation. The two failed runs sit far to the right, beyond the 3 m line, in <b>Crowd of 8</b>: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
+      <p>Each row is one situation. The two failed runs ended 7.1 and 8.2 m away, in <b>Crowd of 8</b>. They sit in the grey <b>far off</b> strip at the right edge, so the scale can stay zoomed in on everyone else: the robot was held up by a person standing still, and the leader walked away. Every crowd run after the fix passed.</p>
     </div>
   </div>
 </section>
