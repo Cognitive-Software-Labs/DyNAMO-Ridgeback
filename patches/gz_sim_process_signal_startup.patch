@@ -1,0 +1,399 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index a549c288d..072599f5a 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -259,6 +259,11 @@ gz_build_tests(TYPE UNIT
+     GZ_SIM_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
+ )
+
++# Compile the hidden startup implementation directly for its handshake unit test.
++if (TARGET UNIT_Server_TEST)
++  target_sources(UNIT_Server_TEST PRIVATE ServerPrivate.cc)
++endif()
++
+ # Some server unit tests require rendering.
+ if (TARGET UNIT_Server_Rendering_TEST)
+  target_link_libraries(UNIT_Server_Rendering_TEST
+diff --git a/src/Server.cc b/src/Server.cc
+index 481a00750..fb421e5f9 100644
+--- a/src/Server.cc
++++ b/src/Server.cc
+@@ -137,6 +137,10 @@ bool Server::Run(const bool _blocking, const uint64_t _iterations,
+       return false;
+     }
+
++    // Process termination is distinct from a restartable API Stop().
++    if (this->dataPtr->processSignalReceived)
++      return false;
++
+     // Do not allow running more than once.
+     if (this->dataPtr->running)
+     {
+@@ -153,15 +157,16 @@ bool Server::Run(const bool _blocking, const uint64_t _iterations,
+   if (this->dataPtr->runThread.get_id() == std::thread::id())
+   {
+     std::condition_variable cond;
++    this->dataPtr->runStartFinished = false;
+     this->dataPtr->runThread =
+       std::thread(&ServerPrivate::Run, this->dataPtr.get(), _iterations, &cond);
+
+-    // Wait for the thread to start. We do this to guarantee that the
+-    // running variable gets updated before this function returns. With
+-    // a small number of iterations it is possible that the run thread
+-    // successfuly completes before this function returns.
+-    cond.wait(lock, [this]() -> bool {return this->dataPtr->running;});
+-    return true;
++    // Keep cond alive until the worker acknowledges either started or
++    // canceled startup. A signal alone cannot acknowledge the stack object's
++    // lifetime, and a finite run may finish before this thread wakes.
++    cond.wait(lock, [this]() -> bool
++      {return this->dataPtr->runStartFinished;});
++    return !this->dataPtr->processSignalReceived;
+   }
+
+   return false;
+diff --git a/src/ServerPrivate.cc b/src/ServerPrivate.cc
+index 4ad594f78..4b97f12b2 100644
+--- a/src/ServerPrivate.cc
++++ b/src/ServerPrivate.cc
+@@ -119,6 +119,7 @@ ServerPrivate::~ServerPrivate()
+ //////////////////////////////////////////////////
+ void ServerPrivate::OnSignal(int _sig)
+ {
++  this->processSignalReceived = true;
+   gzdbg << "Server received signal[" << _sig  << "]\n";
+   this->Stop();
+ }
+@@ -138,6 +139,15 @@ bool ServerPrivate::Run(const uint64_t _iterations,
+     std::optional<std::condition_variable *> _cond)
+ {
+   this->runMutex.lock();
++  // Acknowledge and notify before unlocking: the caller owns _cond on its stack.
++  this->runStartFinished = true;
++  if (this->processSignalReceived)
++  {
++    if (_cond)
++      _cond.value()->notify_all();
++    this->runMutex.unlock();
++    return false;
++  }
+   this->running = true;
+   if (_cond)
+     _cond.value()->notify_all();
+@@ -176,7 +186,7 @@ bool ServerPrivate::Run(const uint64_t _iterations,
+   // simulation runner, and we can avoid using the thread pool.
+   if (this->simRunners.size() == 1)
+   {
+-    result = this->simRunners[0]->Run(_iterations);
++    result = this->simRunners[0]->Run(_iterations, &this->processSignalReceived);
+   }
+   else
+   {
+@@ -188,9 +198,9 @@ bool ServerPrivate::Run(const uint64_t _iterations,
+     }
+     for (std::unique_ptr<SimulationRunner> &runner : this->simRunners)
+     {
+-      this->workerPool->AddWork([&runner, &_iterations] ()
++      this->workerPool->AddWork([this, &runner, &_iterations] ()
+         {
+-          runner->Run(_iterations);
++          runner->Run(_iterations, &this->processSignalReceived);
+         });
+     }
+
+diff --git a/src/ServerPrivate.hh b/src/ServerPrivate.hh
+index 75d5e31c9..7a01b5458 100644
+--- a/src/ServerPrivate.hh
++++ b/src/ServerPrivate.hh
+@@ -165,10 +165,18 @@ namespace gz
+       /// \brief Mutex to protect the Run operation.
+       public: std::mutex runMutex;
+
++      /// \brief Startup acknowledgement protected by runMutex. It also keeps
++      /// the nonblocking caller's condition variable alive until notification.
++      public: bool runStartFinished{false};
++
+       /// \brief This is used to indicate that Run has been called, and the
+       /// server is in the run state.
+       public: std::atomic<bool> running{false};
+
++      /// \brief Process termination signals survive initialization and later Run calls.
++      /// API Stop remains restartable and does not set this flag.
++      public: std::atomic<bool> processSignalReceived{false};
++
+       /// \brief Thread that executes systems.
+       public: std::thread runThread;
+
+diff --git a/src/Server_TEST.cc b/src/Server_TEST.cc
+index 944d4cc6e..683b314c6 100644
+--- a/src/Server_TEST.cc
++++ b/src/Server_TEST.cc
+@@ -23,8 +23,10 @@
+ #include <gz/msgs/stringmsg_v.pb.h>
+
+ #include <csignal>
++#include <future>
+ #include <vector>
+ #include <gz/common/StringUtils.hh>
++#include <gz/common/SignalHandler.hh>
+ #include <gz/common/Util.hh>
+ #include <gz/math/Rand.hh>
+ #include <gz/transport/Node.hh>
+@@ -42,6 +44,7 @@
+ #include "gz/sim/Types.hh"
+ #include "gz/sim/Util.hh"
+ #include "test_config.hh"
++#include "ServerPrivate.hh"
+
+ #include "plugins/MockSystem.hh"
+ #include "../test/helpers/Relay.hh"
+@@ -1275,6 +1278,112 @@ TEST_P(ServerFixture, Stop)
+   EXPECT_FALSE(server.Running());
+ }
+
++namespace
++{
++// Register after Server's handler: gz-common dispatches wrappers in registration
++// order. Destruction removes this receipt under the dispatch lock, so returning
++// also joins the in-flight callback dispatch before the next Run invocation.
++bool RaiseAndWaitForProcessSignal(int _signal)
++{
++  std::promise<void> received;
++  auto ready = received.get_future();
++  common::SignalHandler receipt;
++  if (!receipt.AddCallback([&](int) {received.set_value();}))
++    return false;
++  std::raise(_signal);
++  return ready.wait_for(2s) == std::future_status::ready;
++}
++}
++
++TEST_P(ServerFixture, ProcessSignalBeforeRun)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  ASSERT_TRUE(RaiseAndWaitForProcessSignal(SIGINT));
++  EXPECT_FALSE(server.Run(true, 1, false));
++  EXPECT_EQ(0u, *server.IterationCount());
++}
++
++TEST_P(ServerFixture, ProcessSignalBetweenRuns)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  ASSERT_TRUE(server.RunOnce(true));
++  const auto iterations = *server.IterationCount();
++  ASSERT_TRUE(RaiseAndWaitForProcessSignal(SIGINT));
++  ASSERT_TRUE(RaiseAndWaitForProcessSignal(SIGINT));
++  EXPECT_FALSE(server.Run(true, 1, false));
++  EXPECT_EQ(iterations, *server.IterationCount());
++}
++
++TEST_P(ServerFixture, ProcessSignalBeforeNonblockingRun)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  ASSERT_TRUE(RaiseAndWaitForProcessSignal(SIGINT));
++  EXPECT_FALSE(server.Run(false, 0, false));
++  EXPECT_FALSE(server.Running());
++  EXPECT_EQ(0u, *server.IterationCount());
++}
++
++TEST_P(ServerFixture, ProcessSignalBetweenRunsNonblocking)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  ASSERT_TRUE(server.RunOnce(true));
++  const auto iterations = *server.IterationCount();
++  ASSERT_TRUE(RaiseAndWaitForProcessSignal(SIGINT));
++  EXPECT_FALSE(server.Run(false, 0, false));
++  EXPECT_FALSE(server.Running());
++  EXPECT_EQ(iterations, *server.IterationCount());
++}
++
++TEST_P(ServerFixture, CanceledNonblockingWorkerAcknowledgesStartup)
++{
++  ServerPrivate server;
++  std::condition_variable started;
++  std::unique_lock<std::mutex> lock(server.runMutex);
++  server.runStartFinished = false;
++  server.processSignalReceived = true;
++  bool result = true;
++  std::thread worker([&] {result = server.Run(1, &started);});
++  // The held mutex deterministically keeps cancellation ahead of worker startup.
++  EXPECT_FALSE(server.runStartFinished);
++  started.wait(lock, [&] {return server.runStartFinished;});
++  lock.unlock();
++  worker.join();
++  EXPECT_FALSE(result);
++  EXPECT_FALSE(server.running);
++}
++
++TEST_P(ServerFixture, QuickFiniteNonblockingRunAcknowledgesStartup)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  EXPECT_TRUE(server.Run(false, 1, false));
++  const auto deadline = std::chrono::steady_clock::now() + 10s;
++  while (server.Running() && std::chrono::steady_clock::now() < deadline)
++    std::this_thread::sleep_for(1ms);
++  EXPECT_FALSE(server.Running());
++  EXPECT_EQ(1u, *server.IterationCount());
++}
++
++TEST_P(ServerFixture, ApiStopAllowsBlockingRestart)
++{
++  ServerConfig config;
++  config.SetSdfString(TestWorldSansPhysics::World());
++  sim::Server server(config);
++  ASSERT_TRUE(server.Run(true, 1, false));
++  server.Stop();
++  EXPECT_TRUE(server.Run(true, 1, false));
++  EXPECT_EQ(2u, *server.IterationCount());
++}
++
+ // Run multiple times. We want to make sure that static globals don't cause
+ // problems.
+ INSTANTIATE_TEST_SUITE_P(ServerRepeat, ServerFixture, ::testing::Range(1, 2));
+diff --git a/src/SimulationRunner.cc b/src/SimulationRunner.cc
+index edd83ee5f..ed295d6b7 100644
+--- a/src/SimulationRunner.cc
++++ b/src/SimulationRunner.cc
+@@ -760,6 +760,17 @@ void SimulationRunner::StopWorkerThreads()
+ /////////////////////////////////////////////////
+ bool SimulationRunner::Run(const uint64_t _iterations)
+ {
++  return this->Run(_iterations, nullptr);
++}
++
++/////////////////////////////////////////////////
++bool SimulationRunner::Run(const uint64_t _iterations,
++    const std::atomic<bool> *_processSignal)
++{
++  const auto processStopped = [_processSignal]()
++    {return _processSignal && _processSignal->load();};
++  if (processStopped())
++    return false;
+   // \todo(nkoenig) Systems will need a an update structure, such as
+   // priorties, or a dependency chain.
+   //
+@@ -778,7 +789,7 @@ bool SimulationRunner::Run(const uint64_t _iterations)
+     if (this->networkMgr->IsSecondary())
+     {
+       gzdbg << "Secondary running." << std::endl;
+-      while (!this->stopReceived)
++      while (!this->stopReceived && !processStopped())
+       {
+         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+       }
+@@ -792,6 +803,12 @@ bool SimulationRunner::Run(const uint64_t _iterations)
+     this->realTimeWatch.Start();
+
+   this->running = true;
++  // Stop() may have completed before the running assignment above.
++  if (processStopped())
++  {
++    this->running = false;
++    return false;
++  }
+
+   // Create the world statistics publisher.
+   if (!this->statsPub.Valid())
+@@ -877,7 +894,7 @@ bool SimulationRunner::Run(const uint64_t _iterations)
+   // Execute all the systems until we are told to stop, or the number of
+   // iterations is reached.
+   auto nextUpdateTime = std::chrono::steady_clock::now() + this->updatePeriod;
+-  while (this->running && (_iterations == 0 ||
++  while (this->running && !processStopped() && (_iterations == 0 ||
+        processedIterations < _iterations))
+   {
+     GZ_PROFILE("SimulationRunner::Run - Iteration");
+diff --git a/src/SimulationRunner.hh b/src/SimulationRunner.hh
+index ec39ba4e4..4e8e8e02c 100644
+--- a/src/SimulationRunner.hh
++++ b/src/SimulationRunner.hh
+@@ -100,6 +100,14 @@ namespace gz
+       /// \return True if the operation completed successfully.
+       public: bool Run(const uint64_t _iterations);
+
++      /// \brief Run while retaining process signal intent across initialization.
++      /// \param[in] _iterations Number of iterations.
++      /// \param[in] _processSignal Optional server-owned process termination flag.
++      /// Its lifetime must cover this call; ordinary API Stop remains restartable.
++      /// \return True if the operation completed successfully.
++      public: bool Run(const uint64_t _iterations,
++          const std::atomic<bool> *_processSignal);
++
+       /// \brief Perform a simulation step:
+       /// * Publish stats and process control messages
+       /// * Update levels and systems
+diff --git a/src/SimulationRunner_TEST.cc b/src/SimulationRunner_TEST.cc
+index 5c1244fd5..629eebc27 100644
+--- a/src/SimulationRunner_TEST.cc
++++ b/src/SimulationRunner_TEST.cc
+@@ -36,6 +36,7 @@
+ #include <sdf/Model.hh>
+ #include <sdf/Root.hh>
+ #include <sdf/Sphere.hh>
++#include <sdf/World.hh>
+
+ #include "test_config.hh"
+
+@@ -61,6 +62,7 @@
+ #include "gz/sim/components/World.hh"
+ #include "gz/sim/Events.hh"
+ #include "gz/sim/Util.hh"
++#include "gz/sim/System.hh"
+ #include "gz/sim/config.hh"
+
+ #include "../test/helpers/EnvTestFixture.hh"
+@@ -1735,6 +1737,44 @@ TEST_P(SimulationRunnerTest, ParallelPostUpdatesPolicy)
+   }
+ }
+
++TEST_P(SimulationRunnerTest, ProcessSignalPreventsRunnerRestart)
++{
++  sdf::World world;
++  world.SetName("process_signal");
++  SimulationRunner runner(world, std::make_shared<SystemLoader>());
++  runner.SetPaused(false);
++  ASSERT_TRUE(runner.Run(1));
++  runner.Stop();
++  std::atomic<bool> processSignal{true};
++  EXPECT_FALSE(runner.Run(1, &processSignal));
++  EXPECT_EQ(1u, runner.CurrentInfo().iterations);
++
++  // The signal belongs to the server invocation, not ordinary API Stop().
++  EXPECT_TRUE(runner.Run(1));
++  EXPECT_EQ(2u, runner.CurrentInfo().iterations);
++}
++
++TEST_P(SimulationRunnerTest, ProcessSignalStopsSubsequentIterations)
++{
++  class SignalOnUpdate : public System, public ISystemPreUpdate
++  {
++    public: explicit SignalOnUpdate(std::atomic<bool> &_signal) : signal(_signal) {}
++    public: void PreUpdate(const UpdateInfo &, EntityComponentManager &) override
++    {
++      this->signal = true;
++    }
++    private: std::atomic<bool> &signal;
++  };
++  sdf::World world;
++  world.SetName("process_signal_update");
++  SimulationRunner runner(world, std::make_shared<SystemLoader>());
++  runner.SetPaused(false);
++  std::atomic<bool> processSignal{false};
++  runner.AddSystem(std::make_shared<SignalOnUpdate>(processSignal));
++  EXPECT_TRUE(runner.Run(100, &processSignal));
++  EXPECT_EQ(1u, runner.CurrentInfo().iterations);
++}
++
+ // Run multiple times. We want to make sure that static globals don't cause
+ // problems.
+ INSTANTIATE_TEST_SUITE_P(ServerRepeat, SimulationRunnerTest,

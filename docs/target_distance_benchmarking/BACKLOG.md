@@ -13,17 +13,22 @@ is not approval to implement it.
 
 ## Layered replay validation
 
-**Gap.** Layered replay is implemented; fresh live parity, real segmentation
-model, representative storage, and scaling evidence remain incomplete. The
-[profile reference](profiles.md) owns the implemented contract.
+**Gap.** Baseline box/real-SlimSAM replay has
+[qualified sampled parity and exact numeric repeats](unattended_qualification.md#replay-qualification-scope).
+Candidate-cache, representative storage and scaling evidence remain incomplete.
+The [profile reference](profiles.md)
+owns the implemented contract.
+
+The [sampled monocular capture plan](../plans/BENCHMARKING_sampled_monocular_capture.md)
+defines the current handoff for collecting bounded stereo/monocular samples
+during the 16 live qualification runs, with matching live references for later replay.
+The [accepted isolated-condition pairs](semantics.md#accepted-isaac-repeatability-scope)
+also supply the retained datasets tested offline. All three estimators pass
+sampled event/trial parity across all four conditions after the
+[scan-availability correction](profiles.md#sampled-window-capture).
 
 **Remaining work.**
 
-- Capture a fresh live sensor dataset with exact RGB, depth, detections,
-  calibration, and transforms. Verify event identity, empty detections,
-  explicit missing evidence, and absence of skipped trials.
-- Compare live and offline box/current-SlimSAM measurements over the same
-  captured events: numeric results, outcomes, miss reasons, and association.
 - Materialize a candidate checkpoint or changed segmentation parameter from
   that same capture, then reuse both baseline and candidate caches in a paired
   measurement sweep.
@@ -43,6 +48,51 @@ results, candidate comparison, storage/resource measurements, scaling, and
 remaining limitations in a dated evidence record. Update maintained references
 with demonstrated facts and remove this item only when the listed gates pass.
 
+## Isaac qualification beyond isolated repeatability
+
+**Status.** The [isolated-condition workflow](semantics.md#accepted-isaac-repeatability-scope)
+is accepted for its preserved experimental build. It closes that repeatability
+question; small RGB differences and the earlier proposed numerical alert limits
+are not new blockers for it.
+
+**Remaining scope.** Before extending acceptance to persistent multi-condition
+sweeps, verify the transitions the chosen route actually uses. The
+[P0 handoff's A5](../plans/handoffs/BENCHMARKING_isaac_fabric_leftover_p0_claude.md#7-acceptance-tests)
+proposes a full four-condition pair; that exact matrix is not a universal tuning
+prerequisite. Check cross-condition history, scene state,
+persistent residue, repairs and per-instance outputs. The isolated pairs do not
+exercise those transitions. Earlier P0 stress/control/persistent-injection tests
+already have evidence; they are not wholly untested requirements.
+
+A same-build, same-input Gazebo pair is required only before making controlled
+backend-causal or equivalence claims; the existing historical comparison cannot
+support those claims.
+
+**Completion criteria.** For each proposed scope extension, preserve the exact
+integrated build and matched inputs, execute its missing comparison, report
+coverage/outcomes beside numeric differences, and record the owner's conclusion.
+Replay,
+[shutdown](#benchmark-shutdown-qualification), and
+[geometry-dependent comparisons](#camera-geometry-benchmark-recertification)
+retain their own completion criteria in this backlog.
+
+## Hardware-bag experiment qualification
+
+**Gap.** The [bridge tooling](hardware_bag_validation.md) completed the
+48-arrangement, ten-path diagnostic. Final comparisons still need independently
+reviewed target annotations/association, an agreed error and evaluation protocol,
+and justified treatment of the existing reference uncertainty. Numerical return
+rates include false objects and duplicate fragments and are not accuracy scores.
+
+**Completion criteria.** Freeze annotation/matching and metric rules; retain
+missed detections and explicit missing inputs; diagnose selection/depth behavior
+from caches before agreed tuning/ablation; report per-configuration coverage and
+reference-qualified accuracy with reproducible lineage. Group shared-reference
+placements appropriately. Do not infer a re-recording need from model failures
+or treat a review of existing measurement records as new physical evidence.
+The diagnostic identified no new onsite requirement. Future live hardware
+throughput/autonomy qualification remains separate.
+
 ## Camera-geometry benchmark recertification
 
 **Status.** Certification is complete: `scene_audit` certifies every scene at
@@ -51,16 +101,19 @@ camera pose, intrinsics, LiDAR pose and object geometry, and rendered depth
 captures in both backends match the audit's masks.
 [Scene certification](semantics.md#scene-certification) owns the method.
 
-**Gap.** Every benchmark result recorded before the 2026-10-29 scene
-recertification predates the floor-standing assets and the replaced
-`edge640_*` scenes, and none has been rerun on the current geometry.
+**Gap.** Benchmark results recorded before the 2026-10-29 scene recertification
+predate the floor-standing assets and replaced `edge640_*` scenes. The accepted
+isolated-condition captures provide repeatability evidence on the newer geometry,
+but do not replace older accuracy results or complete the controlled isolation,
+occlusion-attribution and model-throughput comparisons.
 [BENCHMARKING — Geometry reruns](../plans/BENCHMARKING_geometry_reruns.md)
 owns the order and preconditions.
 
 **Completion criteria.** Rerun every benchmark whose inputs or measured
 behavior depend on camera or LiDAR geometry or asset seating, in a
 [qualified execution environment](running_benchmarks.md#qualified-execution-environments),
-before quoting its numbers.
+before quoting its numbers as current. Pointcloud was excluded from the
+repeatability campaign; its rerun is conditional on reopening that scope.
 
 **Context.** [Camera stack](../target_localization/camera_stack.md) and
 [shared robot geometry](../robot/geometry.md).
@@ -143,6 +196,9 @@ operator guidance. UI availability does not itself qualify benchmark results.
 **Status.** Configuration-first ownership is implemented for single runs and
 sweeps. The [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md) owns the
 remaining qualification and dependency investigations.
+The separate [sequential fixed-cache replay route](profiles.md#sequential-replay-lifecycle)
+has offline lifecycle evidence for both simulator input origins; that result
+does not close the live-owner or dependency checks below.
 
 **Gap.** The RViz DDS unload crash has a reproduced view-controller ownership
 defect and passing ownership regression. Its first traced active Isaac stop is
@@ -154,6 +210,38 @@ The rare image-bridge teardown failure and safe provider destruction with
 outstanding blocking scene requests also remain open. Application shutdown and complete SDK qualification are
 separate outcomes.
 
+The demonstrated Gazebo action-handler leak is corrected by the
+[maintained dependency patch](../project/dependency_patches.md#ros_gz-simulation-handler-lifetime-patch),
+with a failing-before/passing-after real-handler regression and a full-lab trace
+showing native node/context release before middleware unload. Separate
+GUI/server non-exits under intrusive process tracing remain open; capture the
+blocked stacks without duplicating shutdown signals or extending deadlines.
+The ordinary single-run route passes three normal and three active stops with
+complete cleanup; this does not close the traced schedules or other entrypoints.
+The interrupted readiness gate now returns 130 through `ros2 run`, cleans its
+resources, and prevents downstream benchmark startup during shutdown; independent
+CPU-only ROS and callback checks pass. The server's demonstrated stop-overwrite
+defect has a [maintained correction and CPU regressions](../project/gazebo_startup_shutdown.md);
+its core-only native probe needed SIGTERM after an initial-state sync/destruction
+wait. Provider and initializer ownership corrections now pass the controlled
+combined CPU schedules, three repetitions at each of two boundaries. GUI early stop and combined
+public-route qualification remain open. Validate
+the corrected startup route before advancing the
+held pending-request, repeated-signal, child-death, Isaac and sweep edge cases. The
+[readiness-gate plan](../plans/BENCHMARKING_readiness_gate_cancellation.md) and
+[early-stop plan](../plans/BENCHMARKING_gazebo_early_stop.md) have separate agent
+ownership; their shared build/live-test queue and combined acceptance live in
+the [shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md#parallel-work-and-integration).
+Earlier active Isaac cancellation also retained
+incomplete background rollback plus forced RViz teardown. Coordinated
+[cleanup allowances and explicit cancellation-failure reporting](overview.md#shutdown-lifecycle)
+are implemented. One full-lab active stop now completes cleanup and process teardown normally;
+a controlled deletion failure independently propagates failure with clean
+environment exit. Broader live validation and the earlier RViz hang remain open.
+One valid normal Isaac
+single run passes. The [lifecycle reference](overview.md#shutdown-lifecycle)
+owns the scoped result; subsequent live cases were held at these failures.
+
 **Completion criteria.** Preserve reproducible failing schedules and corrected
 behavior for each remaining signature, then exercise startup, normal completion,
 mid-trial cancellation, pending scene requests, repeated interrupts, and child
@@ -162,6 +250,19 @@ owned leftovers separately from saved measurements.
 
 ## Archived evidence
 
+- [Gazebo startup-stop correction and retained native escalation](../../archive/engineering/2026-11-28-gazebo-startup-stop.md)
+- [Readiness cancellation and guarded startup proof](../../archive/engineering/2026-11-27-readiness-cancellation.md)
+- [Startup-cancellation failures without tracing, clean recovery and held matrix](../../archive/engineering/2026-11-27-live-startup-cancellation.md)
+
+- [Gazebo action-handler patch, scoped six-run validation and remaining traced non-exits](../../archive/engineering/2026-11-26-gazebo-handler-lifetime.md)
+
+- [Isaac cleanup allowance and cancellation-failure regression checks](../../archive/engineering/2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md)
+- [Gazebo normal-shutdown stack, verified loaded patches, and shared-host observations](../../archive/engineering/2026-11-26-gazebo-shutdown-debugger.md)
+
+- [Live lifecycle checks: normal Gazebo teardown failure and partial Isaac coverage](../../archive/engineering/2026-11-22-live-lifecycle-checks.md)
+- [Baseline offline requalification: full sampled parity and exact cached repeats](../../archive/engineering/2026-11-22-isaac-offline-replay-requalification.md)
+- [Initial offline replay and polar scan-availability regression](../../archive/engineering/2026-11-21-isaac-offline-replay-qualification.md)
+- [Isolated-condition repeatability, acceptance and coverage audit](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
 - [Gazebo and Isaac backend qualification](../../archive/engineering/2026-10-26-benchmark-gazebo-isaac-qualification.md)
 - [Scene recertification for the current camera](../../archive/engineering/2026-10-29-scene-recertification.md)
 - [Layered replay implementation and preliminary storage evidence](../../archive/engineering/layered_replay_implementation_validation.md)

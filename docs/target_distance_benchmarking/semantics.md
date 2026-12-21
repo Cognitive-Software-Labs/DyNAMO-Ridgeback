@@ -34,6 +34,14 @@ occlusion, clutter, image-edge, trap, and probe scenes; the
 - Never run `cleanup.sh` between persistent sweep configurations. A sweep owns
   one simulator/RViz/detector environment and restarts the per-config layer.
 
+When a monocular depth estimator is selected, the runner also waits for the
+mask worker's successful real-frame inference readiness before scene setup
+and timed measurement. Empty measurement messages alone do not open this
+gate. This warms the model without requiring a target detection or extending
+the capture window; stereo and polar-only runs do not need the gate. The
+[aligned-depth lifecycle](../target_localization/aligned_depth.md#3-source-2-rgb-frame--aligned-depth-depth-anything)
+owns how the producer becomes ready.
+
 ### Simulator assets and cross-simulator comparison
 
 The scenario names a world, the target and each object model only logically.
@@ -60,9 +68,157 @@ What a Gazebo-to-Isaac comparison may claim:
   estimators on the instances both simulators scored, because each simulator's
   own scored set differs, and a lower error on fewer instances is not an
   improvement.
-- **Isaac A/Bs need repeats for every estimator.** Isaac is not reproducible
-  run to run on any estimator path: same-code runs differ in detector outcomes
-  and camera-path estimates.
+- **Isaac A/Bs need repeats for every estimator.** Judge repeatability by
+  trial-level distance estimates, outcomes, and capture coverage across fresh
+  runs with the same configuration. Pixel equality is a diagnostic; RGB
+  differences matter when they materially change those benchmark outputs.
+  Repeats must span fresh sessions: repeats inside one session can see
+  byte-identical RGB and show no spread on a scene that differs between
+  sessions. The older full-matrix pair under Archived evidence was affected
+  by stale scene geometry; its large mask-estimator differences do not measure
+  intrinsic renderer or monocular-model variation.
+
+### Accepted Isaac repeatability scope
+
+The owner accepted the observed repeatability of the preserved P0 Fabric-audit
+build plus render/readiness changes as sufficient for the tested workflow:
+box/silhouette × monocular/ideal-stereo, each condition first in two fresh
+sessions, full scenes, 640×480, furnished lab, deterministic PathTracing with
+AA 0, default models, GUI/RViz/video and diagnostics enabled on NVIDIA GL.
+The dated isolated-condition record under Archived evidence owns the results,
+provenance, residual cabinet-association case and historical Gazebo comparison.
+
+This acceptance concerns benchmark outputs for that build and workload. It
+does not require RGB bit identity or establish a universal numerical equivalence
+margin. Two repetitions provide paired differences, not a population variance
+estimate. Accuracy and correct target association remain separate questions.
+Current source includes that Fabric-audit correction and the render/readiness
+changes. Apply this acceptance to matching implementation, inputs and workload;
+later changes require the verification appropriate to the changed behavior.
+
+The [replay qualification scope](unattended_qualification.md#replay-qualification-scope)
+records the qualified four-condition baseline sampled replay and its limits.
+Persistent-session transitions and matched-build Gazebo comparisons need their
+own evidence before extending those claims.
+The [qualification gaps](BACKLOG.md#isaac-qualification-beyond-isolated-repeatability)
+and [execution-environment scope](running_benchmarks.md#qualified-execution-environments)
+keep those boundaries explicit. Small sampled-RGB differences alone do not
+reopen the accepted isolated-repeatability objective.
+
+### Background props
+
+`background:=lab` furnishes the room with one fixed layout of static props,
+`config/benchmark_background_lab.yaml`. Props are never moved or randomized.
+An empty `background` runs the bare room with the robot at the origin, as
+every run did before backgrounds existed.
+
+**Placement.** With a background, each scene is captured shifted along world
+x by its own placement `dx`: the robot, its targets and its objects move
+together, so every pose relative to the robot stays as the scenario file
+declares it. Ranges, bearings and each scene's occlusion design are
+unchanged; only the room behind the targets changes. Ground truth is
+robot-relative (it comes from the state snapshot), so `true_forward_m` and
+`true_distance_m` do not depend on `dx`; `spawn_world_x` includes it. The
+robot moves only along x and always faces +x.
+
+`dx` is chosen offline from the multiples of 0.05 m that keep the robot, every
+target and every object 0.30 m inside the walls. The anchor is the target with
+the largest camera range. Its backdrop is the nearest kept prop inside the
+anchor's silhouette cone (half-width `atan(0.40 m / range)`) and beyond it,
+otherwise the wall; the gap is how far behind the anchor's centre the
+backdrop's nearest point stands. Among the candidates with a prop backdrop,
+the one whose gap is nearest `backdrop_gap_m` (1.0 m) wins, then the fewest
+drops, then the smallest `|dx|`, then the smaller `dx`; wall backdrops compete
+only when no candidate sees a prop. In the full set `dx` runs from −3.9 to
+8.3 m and every anchor has a prop backdrop. 77 of 88 scenes land within
+0.025 m of the 1.0 m gap; the other 11 (1.15–3.61 m) are `interfere_*` and
+`trap_layered_*` scenes whose designed object behind the target keeps props
+out from in front of it.
+
+**Drop rule.** At its placement, a scene drops every prop that would
+conflict with it, and records why:
+- `target_footprint`: within 0.50 m of a target's spawn point (the G1's
+  outline reaches 0.39 m from it);
+- `object_footprint`, `robot_footprint`: within 0.30 m of an object's
+  footprint, or of the robot's Nav2 footprint at its placement;
+- `target_sightline`, `object_sightline`: within 0.45 m of a camera-to-target
+  or camera-to-object sight line;
+- `behind_target_object`: only for a target with a designed object behind
+  it, inside that target's cone (its width plus the margin) nearer than the
+  object.
+
+Every other prop stays, so clutter close behind a target is intended: near
+background is now part of every placed scene, not only of the `interfere_*`
+and `trap_layered_*` scenes.
+
+**Generated data.** `tools/benchmark/build_background.py` writes each
+packaged scene's `dx`, anchor (target index, backdrop and gap) and drop list
+to `config/benchmark_backgrounds/lab.yaml`, with the rule constants and
+`backdrop_gap_m`. The file pins the layout and every scenario file by
+SHA-256. The runner refuses a layout or scenario file that changed since then,
+a scenario file the drop lists do not cover, any scene without an entry, and
+a drop file from the earlier schema; regenerate after editing either. Its
+summary reports how many scenes each prop is the backdrop for and flags any
+prop above a third. Footprints come from the Gazebo models, the geometry's
+source of truth; the Isaac models are generated from them (see the
+[asset notes](#simulator-assets-and-cross-simulator-comparison)).
+
+**Run sequence.** A placed run needs the simulator to advertise entity-state
+setting (`simulation_interfaces` feature 11); both adapters do. The runner
+first moves the robot home if an interrupted run left it elsewhere, then
+spawns the whole layout once, after the readiness gates and before the first
+trial, as `bench_<run>_bg_<prop>`. Each trial then:
+1. removes the props its scene drops, starting from what is actually present;
+2. moves the robot to `(dx, 0)` facing +x with `set_entity_state` and waits
+   until the simulator reports it there (every trial moves it, even to the
+   placement it already has, so every trial takes the same steps);
+3. restores the props an earlier scene removed;
+4. spawns the scene's objects, then its targets, and settles;
+5. checks the state before capturing.
+
+The state check takes one snapshot. The `bench_` entities present must be
+exactly the kept props, objects and targets, each within 0.005 m and
+0.002 rad of its commanded pose, with the robot within the same tolerance of
+its placement. Otherwise the trial fails with `state_mismatch` and is skipped,
+with every difference logged. Isaac audits Fabric, its render scene, after
+entity deletion and attempts to remove leftover prims. Isaac reports any
+residue it still finds when queried, so `state_mismatch` can list a `bench_`
+entity the run already deleted.
+
+The check also records a SHA-256 fingerprint over run-independent labels
+(`robot`, `bg_<prop>`, `obj_<i>`, `target_<i>`), so the same scene gives the
+same fingerprint in any run and any order. The trial's own rollback still
+covers only its objects and targets. At the end of the run every prop is
+deleted and the robot returns home. An interrupted run leaves the rest under
+the `bench_` prefix, which the sweep reaps and which makes the next single run
+refuse to start. The next placed run moves the robot home.
+
+Interrupted target and background rollback share one deadline with the remaining
+return-home work; nested cleanup does not restart it. The backend-specific
+[shutdown allowances](overview.md#shutdown-lifecycle) leave the simulator alive
+while cleanup runs. Failed or skipped removals retain their individual error
+notes and make cancellation fail rather than return the ordinary interrupted
+status. An expired deadline or unanswered query does not prove scene absence.
+
+**Control arm.** `background_props:=false` (only with a background) places
+every scene by the same `dx` and runs the same moves and state checks in the
+bare room. It is the control for the props: compare a props run with the
+control arm of the same revision. `scene_ids:=a,b,c` runs those scenes of the
+scenario file in that order, which is how scene-order independence is tested.
+
+**Comparability.** Placed runs, with props or without, are not comparable with
+runs that kept the robot at the origin: that is every run without a
+background, and every background run recorded before placement existed
+(2026-11-01, drop schema 1). The room behind every target differs between
+them, walls included. Props use Gazebo Fuel meshes (CC BY 4.0, attribution
+beside each model) and in-repo primitives, one mesh set for both simulators.
+Expect them to move coverage and extra-detection numbers.
+
+**Galleries.** The [Gazebo](benchmark_background_gallery_gazebo.html) and
+[Isaac](benchmark_background_gallery_isaac.html) placed-scene galleries show
+every scene of the full set at its placement with the `lab` background: the
+robot camera beside a fixed room overview, with each scene's backdrop and
+drops. They are a visual reference, not estimator evidence.
 
 ### Scenario schema
 
@@ -87,8 +243,9 @@ Coordinates are world-frame planar poses: `x` is forward, `y` is lateral
 runner spawns each model at its catalog `spawn_z_m`: every packaged model's
 origin is its ground contact, and both catalogs stand it on the calibration
 floor's top surface at z = 0.05. Ground truth is planar, so the height changes
-only what the sensors see. `benchmarking/scenarios.py` is the authoritative
-parser and validation contract; scenario-file comments record each scene's
+only what the sensors see. Within a trial the runner spawns the scene's objects
+first, then its targets, so the scene is complete before a target appears.
+`benchmarking/scenarios.py` is the authoritative parser and validation contract; scenario-file comments record each scene's
 intended condition and its certified values.
 
 ## Scene certification
@@ -187,6 +344,9 @@ Historical scenario/status transitions are retained in the Archived evidence sec
 
 ## Archived evidence
 
+- [Accepted isolated-condition Isaac repeatability and historical Gazebo comparison](../../archive/engineering/2026-11-21-isaac-condition-repeatability.md)
+- [full-matrix Isaac repeatability pair](../../archive/engineering/2026-11-06-isaac-full-repeatability.md)
+- [monocular readiness and two-scene Isaac repeatability](../../archive/engineering/2026-11-05-monocular-readiness-and-isaac-repeatability.md)
 - [benchmark history](../../archive/engineering/benchmark_evolution.md)
 - [Gazebo and Isaac backend qualification](../../archive/engineering/2026-10-26-benchmark-gazebo-isaac-qualification.md)
 - [scene recertification for the current camera](../../archive/engineering/2026-10-29-scene-recertification.md)

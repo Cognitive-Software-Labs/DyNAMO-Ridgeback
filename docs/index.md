@@ -16,6 +16,7 @@ troubleshooting, planning, and historical documentation.
   refresh, verification, live migration, and rollback procedure
   - [Maintained dependency patches](project/dependency_patches.md) — defect,
     change, build and loading proof, and rollback for each local patch
+  - [Gazebo startup ownership](project/gazebo_startup_shutdown.md) — process-signal intent, initializer lifetime, API restart, build and qualification boundary
 - [Project engineering gaps](BACKLOG.md)
 - [Troubleshooting](troubleshooting.md)
 
@@ -130,6 +131,9 @@ troubleshooting, planning, and historical documentation.
   which profile, which of the four ways to start it
 - [Benchmark semantics](target_distance_benchmarking/semantics.md) — scenarios, events,
   observations, instances, and miss reasons
+- [Isaac repeatability fixes and evidence](target_distance_benchmarking/isaac_repeatability.md)
+  — rendering, readiness and scene-cleanup fixes, their demonstrated benefits,
+  test reports and remaining limits
 - [Benchmark outputs](target_distance_benchmarking/outputs.md) — run and sweep artifacts,
   provenance, rename rules, and module ownership
 - [Replay profiles](target_distance_benchmarking/profiles.md) — the legacy measurement dataset
@@ -137,14 +141,22 @@ troubleshooting, planning, and historical documentation.
 - [Benchmark configurator](target_distance_benchmarking/configurator.md) — the local browser UI
   and its run substrate
 - [Scenario gallery](target_distance_benchmarking/benchmark_scenarios_v2_gallery.html)
+- [Gazebo placed-scene gallery](target_distance_benchmarking/benchmark_background_gallery_gazebo.html)
+  and [Isaac placed-scene gallery](target_distance_benchmarking/benchmark_background_gallery_isaac.html)
+  — every scene at its placement with the `lab` background, robot camera beside a room overview
 
 ## Active plans
 
 - [FOLLOWING — Leader following in crowds](leader_following/plan/FOLLOWING_leader_in_crowds.md) — crowd scenes in both simulators, people tracking, closed loop, then the real robot
+- [BENCHMARKING — Humanoid detector comparison](plans/BENCHMARKING_detector_comparison.md) — paused; private tooling snapshot and resumption instructions
+- [BENCHMARKING — Hardware-bag validation bridge](plans/BENCHMARKING_hardware_bag_validation_bridge.md) — saved 48-arrangement session on the workstation; unscored diagnostic
+- [BENCHMARKING — Sampled monocular capture](plans/BENCHMARKING_sampled_monocular_capture.md) — sampled-window capture with live parity
 - [BENCHMARKING — Geometry reruns](plans/BENCHMARKING_geometry_reruns.md) — baseline, concurrency and isolation sweeps on the current scene geometry; blocked on dependencies
 - [BENCHMARKING — Combined-model throughput](plans/BENCHMARKING_model_throughput.md) — run the existing sweep and determine whether concurrency is needed
 - [BENCHMARKING — Stationary hardware scene recording](plans/BENCHMARKING_hardware_recording.md) — raw sensor bags and measured G1 positions for later estimator comparison; recording not started
 - [BENCHMARKING — Shutdown lifecycle and crash qualification](plans/BENCHMARKING_shutdown_lifecycle.md) — remaining shutdown qualification and dependency investigations
+  - [Readiness-gate cancellation](plans/BENCHMARKING_readiness_gate_cancellation.md) — explicit interrupt outcome, guaranteed cleanup and guarded downstream startup; Agent A
+  - [Gazebo early-stop investigation](plans/BENCHMARKING_gazebo_early_stop.md) — separate server/GUI diagnosis, maintained dependency patches where needed and native stop proof; Agent B
 - [BENCHMARKING — Live configurator sweeps](plans/BENCHMARKING_live_configurator_sweeps.md) — blocked on live process ownership and cleanup; follows environment qualification
 - [Distributed localization contract](target_localization/distributed_deployment.md) — packages, host roles, health, and mission pause/resume
 - [PHYSICAL — Intel–Thor deployment and transport qualification](plans/PHYSICAL_intel_thor_deployment.md) — robot-side installation, GPU offload, Ethernet measurements, and failure handling
@@ -159,11 +171,18 @@ Dated handoff snapshots live in [plans/handoffs/](plans/handoffs/README.md).
 Only genuinely open work belongs here. Completed implementation plans are
 retired once their durable contract and evidence have canonical homes.
 
-## Rejected or deferred approaches
+## Future work
 
-These pages preserve negative results, unselected proposals, and the evidence
-required before an approach is selected or retried.
-They are not supported implementations or automatic backlog commitments.
+[Future-work notes](future_work/README.md) preserve ideas and studies without a
+near-term execution commitment or an agreed implementation plan.
+
+- [Depth-source comparison](future_work/depth_source_comparison.md) — compare the aligned depth frame, Depth Anything and an undecided mixed method; reference checks, scenes, metrics and cutoff questions remain preliminary
+
+## Approach investigations and rejected options
+
+These pages preserve existing approach investigations, negative results and
+conditions for reconsidering previously evaluated options. New unscheduled
+ideas belong in future work; these records are not implementation commitments.
 
 - [Segmentation candidates](do_not_try_again/segmentation.md)
 - [Foreground-isolation candidates](do_not_try_again/foreground_isolation.md)

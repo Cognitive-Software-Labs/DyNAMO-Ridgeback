@@ -16,7 +16,12 @@ verification procedure that applies to all of them is owned by
 | `clearpath_control_switch_timeout.patch` | `src/clearpath_common`, on top of the UST-10LX patch | [Below](#controller-switch-timeout-patch) | |
 | `urg_node_reconnect_recovery.patch` | `src/urg_node` | Closes the failed socket and ignores SIGPIPE so the driver reconnects after a reset session | A Hokuyo stays locked out until the sensor service restarts; see [troubleshooting](../troubleshooting.md#hokuyo-drivers-stuck-reconnecting) |
 | `gz_sim_sensors_shutdown.patch` | `src/gz-sim` | [Below](#gazebo-sensors-shutdown-patch) | |
+| `gz_sim_process_signal_startup.patch` | `src/gz-sim`, after the Sensors patch | [Startup termination intent](gazebo_startup_shutdown.md) | A completed process stop can be overwritten by later server/runner startup |
+| `gz_sim_scene_state_shutdown.patch` | `src/gz-sim`, after the process-signal patch | [Provider callback ownership](gazebo_startup_shutdown.md#provider-callback-ownership) | An initial-state callback can wait while its condition variable and owner are destroyed |
 | `ros_gz_bridge_shutdown.patch` | `src/ros_gz` | [Below](#ros_gz-shutdown-patch) | |
+| `ros_gz_scene_state.patch` | `src/ros_gz`, on top of the shutdown patch | [Below](#ros_gz-scene-state-patch) | |
+| `ros_gz_sim_handler_lifetime.patch` | `src/ros_gz`, after the scene-state patch | [Below](#ros_gz-simulation-handler-lifetime-patch) | Gazebo retains its ROS node and crashes during middleware unload |
+| `ros_gz_sim_initialization_shutdown.patch` | `src/ros_gz`, after the handler-lifetime patch | [Initializer ownership](gazebo_startup_shutdown.md#ros-initializer-ownership) | Detached initialization can outlive its interfaces or ROS context |
 | `rviz_shutdown.patch` | `src/rviz` | [Below](#rviz-shutdown-ownership-patch) | |
 
 ## Gazebo Sensors shutdown patch
@@ -165,7 +170,7 @@ preserved overlay and evidence until the rollback is accepted.
 The Gazebo profile also imports ros_gz **1.0.24**, upstream tag `1.0.24`, commit
 `5912bfe7976a79d2cc9f373b2d40a8a3a3e33da2`, matching the installed
 `ros-jazzy-ros-gz-*` 1.0.24 binaries. It is a partial overlay: only
-`ros_gz_bridge` and `ros_gz_image` are built; every other ros_gz package keeps
+`ros_gz_bridge`, `ros_gz_image`, and `ros_gz_sim` are built; every other ros_gz package keeps
 resolving to `/opt/ros/jazzy`.
 
 ### Defect
@@ -255,6 +260,162 @@ To roll back without discarding work, stop only owned launches, move
 named location outside the workspace, restore this change's manifest, mapping,
 ignore, and documentation edits as one reviewed set, rebuild, and start a fresh
 shell. Do not reset a dirty nested checkout.
+
+## ros_gz scene-state patch
+
+`patches/ros_gz_scene_state.patch` is stacked after the bridge/image shutdown
+patch at the same ros_gz 1.0.24 pin. It adds `ros_gz_sim` to `BUILD_ONLY`; all
+other package exclusions stay managed by the checker. When migrating an existing
+checkout, verify that `ros_gz_sim/COLCON_IGNORE` is an empty, untracked regular
+file, remove only that marker, then run `tools/check_dependencies --apply
+--profile all`. The checker deliberately does not delete markers for newly kept
+packages.
+
+### State ownership and reset completion
+
+Upstream treats every `scene/info` message as a reset, although SceneBroadcaster
+also emits it for scene additions. Its canonical-link initializer overwrites
+`WorldPose`, `WorldLinearVelocity`, and `WorldAngularVelocity` with defaults in
+the mirrored ECM, then writes them to the server with `control/state`. Physics
+may leave those reporting fields unchanged on a stationary link until the next
+motion. A nonzero canonical-link offset also makes an identity world-link pose
+an incorrect model pose.
+
+The patch registers an in-memory Gazebo system before the first server update.
+Its PreUpdate requests only missing canonical-link world fields in the server
+ECM, using the current pose hierarchy for position and unavailable velocities
+until Physics supplies them. Its Update runs after Physics and marks finite
+fields available before SceneBroadcaster reads them. It explicitly marks the
+first world-field snapshot changed, because Physics may otherwise mark an
+already-correct seeded pose unchanged and omit it from the reset delta. Both state services share
+the guarded conversion and return an operation failure while fields are
+unavailable. Existing pose and velocity fields are never replayed from the cache.
+All component creation occurs on the simulation thread; mirrored ECM reads and
+updates retain `state_sync_mutex_`, with no initializer future or blocking
+transport request under that lock.
+
+A server-owned reset generation is serialized with world state. Reset increments
+the generation; the next PreUpdate reseeds from the reset pose hierarchy and
+the zero velocities established by Physics reset, then publishes the generation
+along with that state,
+including while paused. `ResetSimulation` records the prior generation before
+sending the request and waits for a newer generation in the mirrored ECM.
+Ordinary scene additions cannot complete that wait. Supported scopes remain
+DEFAULT and ALL; unsupported scopes and failed requests do not start a reset
+wait. This does not redesign `SetEntityState`'s persistent velocity commands.
+
+Official upstream [Jazzy PR #1007](https://github.com/gazebosim/ros_gz/pull/1007),
+commit `c895cafe4436662109860b4fbc58bbfca53e83bd`, fixes ECM locking but retains
+the destructive initializer. [PR #950](https://github.com/gazebosim/ros_gz/pull/950)
+is a draft reset change requiring a separate Gazebo backend fix. Neither is a
+complete compatible correction for this defect; this patch is local.
+
+### Build and verify loading
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+export ROS_LOG_DIR="$PWD/artifacts/gz-scene-state/ros"
+mkdir -p "$ROS_LOG_DIR"
+tools/check_dependencies --profile all
+CMAKE_BUILD_PARALLEL_LEVEL=4 tools/gpu-run colcon build --symlink-install \
+  --base-paths src --packages-select ros_gz_sim --allow-overriding ros_gz_sim \
+  --cmake-args -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+```
+
+Use a fresh sourced shell for tests and live launches, an available isolated ROS
+domain at most 232, a unique `GZ_PARTITION`, and the packaged CycloneDDS profile.
+Run `tools/gpu-run colcon test --packages-select ros_gz_sim` and inspect
+`colcon test-result --verbose`. The patch contains a deterministic real-proxy
+regression, real-component initialization tests, and a native-pose launch test
+with offset canonical links, additions/deletions, and running/paused resets.
+
+Package lookup alone does not prove loading. Record `ros2 pkg prefix ros_gz_sim`,
+the executable, `/proc/<owned-gzserver-pid>/maps`, and SHA-256 of
+`libgzserver_component.so`. It must load from `install/ros_gz_sim` or its linked
+`build/ros_gz_sim` object. Also verify the existing bridge/image libraries and
+Gazebo Sensors plugin still load from their overlays, using the checks above.
+Keep raw poses, timestamps, native sample ages, exact commands, source/patch
+hashes, and dirty-tree inputs under a new `artifacts/benchmarks/` directory.
+
+### Roll back only the scene-state overlay
+
+Stop only owned launches. If the simulation-handler lifetime patch below is
+present, reverse that later patch first. Preserve the complete nested diff and this patch,
+then reverse only `ros_gz_scene_state.patch` after `git apply -R --check`.
+Remove intent-to-add index entries only for the new files removed by that
+reverse operation; preserve the pre-existing bridge/image diff. Restore the
+checker to the earlier one-patch mapping and `BUILD_ONLY` value
+`ros_gz_bridge ros_gz_image`, then let `--apply` recreate the empty
+`ros_gz_sim/COLCON_IGNORE`. Do not reset or remove the dependency checkout.
+
+Move only this task's `build/ros_gz_sim` and `install/ros_gz_sim` aside, rebuild
+workspace setup using the restored dependency configuration, and start a fresh
+shell. Verify the server executable and loaded component resolve to packaged
+`/opt/ros/jazzy`, while bridge/image and Sensors shutdown fixes still resolve to
+their intended overlays. Prove reverse/reapply and exact-diff behavior in a
+clean full disposable checkout before changing the live installation.
+
+## ros_gz simulation-handler lifetime patch
+
+`patches/ros_gz_sim_handler_lifetime.patch` is the third patch on the same
+ros_gz 1.0.24 pin, after the bridge/image shutdown and scene-state patches.
+The manifests and partial-overlay package selection are unchanged.
+
+### Defect and correction
+
+`GzSimulationInterfaces` stores derived service and action handlers as
+`std::unique_ptr<HandlerBase>`. Upstream `HandlerBase` has no virtual destructor,
+so deleting a derived handler through that pointer has undefined behavior.
+In the reproduced shutdown, the base destructor ran but
+`SimulateSteps::~SimulateSteps` and its derived members were skipped. Its action
+server retained the native RCL node after the outer C++ node was released.
+ROS context shutdown alone did not release it: DDS communication threads
+remained alive when the process unloaded its middleware library.
+
+The patch gives `HandlerBase` a virtual destructor and marks the existing
+`SimulateSteps` destructor as an override. Clearing the interface list now
+destroys the action server and its worker future before releasing the base
+class's node/proxy references. This changes handler destruction; the simulation
+update, state reporting, sensor and estimator implementations are unchanged.
+It does not establish safe direct provider destruction with outstanding
+blocking requests; that separate gap remains in the
+[shutdown plan](../plans/BENCHMARKING_shutdown_lifecycle.md).
+
+### Build and verification
+
+Apply with the normal dependency checker, then rebuild `ros_gz_sim` using the
+[scene-state build command](#build-and-verify-loading). Keep `--base-paths src`
+when the workspace contains retained build or dependency snapshots in artifacts.
+
+The patch's `test_handler_lifetime` checks the virtual-destructor contract and
+creates the real `SimulateSteps` action handler with isolated transport replies.
+It deletes the handler through the production base-pointer type and requires
+its native RCL node handle to expire. The leak regression runs in a subprocess
+so a failure cannot race the test runner's process-global middleware teardown.
+
+```bash
+ROS_DOMAIN_ID=96 GZ_PARTITION=handler_lifetime_regression \
+  tools/gpu-run ctest --test-dir build/ros_gz_sim --output-on-failure \
+  -R '^test_handler_lifetime$'
+```
+
+Also run the real scene/interface regressions and public benchmark completion
+and active cancellation with the lab workload. Verify loaded component paths
+and hashes as above, successful target/background absence checks, native server
+and RViz exits, escalation and owned-process absence. Preserve a failing
+baseline and the patch/build identity; a successful unit test alone does not
+qualify the live workflow.
+
+### Roll back only the handler patch
+
+Stop owned runs and preserve the complete nested diff. Reverse only
+`ros_gz_sim_handler_lifetime.patch` after `git apply -R --check`, and remove the
+intent-to-add entry for its deleted test file. Restore the checker's preceding
+two-patch ros_gz list, keeping the bridge/image and scene-state patches and the
+same `BUILD_ONLY` selection. Verify the exact remaining diff, rebuild
+`ros_gz_sim`, and use a fresh sourced shell. Prove reverse/reapply in a
+disposable checkout before changing the live installation.
 
 ## RViz shutdown ownership patch
 
@@ -446,6 +607,7 @@ from the workspace root), and restore this change's documentation edits.
 
 ## Archived evidence
 
+- [Gazebo canonical-link state after scene additions and incomplete lifecycle acceptance](../../archive/engineering/2026-11-02-gazebo-scene-state.md)
 - [UST-10LX Gazebo LiDAR parity and Isaac noise measurement](../../archive/engineering/2026-10-25-gazebo-ust10lx-lidar.md)
 - [Gazebo Sensors shutdown races and qualification](../../archive/engineering/2026-10-18-gazebo-sensors-shutdown.md)
 - [ros_gz bridge ownership cycles and image_bridge teardown](../../archive/engineering/2026-10-22-ros-gz-bridge-shutdown.md)

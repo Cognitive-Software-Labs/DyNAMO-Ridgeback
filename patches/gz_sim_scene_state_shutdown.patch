@@ -1,0 +1,458 @@
+diff --git a/src/systems/scene_broadcaster/SceneBroadcaster.cc b/src/systems/scene_broadcaster/SceneBroadcaster.cc
+index 0d7f2d27f..4869b264b 100644
+--- a/src/systems/scene_broadcaster/SceneBroadcaster.cc
++++ b/src/systems/scene_broadcaster/SceneBroadcaster.cc
+@@ -42,10 +42,15 @@
+ #include <algorithm>
+ #include <chrono>
+ #include <condition_variable>
++#include <cstddef>
++#include <functional>
+ #include <map>
++#include <memory>
++#include <mutex>
+ #include <string>
+ #include <unordered_map>
+ #include <unordered_set>
++#include <utility>
+
+ #include <gz/common/Profiler.hh>
+ #include <gz/math/graph/Graph.hh>
+@@ -101,6 +106,68 @@ using namespace systems;
+ // Private data class.
+ class gz::sim::systems::SceneBroadcasterPrivate
+ {
++  // Transport may copy an in-process handler before it is unadvertised. Keep
++  // admission and active-callback ownership separate from the provider object.
++  private: class SceneServiceCallbackGate :
++      public std::enable_shared_from_this<SceneServiceCallbackGate>
++  {
++    public: class Lease
++    {
++      public: Lease() = default;
++      public: Lease(Lease &&) = default;
++      public: Lease(const Lease &) = delete;
++      public: Lease &operator=(const Lease &) = delete;
++      public: Lease &operator=(Lease &&) = delete;
++      public: ~Lease()
++      {
++        if (this->gate)
++          this->gate->Leave();
++      }
++      public: explicit operator bool() const {return this->gate != nullptr;}
++      private: friend class SceneServiceCallbackGate;
++      private: explicit Lease(std::shared_ptr<SceneServiceCallbackGate> _gate)
++          : gate(std::move(_gate)) {}
++      private: std::shared_ptr<SceneServiceCallbackGate> gate;
++    };
++
++    public: Lease TryEnter()
++    {
++      auto self = this->shared_from_this();
++      std::lock_guard<std::mutex> lock(this->mutex);
++      if (!this->accepting)
++        return Lease{};
++      ++this->active;
++      return Lease(std::move(self));
++    }
++
++    public: void Close()
++    {
++      std::lock_guard<std::mutex> lock(this->mutex);
++      this->accepting = false;
++    }
++
++    public: void Wait()
++    {
++      std::unique_lock<std::mutex> lock(this->mutex);
++      this->idle.wait(lock, [&] {return this->active == 0;});
++    }
++
++    private: void Leave()
++    {
++      std::lock_guard<std::mutex> lock(this->mutex);
++      --this->active;
++      this->idle.notify_all();
++    }
++
++    private: std::mutex mutex;
++    private: std::condition_variable idle;
++    private: bool accepting{true};
++    private: std::size_t active{0};
++  };
++
++  /// \brief Release pending state callbacks while their state is still alive.
++  public: ~SceneBroadcasterPrivate();
++
+   /// \brief Type alias for the graph used to represent the scene graph.
+   public: using SceneGraphType = math::graph::DirectedGraph<
+           std::shared_ptr<google::protobuf::Message>, bool>;
+@@ -211,6 +278,10 @@ class gz::sim::systems::SceneBroadcasterPrivate
+   public: void PoseUpdate(const UpdateInfo &_info,
+     const EntityComponentManager &_manager);
+
++  /// \brief Shared admission state retained by copied transport callbacks.
++  public: std::shared_ptr<SceneServiceCallbackGate> serviceCallbacks =
++      std::make_shared<SceneServiceCallbackGate>();
++
+   /// \brief Transport node.
+   public: std::unique_ptr<transport::Node> node{nullptr};
+
+@@ -257,6 +328,9 @@ class gz::sim::systems::SceneBroadcasterPrivate
+   /// \brief Used to coordinate the state service response.
+   public: std::condition_variable stateCv;
+
++  /// \brief Destructor-only cancellation, protected by stateMutex.
++  public: bool shuttingDown{false};
++
+   /// \brief Filled on demand for the state service.
+   public: msgs::SerializedStepMap stepMsg;
+
+@@ -303,6 +377,21 @@ class gz::sim::systems::SceneBroadcasterPrivate
+ };
+
+
++//////////////////////////////////////////////////
++SceneBroadcasterPrivate::~SceneBroadcasterPrivate()
++{
++  this->serviceCallbacks->Close();
++  {
++    std::lock_guard<std::mutex> lock(this->stateMutex);
++    this->shuttingDown = true;
++  }
++  this->stateCv.notify_all();
++  // Unadvertising does not drain handler copies already held by local clients.
++  // No admission/state lock is held while the node or active callbacks finish.
++  this->node.reset();
++  this->serviceCallbacks->Wait();
++}
++
+ //////////////////////////////////////////////////
+ SceneBroadcaster::SceneBroadcaster()
+   : System(), dataPtr(std::make_unique<SceneBroadcasterPrivate>())
+@@ -648,8 +737,13 @@ void SceneBroadcasterPrivate::SetupTransport(const std::string &_worldName)
+   // Scene info service
+   std::string infoService{"scene/info"};
+
+-  this->node->Advertise(infoService, &SceneBroadcasterPrivate::SceneInfoService,
+-      this);
++  auto callbacks = this->serviceCallbacks;
++  std::function<bool(msgs::Scene &)> infoCallback = [this, callbacks](auto &_res)
++  {
++    auto lease = callbacks->TryEnter();
++    return lease && this->SceneInfoService(_res);
++  };
++  this->node->Advertise(infoService, infoCallback);
+
+   gzmsg << "Serving scene information on [" << opts.NameSpace() << "/"
+          << infoService << "]" << std::endl;
+@@ -657,8 +751,13 @@ void SceneBroadcasterPrivate::SetupTransport(const std::string &_worldName)
+   // Scene graph service
+   std::string graphService{"scene/graph"};
+
+-  this->node->Advertise(graphService,
+-      &SceneBroadcasterPrivate::SceneGraphService, this);
++  std::function<bool(msgs::StringMsg &)> graphCallback =
++      [this, callbacks](auto &_res)
++  {
++    auto lease = callbacks->TryEnter();
++    return lease && this->SceneGraphService(_res);
++  };
++  this->node->Advertise(graphService, graphCallback);
+
+   gzmsg << "Serving graph information on [" << opts.NameSpace() << "/"
+          << graphService << "]" << std::endl;
+@@ -668,8 +767,13 @@ void SceneBroadcasterPrivate::SetupTransport(const std::string &_worldName)
+   // version (state_async)
+   std::string stateService{"state"};
+
+-  this->node->Advertise(stateService, &SceneBroadcasterPrivate::StateService,
+-      this);
++  std::function<bool(msgs::SerializedStepMap &)> stateCallback =
++      [this, callbacks](auto &_res)
++  {
++    auto lease = callbacks->TryEnter();
++    return lease && this->StateService(_res);
++  };
++  this->node->Advertise(stateService, stateCallback);
+
+   gzmsg << "Serving full state on [" << opts.NameSpace() << "/"
+          << stateService << "]" << std::endl;
+@@ -677,8 +781,14 @@ void SceneBroadcasterPrivate::SetupTransport(const std::string &_worldName)
+   // Async State service
+   std::string stateAsyncService{"state_async"};
+
+-  this->node->Advertise(stateAsyncService,
+-      &SceneBroadcasterPrivate::StateAsyncService, this);
++  std::function<void(const msgs::StringMsg &)> asyncStateCallback =
++      [this, callbacks](const auto &_req)
++  {
++    auto lease = callbacks->TryEnter();
++    if (lease)
++      this->StateAsyncService(_req);
++  };
++  this->node->Advertise(stateAsyncService, asyncStateCallback);
+
+   gzmsg << "Serving full state (async) on [" << opts.NameSpace() << "/"
+          << stateAsyncService << "]" << std::endl;
+@@ -756,6 +866,8 @@ void SceneBroadcasterPrivate::StateAsyncService(
+     const msgs::StringMsg &_req)
+ {
+   std::unique_lock<std::mutex> lock(this->stateMutex);
++  if (this->shuttingDown)
++    return;
+   this->stateServiceRequest = true;
+   this->stateRequests.insert(_req.data());
+ }
+@@ -769,12 +881,18 @@ bool SceneBroadcasterPrivate::StateService(
+   // Lock and wait for an iteration to be run and fill the state
+   std::unique_lock<std::mutex> lock(this->stateMutex);
+
++  if (this->shuttingDown)
++    return false;
+   this->stateServiceRequest = true;
+   auto success = this->stateCv.wait_for(lock, 5s, [&]
+   {
+-    return this->stepMsg.has_state() && !this->stateServiceRequest;
++    return this->shuttingDown ||
++        (this->stepMsg.has_state() && !this->stateServiceRequest);
+   });
+
++  if (this->shuttingDown)
++    return false;
++
+   if (success)
+     _res.CopyFrom(this->stepMsg);
+   else
+diff --git a/test/integration/scene_broadcaster_system.cc b/test/integration/scene_broadcaster_system.cc
+index 41508e946..3e6474278 100644
+--- a/test/integration/scene_broadcaster_system.cc
++++ b/test/integration/scene_broadcaster_system.cc
+@@ -39,6 +39,8 @@
+ #pragma warning(pop)
+ #endif
+
++#include <chrono>
++#include <future>
+ #include <thread>
+
+ #include <gz/common/Console.hh>
+@@ -47,6 +49,7 @@
+ #include "gz/sim/components/Name.hh"
+ #include "gz/sim/components/Pose.hh"
+ #include <gz/transport/Node.hh>
++#include <gz/transport/NodeShared.hh>
+ #include <gz/utils/ExtraTestMacros.hh>
+
+ #include "gz/sim/Server.hh"
+@@ -541,6 +544,13 @@ TEST_P(SceneBroadcasterTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(State))
+ /////////////////////////////////////////////////
+ TEST_P(SceneBroadcasterTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(StateStatic))
+ {
++  const auto fullTime = [](const msgs::Time &_time)
++  {
++    return std::chrono::seconds(_time.sec()) +
++        std::chrono::nanoseconds(_time.nsec());
++  };
++  const auto zeroTime = std::chrono::nanoseconds::zero();
++
+   // Start server
+   sim::ServerConfig serverConfig;
+   serverConfig.SetSdfFile(std::string(PROJECT_SOURCE_PATH) +
+@@ -565,8 +575,8 @@ TEST_P(SceneBroadcasterTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(StateStatic))
+     EXPECT_LT(1u, _msg.stats().iterations());
+     EXPECT_EQ(0, _msg.stats().step_size().sec());
+     EXPECT_EQ(1000000, _msg.stats().step_size().nsec());
+-    EXPECT_LT(0, _msg.stats().sim_time().nsec());
+-    EXPECT_LT(0, _msg.stats().real_time().nsec());
++    EXPECT_LT(zeroTime, fullTime(_msg.stats().sim_time()));
++    EXPECT_LT(zeroTime, fullTime(_msg.stats().real_time()));
+
+     // State
+     ASSERT_TRUE(_msg.has_state());
+@@ -583,10 +593,10 @@ TEST_P(SceneBroadcasterTest, GZ_UTILS_TEST_DISABLED_ON_WIN32(StateStatic))
+     EXPECT_LT(stepMsg.stats().iterations(), _msg.stats().iterations());
+     EXPECT_EQ(0, _msg.stats().step_size().sec());
+     EXPECT_EQ(1000000, _msg.stats().step_size().nsec());
+-    EXPECT_LT(stepMsg.stats().sim_time().nsec(),
+-        _msg.stats().sim_time().nsec());
+-    EXPECT_LT(stepMsg.stats().real_time().nsec(),
+-        _msg.stats().real_time().nsec());
++    EXPECT_LT(fullTime(stepMsg.stats().sim_time()),
++        fullTime(_msg.stats().sim_time()));
++    EXPECT_LT(fullTime(stepMsg.stats().real_time()),
++        fullTime(_msg.stats().real_time()));
+
+     // State
+     ASSERT_TRUE(_msg.has_state());
+@@ -1099,6 +1109,170 @@ TEST_P(SceneBroadcasterTest,
+   EXPECT_EQ(1, count);
+ }
+
++// Exercise the real callback/destructor synchronization without an exported
++// runtime hook, following the Sensors shutdown tests' direct-source seam.
++#include "../../src/systems/scene_broadcaster/SceneBroadcaster.cc"
++
++namespace
++{
++using StateRequestResult = std::pair<bool, bool>;
++
++bool WaitForPendingState(
++    sim::systems::SceneBroadcasterPrivate &_data,
++    std::future<StateRequestResult> &_request)
++{
++  while (true)
++  {
++    {
++      // Seeing the flag while owning this mutex proves StateService has
++      // released it in wait_for, rather than merely starting a client thread.
++      std::lock_guard<std::mutex> lock(_data.stateMutex);
++      if (_data.stateServiceRequest)
++        return _request.wait_for(std::chrono::seconds(0)) ==
++            std::future_status::timeout;
++    }
++    if (_request.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
++      return false;
++    std::this_thread::yield();
++  }
++}
++}
++
++TEST_P(SceneBroadcasterTest,
++    GZ_UTILS_TEST_DISABLED_ON_WIN32(PendingStateRequestStopsBeforeMembersDie))
++{
++  using namespace std::chrono_literals;
++  auto provider = std::make_unique<sim::systems::SceneBroadcasterPrivate>();
++  provider->SetupTransport("state_shutdown");
++  transport::Node client;
++  std::chrono::steady_clock::time_point requestStarted;
++  auto request = std::async(std::launch::async, [&]
++  {
++    msgs::SerializedStepMap reply;
++    bool result = false;
++    // Origin precedes the actual callback: an unmodified five-second wait
++    // cannot accidentally satisfy the teardown-before-existing-deadline check.
++    requestStarted = std::chrono::steady_clock::now();
++    bool executed = client.Request("/world/state_shutdown/state", 5000,
++        reply, result);
++    return StateRequestResult{executed, result};
++  });
++  ASSERT_TRUE(WaitForPendingState(*provider, request));
++
++  testing::internal::CaptureStderr();
++  provider.reset();
++  const auto destroyed = std::chrono::steady_clock::now();
++  const auto response = request.get();
++  const auto errors = testing::internal::GetCapturedStderr();
++
++  EXPECT_TRUE(response.first);
++  EXPECT_FALSE(response.second);
++  EXPECT_LT(destroyed, requestStarted + 5s);
++  EXPECT_EQ(std::string::npos, errors.find("Timed out waiting for state"));
++}
++
++TEST_P(SceneBroadcasterTest,
++    GZ_UTILS_TEST_DISABLED_ON_WIN32(LiveStateRequestRetainsTimeoutFailure))
++{
++  auto provider = std::make_unique<sim::systems::SceneBroadcasterPrivate>();
++  provider->SetupTransport("state_live_timeout");
++  transport::Node client;
++  msgs::SerializedStepMap reply;
++  bool result = true;
++  testing::internal::CaptureStderr();
++  bool executed = client.Request("/world/state_live_timeout/state", 5000,
++      reply, result);
++  const auto errors = testing::internal::GetCapturedStderr();
++  EXPECT_TRUE(executed);
++  EXPECT_FALSE(result);
++  EXPECT_NE(std::string::npos, errors.find("Timed out waiting for state"));
++}
++
++TEST_P(SceneBroadcasterTest,
++    GZ_UTILS_TEST_DISABLED_ON_WIN32(CopiedServiceHandlersRejectDestroyedProvider))
++{
++  auto provider = std::make_unique<sim::systems::SceneBroadcasterPrivate>();
++  provider->SetupTransport("state_late_handler");
++  auto *shared = transport::NodeShared::Instance();
++  const auto partition = provider->node->Options().Partition();
++  const auto ns = provider->node->Options().NameSpace();
++  auto copyHandler = [&](const std::string &_topic,
++      const transport::ProtoMsg &_req, const transport::ProtoMsg &_rep)
++  {
++    std::string qualified;
++    EXPECT_TRUE(transport::TopicUtils::FullyQualifiedName(
++        partition, ns, _topic, qualified));
++    transport::IRepHandlerPtr handler;
++    std::lock_guard<std::recursive_mutex> lock(shared->mutex);
++    EXPECT_TRUE(shared->repliers.FirstHandler(qualified, _req.GetTypeName(),
++        _rep.GetTypeName(), handler));
++    return handler;
++  };
++  msgs::Empty empty;
++  msgs::Scene scene;
++  msgs::StringMsg text;
++  msgs::SerializedStepMap state;
++  auto info = copyHandler("scene/info", empty, scene);
++  auto graph = copyHandler("scene/graph", empty, text);
++  auto sync = copyHandler("state", empty, state);
++  auto async = copyHandler("state_async", text, empty);
++  ASSERT_TRUE(info);
++  ASSERT_TRUE(graph);
++  ASSERT_TRUE(sync);
++  ASSERT_TRUE(async);
++
++  // These are the real advertised handler copies, retained but never entered.
++  provider->node.reset();
++  {
++    std::string qualified;
++    ASSERT_TRUE(transport::TopicUtils::FullyQualifiedName(
++        partition, ns, "state", qualified));
++    transport::IRepHandlerPtr removed;
++    std::lock_guard<std::recursive_mutex> lock(shared->mutex);
++    EXPECT_FALSE(shared->repliers.FirstHandler(qualified,
++        empty.GetTypeName(), state.GetTypeName(), removed));
++  }
++  provider.reset();
++  testing::internal::CaptureStderr();
++  EXPECT_FALSE(info->RunLocalCallback(empty, scene));
++  EXPECT_FALSE(graph->RunLocalCallback(empty, text));
++  EXPECT_FALSE(sync->RunLocalCallback(empty, state));
++  // Transport's void callback adapter returns true even when the closed
++  // provider declines the notification; it must not dereference its owner.
++  EXPECT_TRUE(async->RunLocalCallback(text, empty));
++  const auto errors = testing::internal::GetCapturedStderr();
++  EXPECT_EQ(std::string::npos, errors.find("Timed out waiting for state"));
++}
++
++TEST_P(SceneBroadcasterTest,
++    GZ_UTILS_TEST_DISABLED_ON_WIN32(ApiStopAndRunRetainsStateService))
++{
++  using namespace std::chrono_literals;
++  sim::ServerConfig config;
++  config.SetSdfFile(std::string(PROJECT_SOURCE_PATH) + "/test/worlds/empty.sdf");
++  sim::Server server(config);
++  ASSERT_TRUE(server.RunOnce(true));
++  transport::Node client;
++  for (int cycle = 0; cycle < 2; ++cycle)
++  {
++    server.Stop();
++    msgs::SerializedStepMap reply;
++    auto request = std::async(std::launch::async, [&]
++    {
++      bool result = false;
++      bool executed = client.Request("/world/empty/state", 5000, reply, result);
++      return StateRequestResult{executed, result};
++    });
++    // Step the restarted server until this actual request is answered.
++    while (request.wait_for(0s) != std::future_status::ready)
++      ASSERT_TRUE(server.Run(true, 1, false));
++    const auto response = request.get();
++    EXPECT_TRUE(response.first);
++    EXPECT_TRUE(response.second);
++    EXPECT_TRUE(reply.has_state());
++  }
++}
++
+ // Run multiple times
+ INSTANTIATE_TEST_SUITE_P(ServerRepeat, SceneBroadcasterTest,
+     ::testing::Range(1, 2));

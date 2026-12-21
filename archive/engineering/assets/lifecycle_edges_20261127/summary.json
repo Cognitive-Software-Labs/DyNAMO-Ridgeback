@@ -1,0 +1,440 @@
+{
+  "tested_revision": "4314dcaf2008ae76eeb7ae2137e3af225f465964",
+  "workstation_preflight": {
+    "time_utc": "2026-11-27T15:10:18Z",
+    "logical_cpus": 32,
+    "physical_cpus": 16,
+    "load_average": [
+      0.236328125,
+      0.22216796875,
+      0.1904296875
+    ],
+    "cpu_mean_percent": 0.8,
+    "cpu_busy_cores_ge_80": 0,
+    "available_memory_gib": 77.95,
+    "total_memory_gib": 91.96,
+    "swap_used_gib": 2.75,
+    "qualification_lock_available": true,
+    "render_access": true,
+    "processes": [
+      {
+        "pid": 1521365,
+        "user": "stefi",
+        "name": "bash",
+        "cpu_percent": 0.0,
+        "rss_mib": 3.6,
+        "status": "sleeping",
+        "command": "/bin/bash -c python3 - <<'PY'\nimport os,time,json,subprocess,fcntl\nfrom pathlib import Path\nimport psutil\nroot=Path('artifacts/benchmarks/lifecycle_edges_20261127');root.mkdir(exist_ok=False)\nlock=Path('artifacts/benchmarks/.qualification-workstation.lock').open('a')\ntry:\n fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);lock_available=True;fcntl.floc"
+      }
+    ],
+    "ros_domains": [],
+    "gpu": {
+      "exit": 0,
+      "stdout": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 0 %, 0 %, 351 MiB, 97887 MiB, 27, 14.65 W",
+      "stderr": ""
+    },
+    "gpu_compute_apps": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "cases": [
+    {
+      "case": "recovery_after_startup_failure",
+      "excluded": false,
+      "public_exit": 0,
+      "duration_sec": 23.97941862299922,
+      "stop_duration_sec": null,
+      "trigger": null,
+      "operator_interrupted": false,
+      "gate_254": false,
+      "escalations": [],
+      "leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "validation": {
+        "case": "recovery",
+        "label": "recovery_after_startup_failure",
+        "public_exit": 0,
+        "errors": [],
+        "passed": true,
+        "expected_job_failure": false,
+        "duration_sec": 23.97941862299922,
+        "stop_duration_sec": null,
+        "rollback": [
+          {
+            "names": 1,
+            "failures": []
+          },
+          {
+            "names": 46,
+            "failures": []
+          }
+        ],
+        "pending_window": null,
+        "owner_lifecycle": {
+          "started_monotonic": 63421.855991999,
+          "groups": {
+            "benchmark configuration": {
+              "stop_started_monotonic": 63443.793154444,
+              "stop_finished_monotonic": 63443.892566085,
+              "report": {
+                "returncode": 0,
+                "signals": [],
+                "sigint_attempted_pids": [],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            },
+            "benchmark environment": {
+              "stop_started_monotonic": 63443.89256872,
+              "stop_finished_monotonic": 63445.312595405,
+              "report": {
+                "returncode": 0,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1534616,
+                  1534631,
+                  1534632,
+                  1534633,
+                  1534652,
+                  1534653,
+                  1534829,
+                  1534831,
+                  1534832,
+                  1534833,
+                  1534834,
+                  1534835,
+                  1534836,
+                  1534837,
+                  1534838,
+                  1534839,
+                  1534840,
+                  1534841,
+                  1534842,
+                  1534843,
+                  1534951,
+                  1534952,
+                  1534962,
+                  1534964
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            }
+          },
+          "environment_pid": 1534616,
+          "configuration_pid": 1534617,
+          "returncode": 0,
+          "operator_interrupted": false,
+          "finished_monotonic": 63445.31261456
+        }
+      }
+    },
+    {
+      "case": "startup_cancel_1",
+      "excluded": true,
+      "public_exit": 1,
+      "duration_sec": 9.277781043005234,
+      "stop_duration_sec": 8.221754426995176,
+      "trigger": {
+        "capture_started": false,
+        "kind": "startup_backend_started",
+        "pid": 1530040,
+        "scene_operation_started": false,
+        "time": 63221.109536306
+      },
+      "operator_interrupted": false,
+      "gate_254": true,
+      "escalations": [
+        "[benchmark_supervisor-1] [ERROR] [target_detector_node-6]: process[target_detector_node-6] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'",
+        "[benchmark_supervisor-1] [ERROR] [gzserver-1]: process[gzserver-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'"
+      ],
+      "leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "validation": {
+        "case": "startup_cancel",
+        "label": "startup_cancel_1",
+        "public_exit": 1,
+        "errors": [
+          "launch_escalation",
+          "public_exit"
+        ],
+        "passed": false,
+        "expected_job_failure": false,
+        "duration_sec": 9.277781043005234,
+        "stop_duration_sec": 8.221754426995176,
+        "rollback": [],
+        "pending_window": null,
+        "owner_lifecycle": {
+          "started_monotonic": 63220.579693191,
+          "groups": {
+            "benchmark configuration": {
+              "stop_started_monotonic": 63221.138130503,
+              "stop_finished_monotonic": 63221.771750878,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1530024,
+                  1530032,
+                  1530035
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            },
+            "benchmark environment": {
+              "stop_started_monotonic": 63221.77176813,
+              "stop_finished_monotonic": 63229.186735087,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1530023,
+                  1530040,
+                  1530041,
+                  1530042,
+                  1530049,
+                  1530050,
+                  1530227
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            }
+          },
+          "environment_pid": 1530023,
+          "configuration_pid": 1530024,
+          "returncode": 1,
+          "operator_interrupted": false,
+          "finished_monotonic": 63229.186764702
+        }
+      }
+    },
+    {
+      "case": "startup_cancel_2",
+      "excluded": false,
+      "public_exit": 1,
+      "duration_sec": 7.6719416589985485,
+      "stop_duration_sec": 6.869911476002017,
+      "trigger": {
+        "capture_started": false,
+        "kind": "startup_backend_started",
+        "pid": 1531569,
+        "scene_operation_started": false,
+        "time": 63289.510025478
+      },
+      "operator_interrupted": true,
+      "gate_254": true,
+      "escalations": [
+        "[benchmark_supervisor-1] [ERROR] [gazebo_gui-2]: process[gazebo_gui-2] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'",
+        "[benchmark_supervisor-1] [ERROR] [gzserver-1]: process[gzserver-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'"
+      ],
+      "leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "validation": {
+        "case": "startup_cancel",
+        "label": "startup_cancel_2",
+        "public_exit": 1,
+        "errors": [
+          "launch_escalation",
+          "public_exit"
+        ],
+        "passed": false,
+        "expected_job_failure": false,
+        "duration_sec": 7.6719416589985485,
+        "stop_duration_sec": 6.869911476002017,
+        "rollback": [],
+        "pending_window": null,
+        "owner_lifecycle": {
+          "started_monotonic": 63289.148703667,
+          "groups": {
+            "benchmark configuration": {
+              "stop_started_monotonic": 63289.550292672,
+              "stop_finished_monotonic": 63289.915641081,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1531553,
+                  1531561,
+                  1531564
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            },
+            "benchmark environment": {
+              "stop_started_monotonic": 63289.915662681,
+              "stop_finished_monotonic": 63296.269094477,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1531552,
+                  1531569,
+                  1531570,
+                  1531571,
+                  1531578,
+                  1531579,
+                  1531618,
+                  1531644,
+                  1531697,
+                  1531698
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            }
+          },
+          "environment_pid": 1531552,
+          "configuration_pid": 1531553,
+          "returncode": 1,
+          "operator_interrupted": true,
+          "finished_monotonic": 63296.269131757
+        }
+      }
+    },
+    {
+      "case": "startup_control_no_signal_observer",
+      "excluded": false,
+      "public_exit": 1,
+      "duration_sec": 7.61287929899845,
+      "stop_duration_sec": 6.788299535000988,
+      "trigger": {
+        "capture_started": false,
+        "kind": "startup_backend_started",
+        "pid": 1533445,
+        "scene_operation_started": false,
+        "time": 63376.759510969
+      },
+      "operator_interrupted": true,
+      "gate_254": true,
+      "escalations": [
+        "[benchmark_supervisor-1] [ERROR] [gazebo_gui-2]: process[gazebo_gui-2] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'",
+        "[benchmark_supervisor-1] [ERROR] [gzserver-1]: process[gzserver-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'"
+      ],
+      "leftovers": [],
+      "source_changes": [],
+      "installed_changes": [],
+      "validation": {
+        "case": "startup_cancel",
+        "label": "startup_control_no_signal_observer",
+        "public_exit": 1,
+        "errors": [
+          "launch_escalation",
+          "public_exit"
+        ],
+        "passed": false,
+        "expected_job_failure": false,
+        "duration_sec": 7.61287929899845,
+        "stop_duration_sec": 6.788299535000988,
+        "rollback": [],
+        "pending_window": null,
+        "owner_lifecycle": {
+          "started_monotonic": 63376.394894994,
+          "groups": {
+            "benchmark configuration": {
+              "stop_started_monotonic": 63376.796483258,
+              "stop_finished_monotonic": 63377.145944813,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1533431,
+                  1533438,
+                  1533442
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            },
+            "benchmark environment": {
+              "stop_started_monotonic": 63377.145960502,
+              "stop_finished_monotonic": 63383.494146994,
+              "report": {
+                "returncode": 1,
+                "signals": [
+                  "SIGINT"
+                ],
+                "sigint_attempted_pids": [
+                  1533430,
+                  1533445,
+                  1533446,
+                  1533447,
+                  1533453,
+                  1533454,
+                  1533500,
+                  1533520,
+                  1533574,
+                  1533575
+                ],
+                "recorder_signals": [],
+                "escalated": false,
+                "group_empty": true
+              }
+            }
+          },
+          "environment_pid": 1533430,
+          "configuration_pid": 1533431,
+          "returncode": 1,
+          "operator_interrupted": true,
+          "finished_monotonic": 63383.494173403
+        }
+      }
+    }
+  ],
+  "postflight": {
+    "owned_leftovers": [],
+    "load_average": [
+      1.0263671875,
+      0.90673828125,
+      0.51318359375
+    ],
+    "available_memory_gib": 78.14,
+    "cpu_percent": 1.7,
+    "gpu": {
+      "exit": 0,
+      "stdout": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 0 %, 351 MiB, 97887 MiB",
+      "stderr": ""
+    },
+    "compute_apps": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "held_not_run": [
+    "pending spawn",
+    "pending delete",
+    "repeated interruption",
+    "configuration child failure",
+    "environment child failure",
+    "Isaac single-run edge cases",
+    "Gazebo/Isaac sweep edge cases"
+  ],
+  "scope": "Stop at first unexpected product result; no product changes, no broad cleanup, no ptrace; one invalid probe attempt excluded, two valid startup cancellations failed, one fresh recovery passed"
+}

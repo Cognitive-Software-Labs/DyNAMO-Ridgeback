@@ -44,6 +44,7 @@ repository-local.
 | `namespace` | empty | Empty selects `r100_0001` in simulation and reads `<setup_path>/robot.yaml` on hardware; an explicit value overrides either |
 | `use_sim_time` | `true` / `false` | Simulation clock in simulation, wall time on hardware |
 | `setup_path` | `~/clearpath/` / `/etc/clearpath/` | Directory holding `robot.yaml` and the generated Clearpath files |
+| `front_offset_m` | backend-derived | Reporting origin ahead of `base_link`: `0.465` m for hardware, `0.25` m for Gazebo/Isaac. Match remote compute in external mode; see the [hardware datum](../robot/geometry.md#hardware-distance-reporting-front-datum) |
 | `start_hardware_platform` | `false` | Hardware only: `false` attaches to existing Clearpath services; `true` explicitly includes platform bringup |
 | `autonomous_motion_enabled` | `true` / `false` | Allow frontier goals to command motion; hardware needs an explicit operator opt-in ([hardware safety boundary](architecture.md#hardware-safety-boundary)) |
 | `sim_ready_timeout` | `45`; `300` on Isaac | Seconds the first readiness gate waits for scan and filtered odometry; the local camera gate uses the same bound |
@@ -74,7 +75,7 @@ each backend publishes on these names.
 | `detector` | `owlv2` | Startup-only implementation selector; only `owlv2` is supported |
 | `detection_model` | `google/owlv2-base-patch16-ensemble` | Checkpoint identifier for the selected detector |
 | `target_labels` | `humanoid robot` | Comma-separated detection queries |
-| `detection_threshold` | `0.55` | Confidence floor in `(0, 1]` |
+| `detection_threshold` | `0.30` | Confidence floor in `(0, 1]` |
 | `detector_fps` | `10.0` | Upper bound on detection step starts; every selected measurement row inherits this cadence ([cadence defaults](../target_localization/detection.md#detector-cadence-defaults)) |
 | `detector_debug` | `false` | Log detector cadence, superseded frames, and bounded stage timings |
 | `depth_source` | `stereoscopic` | Aligned depth source for the mask depth rows: `stereoscopic` or `monocular` (Depth-Anything V2; its checkpoint must be cached or downloads enabled) |

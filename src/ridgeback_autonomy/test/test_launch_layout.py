@@ -162,7 +162,7 @@ _DISPATCHER_ARGUMENT_NAMES = {
     },
     'isaac': {
         'setup_path', 'world', 'namespace', 'rtf', 'headless', 'livestream',
-        'odom_noise', 'noise_seed', 'camera', 'sim_mode', 'sensor_hz',
+        'odom_noise', 'noise_seed', 'camera', 'sim_mode', 'renderer', 'anti_aliasing', 'sensor_hz',
         'camera_profile', 'depth_fidelity',
     },
     'hardware': {'setup_path', 'namespace', 'start_platform'},
@@ -207,6 +207,7 @@ def test_simulation_dispatcher_forwards_exact_adapter_arguments(
          {'gz_gui': 'true', 'headless_rendering': 'false'}),
         ('isaac', 'g1_distance_calibration', 'ridgeback_autonomy_isaac',
          {'headless': 'true', 'rtf': '1.0', 'sim_mode': 'realtime',
+          'renderer': 'RealTimePathTracing', 'anti_aliasing': '3',
           'depth_fidelity': 'ideal'}),
     ],
 )
@@ -308,7 +309,8 @@ def _runner_parameters(context, nodes) -> dict:
          {'gz_gui': 'true', 'headless_rendering': 'false'}),
         ('isaac', 'ridgeback_autonomy_isaac', '/isaac_sim',
          {'depth_fidelity': 'ideal', 'headless': 'true', 'rtf': '1.0',
-          'sim_mode': 'realtime'}),
+          'sim_mode': 'realtime', 'renderer': 'RealTimePathTracing',
+          'anti_aliasing': '3'}),
     ],
 )
 def test_benchmark_runner_uses_the_selected_catalog_services_and_public_world(
@@ -355,8 +357,34 @@ def test_single_launch_runner_keeps_public_world_in_both_child_commands(
     assert 'estimators:=pointcloud' in configuration
     assert not any(token.startswith('estimators:=') for token in environment)
     assert 'shutdown_on_complete:=false' in configuration
-    assert supervisor.sigterm_timeout == str(
-        2 * wrapper.PROCESS_GROUP_STOP_BUDGET_SEC + wrapper.PROCESS_POLL_SEC)
+    assert supervisor.cmd[supervisor.cmd.index('--backend') + 1] == backend
+    if backend == 'isaac':
+        policy = wrapper.shutdown_policy(backend)
+        assert policy.cleanup_timeout_sec < policy.runner_grace_sec < policy.configuration_grace_sec
+        assert float(supervisor.sigterm_timeout) > (
+            policy.configuration_grace_sec + wrapper.PROCESS_GROUP_STOP_BUDGET_SEC)
+    else:
+        assert supervisor.sigterm_timeout == str(
+            2 * wrapper.PROCESS_GROUP_STOP_BUDGET_SEC + wrapper.PROCESS_POLL_SEC)
+
+
+@pytest.mark.parametrize('backend, grace', [('gz', 5.0), ('isaac', 70.0)])
+def test_runner_launch_does_not_cut_short_the_backend_cleanup(
+    adapter_lookups, monkeypatch, backend, grace,
+):
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module, backend=backend, estimators='pointcloud')
+    original = module.Node
+    captured = []
+
+    def node(*args, **kwargs):
+        captured.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, 'Node', node)
+    module.build_benchmark_nodes(context, environment=module.resolve_environment(context))
+    runner = next(item for item in captured if item.get('name') == 'target_distance_benchmark_runner')
+    assert float(runner['sigterm_timeout']) == grace
 
 
 def test_isaac_benchmark_bringup_never_resolves_the_gazebo_adapter(monkeypatch) -> None:
@@ -767,12 +795,16 @@ def test_dependency_profiles_keep_gazebo_out_of_the_common_closure() -> None:
     assert set(gazebo) == {'src/clearpath_simulator', 'src/gz-sim', 'src/ros_gz'}
     assert 'src/clearpath_simulator' not in core and 'src/gz-sim' not in core
     assert gazebo['src/gz-sim']['version'] == '446a44335a45b704b4d36dabcc5508ee34eeb3d8'
-    assert '[src/gz-sim]="patches/gz_sim_sensors_shutdown.patch"' in checker
+    assert ('[src/gz-sim]="patches/gz_sim_sensors_shutdown.patch '
+            'patches/gz_sim_process_signal_startup.patch '
+            'patches/gz_sim_scene_state_shutdown.patch"') in checker
     # ros_gz 1.0.24, the tag the installed binaries were built from, overlaid
-    # by its bridge alone.
+    # by its patched packages alone.
     assert gazebo['src/ros_gz']['version'] == '5912bfe7976a79d2cc9f373b2d40a8a3a3e33da2'
-    assert '[src/ros_gz]="patches/ros_gz_bridge_shutdown.patch"' in checker
-    assert '[src/ros_gz]="ros_gz_bridge ros_gz_image"' in checker
+    assert ('[src/ros_gz]="patches/ros_gz_bridge_shutdown.patch '
+            'patches/ros_gz_scene_state.patch patches/ros_gz_sim_handler_lifetime.patch '
+            'patches/ros_gz_sim_initialization_shutdown.patch"') in checker
+    assert '[src/ros_gz]="ros_gz_bridge ros_gz_image ros_gz_sim"' in checker
     assert 'core|gz|viz|all' in checker
 
 
@@ -917,3 +949,40 @@ def test_async_slam_does_not_publish_scan_lag_into_nav2_tf() -> None:
     # Keep map->odom current and do not retain stale scans in async mapping.
     assert params['restamp_tf'] is True
     assert params['scan_queue_size'] == 1
+
+
+@pytest.mark.parametrize('returncode', [0, 130, -2, 1, 254])
+@pytest.mark.parametrize('stopping', [False, True])
+def test_benchmark_gate_only_starts_after_normal_exit_while_running(
+    adapter_lookups, returncode, stopping,
+):
+    from launch.events.process import ProcessExited
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module)
+    gate, registration = module.build_readiness_gate(context)
+    if stopping:
+        context._set_is_shutdown(True)
+    event = ProcessExited(action=gate, name='gate', cmd=[], cwd=None,
+                          env=None, pid=123, returncode=returncode)
+    actions = list(registration.event_handler.handle(event, context))
+    assert len(actions) == int(returncode == 0 and not stopping)
+
+
+@pytest.mark.parametrize('stopping', [False, True])
+def test_benchmark_gate_rechecks_shutdown_when_start_action_executes(
+    adapter_lookups, monkeypatch, stopping,
+):
+    from launch.events.process import ProcessExited
+    module = _load_launch('target_benchmark_config.launch.py')
+    context = _declared_context(module)
+    gate, registration = module.build_readiness_gate(context)
+    event = ProcessExited(action=gate, name='gate', cmd=[], cwd=None,
+                          env=None, pid=123, returncode=0)
+    actions = list(registration.event_handler.handle(event, context))
+    started = []
+    monkeypatch.setattr(module, 'build_benchmark_nodes',
+                        lambda *args, **kwargs: started.append(True) or [])
+    if stopping:
+        context._set_is_shutdown(True)
+    assert actions[0].execute(context) == []
+    assert started == ([] if stopping else [True])

@@ -46,9 +46,13 @@ mesh shape, a decision made on 2026-10-30. Two tape surveys of 2026-10-16 bear
 on it, and neither traced the end profile:
 
 - The direct survey (`artifacts/hardware/20261016T125020Z-s8-outline-direct/`
-  on Intel) gave 96.0 × 79.3 cm overall, 5.5 cm diagonal gaps at all four
-  corners and symmetric hubs 26.0 cm from each end, so `base_link` sits at the
-  outline's centre. Clearpath publishes the same 960 × 793 mm. Read as a
+  on Intel) gave 96.0 × 79.3 cm overall and 5.5 cm diagonal gaps at all four
+  corners. Its summary also reported symmetric hub setbacks of 26.0 cm; those
+  endpoints do not reconcile with the standard 63.8 cm wheelbase and are not
+  used to calibrate the localization reporting origin. The
+  [hardware front datum](geometry.md#hardware-distance-reporting-front-datum)
+  owns the independently reported deck-datum-to-front measurement. Clearpath
+  publishes the same 960 × 793 mm. Read as a
   rounded rectangle with 13.3 cm corners, its corners lie up to 58 mm outside
   the outline; the mesh's own diagonal corner gap is 10.0 cm.
 - The operator's preliminary survey measured the widest body at about

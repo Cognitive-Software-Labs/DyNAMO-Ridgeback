@@ -7,6 +7,8 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Localization and perception
 
+- [OWLv2 threshold selection and live exploration observation](2026-11-01-owlv2-threshold-selection.md) — offline frame sampling, robot/person trade-off, remaining occlusion failures and qualitative live evidence behind the 0.30 default.
+
 - [Intel–Thor perception frame timing and depth-one deployment](2026-10-22-perception-frame-timing.md) — warm detector cost, matched-frame delivery, population limits, and queue-change verification.
 - [Package split simulator runtime qualification](2026-09-18-package-split-runtime.md)
 
@@ -33,6 +35,27 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Benchmarking and execution
 
+- [Gazebo GUI cancellation at construction and event-loop entry](2026-11-30-gazebo-gui-startup-cancellation.md) — three construction-window cancellations pass; the first event-loop-entry control needs SIGTERM despite a responsive provider, so the remaining matrix stops.
+- [Combined Gazebo startup-cancellation phase checks](2026-11-30-gazebo-combined-startup-cancellation.md) — both controlled server boundaries pass three repetitions without escalation after integrating core, provider and initializer ownership; GUI and full public jobs remain separate.
+- [Gazebo state-provider teardown and timestamp control](2026-11-30-gazebo-state-provider-shutdown.md) — six focused provider cases pass; full-time diagnostics reproduce a fractional-timestamp test failure on both provider versions, with combined application and GUI acceptance separate.
+- [ROS initializer ownership and focused regressions](2026-11-28-ros-gz-initializer-ownership.md) — owned stop/join and preserved action-handler order; 11 focused cases pass, while provider and combined native acceptance remain open.
+- [Gazebo initial-state wait and initializer lifetime](2026-11-28-gazebo-state-sync-lifetime.md) — one private phase probe locates the five-second wait in CV destruction and retains the detached-worker completion gap; native cancellation still requires SIGTERM.
+- [Gazebo startup stop intent and remaining teardown failure](2026-11-28-gazebo-startup-stop.md) — core stop-overwrite correction and nine passing focused regressions; the first corrected native application still needs SIGTERM after a separate state-sync/destruction wait.
+- [Readiness cancellation and guarded startup](2026-11-27-readiness-cancellation.md) — explicit cancellation survives the ROS wrapper, cleanup remains protected, and the benchmark does not start workers after shutdown; Gazebo early-stop qualification remains separate.
+- [Isaac cleanup allowance and failure reporting](2026-11-26-isaac-cleanup-timeout-and-failure-reporting.md) — coordinated fixed deadlines, one clean full-lab active stop, and independent propagation of an injected deletion failure with normal RViz/SDK exit.
+- [Gazebo shutdown debugger capture](2026-11-26-gazebo-shutdown-debugger.md) — uninstrumented SIGSEGV reproduction, loaded workspace Sensors verification, live DDS threads during middleware unload, debugger signal caveat and unproved retaining owner.
+- [Gazebo startup cancellation](2026-11-27-live-startup-cancellation.md) — two valid untraced failures before scene operations, readiness-gate status 254, server/GUI SIGTERM escalation, a clean recovery and held later cases.
+- [Gazebo simulation-handler lifetime](2026-11-26-gazebo-handler-lifetime.md) — real-action leak regression, maintained patch, node/context release before middleware unload, six clean ordinary-route checks, targeted pair and unresolved traced non-exits.
+
+- [Live lifecycle checks after offline qualification](2026-11-22-live-lifecycle-checks.md) — normal Gazebo teardown SIGSEGV, a passing ordinary Isaac run, failed active Isaac cleanup/forced RViz teardown, retained harness exclusions and held remaining cases.
+- [Sequential fixed-cache replay lifecycle](2026-11-22-offline-replay-lifecycle.md) — startup, numeric-work and result-writing interruption, failure propagation and restart on retained Gazebo and Isaac inputs; 28 scoped attempts and unchanged original inputs.
+- [Isaac corrected offline replay requalification](2026-11-22-isaac-offline-replay-requalification.md) — unchanged live captures, preserved `NO_SCAN` input absence, all 12 baseline estimator/condition comparisons passing and exact cached numeric repeats.
+- [Isaac retained-capture offline replay qualification](2026-11-21-isaac-offline-replay-qualification.md) — four baseline datasets, real SlimSAM, 11/12 passing estimator/condition combinations, exact cached repeats and one retained polar scan-availability failure.
+- [Accepted isolated-condition Isaac repeatability](2026-11-21-isaac-condition-repeatability.md) — eight fresh sessions, means/maxima and historical Gazebo comparison, observed Fabric repair, excluded crash and explicit experiment-coverage audit.
+- [Monocular readiness and Isaac output repeatability](2026-11-05-monocular-readiness-and-isaac-repeatability.md) — two fresh sessions of the previously divergent scenes, cold-start context coverage and per-instance output differences.
+- [Full-matrix Isaac repeatability pair](2026-11-06-isaac-full-repeatability.md) — older four-condition sessions, per-target differences and RGB/depth states; later attributed to stale scene geometry, so its large mask tails are contaminated-run evidence.
+- [Saved hardware-bag diagnostic and review](2026-11-05-hardware-bag-diagnostic.md) — completed 48-bag processing, detector misses, numerical-return limitations and the boundary between offline follow-up and re-recording.
+- [Qualification campaign stopped by systemd-oomd](2026-11-03-qualification-oom.md) — retained memory peaks, ten-minute host history, incomplete workload attribution and preserved partial results.
 - [Remote versus physical-seat validation](2026-09-07-seat-validation.md) — identical error on both displays; accepted as the execution-environment qualification.
 - [Scene recertification for the current camera](2026-10-29-scene-recertification.md) — scene_audit method, legacy cross-check, relabel/re-place decisions and asset seating.
 - [Gazebo and Isaac backend qualification](2026-10-26-benchmark-gazebo-isaac-qualification.md) — the first and accepted matched full runs, cross-simulator detector and ranking differences, reproducibility of each simulator, interrupted-stop cycles and installed-launch smokes.
@@ -44,6 +67,7 @@ are excluded from ordinary repository search and the generated knowledge graph.
 
 ## Simulation and operations
 
+- [Gazebo canonical-link state after scene additions](2026-11-02-gazebo-scene-state.md) — deterministic overwrite proof, local server-owned initialization/reset correction, state stress/order parity, raw pose differences and failed lifecycle gates.
 - [Gazebo Sensors shutdown races](2026-10-18-gazebo-sensors-shutdown.md) — waiter wakeup, observed same-instance concurrent joins, and separate diagnostic/qualification populations.
 - [ros_gz bridge ownership cycles and image_bridge teardown](2026-10-22-ros-gz-bridge-shutdown.md) — two bridge-node ownership cycles, the image_bridge in-flight callback race, and stock/partial/final crash populations.
 - [RViz Image display teardown abort](2026-10-22-rviz-image-display-teardown.md) — stale message-filter connection after unsubscribe, stock/patched signal populations, and the separate process-exit SIGSEGV still open.

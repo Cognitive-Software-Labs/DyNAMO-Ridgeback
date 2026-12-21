@@ -1,0 +1,22 @@
+{
+  "declared_plan.json": {
+    "sha256": "3c9af5bfedcab39e8ea1be0c358dd928672a98084450b34468d09074d12b0323",
+    "bytes": 1646
+  },
+  "preflight.json": {
+    "sha256": "7c6a7422f256c3fe3293ca31f455ca8614dd979906c43b36111fd0e5622e9c33",
+    "bytes": 1184
+  },
+  "evidence_full.json.gz": {
+    "sha256": "90244ae2caaf97fa902ebb221f6e559a62b9b8330dfe50d85328b6877ee80e4d",
+    "bytes": 537342
+  },
+  "summary.json": {
+    "sha256": "0718b840433ffb69b53f94435c9374f8cb771ecbf47c40d4f9b5c5f234f9f482",
+    "bytes": 13875
+  },
+  "postflight.json": {
+    "sha256": "dad90e78e678303d3ae066fa39fc607e402987d59a42750fbc03f241602a5f9f",
+    "bytes": 378
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "time_utc": "2026-11-27T15:10:18Z",
+  "logical_cpus": 32,
+  "physical_cpus": 16,
+  "load_average": [
+    0.236328125,
+    0.22216796875,
+    0.1904296875
+  ],
+  "cpu_mean_percent": 0.8,
+  "cpu_busy_cores_ge_80": 0,
+  "available_memory_gib": 77.95,
+  "total_memory_gib": 91.96,
+  "swap_used_gib": 2.75,
+  "qualification_lock_available": true,
+  "render_access": true,
+  "processes": [
+    {
+      "pid": 1521365,
+      "user": "stefi",
+      "name": "bash",
+      "cpu_percent": 0.0,
+      "rss_mib": 3.6,
+      "status": "sleeping",
+      "command": "/bin/bash -c python3 - <<'PY'\nimport os,time,json,subprocess,fcntl\nfrom pathlib import Path\nimport psutil\nroot=Path('artifacts/benchmarks/lifecycle_edges_20261127');root.mkdir(exist_ok=False)\nlock=Path('artifacts/benchmarks/.qualification-workstation.lock').open('a')\ntry:\n fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);lock_available=True;fcntl.floc"
+    }
+  ],
+  "ros_domains": [],
+  "gpu": {
+    "exit": 0,
+    "stdout": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition, 0 %, 0 %, 351 MiB, 97887 MiB, 27, 14.65 W",
+    "stderr": ""
+  },
+  "gpu_compute_apps": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+}
