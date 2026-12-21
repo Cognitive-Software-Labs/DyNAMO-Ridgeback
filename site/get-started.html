@@ -80,7 +80,7 @@ ros2 launch ridgeback_leader_follow follow_leader.launch.py</code></pre>
   <h2>Run the whole matrix, then put every run on one page</h2>
   <pre><code>tools/run_leader_follow_campaign --backends gz isaac --crowd-sizes 2 4 8 --repetitions 10</code></pre>
   <p>Six cases, three crowd sizes, both simulators, ten repeats, one after another, each in a fresh private domain. A crashed simulator or a timed-out Gazebo controller spawner is retried; completed runs are kept, so an interrupted campaign resumes. <code>metrics.json</code> and <code>metrics.md</code> hold every run and the median and range per configuration.</p>
-  <pre><code>tools/leader_follow_results_page    # writes docs/leader_following/site/all-runs.html</code></pre>
+  <pre><code>tools/leader_follow_results_page    # writes docs/leader_following/site/data/tables.js</code></pre>
 </section>
 
 <section class="ch" id="site-data" data-chip="Refresh this site" style="--c:var(--teal)">

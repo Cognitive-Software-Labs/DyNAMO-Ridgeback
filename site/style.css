@@ -374,3 +374,27 @@ details.eng table{margin-top:0}
 .lsh-rows i{width:12px;height:12px;border-radius:3px}
 .lsh-rows b{font-family:"IBM Plex Mono",monospace;font-weight:500}
 .lsh-zero i{background:none;border:2px solid var(--red)}.lsh-zero b{color:var(--green)}
+
+/* Generated results tables (tables.js, data/tables.js) */
+.gt h3{margin:22px 0 6px;font-size:16.5px}.gt h3:first-child{margin-top:4px}
+.gt .lede{color:var(--mute);margin:0 0 6px}.gt .note{color:var(--mute);font-size:13.5px;margin:0 0 6px;max-width:none}
+.gt .why{margin:8px 0 0;font-size:14.5px;max-width:none}
+.gt .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.gt table{margin:0;font-size:13.5px}.gt th{white-space:nowrap;font-size:12.5px;padding:7px 9px}.gt td{padding:6px 9px;vertical-align:middle}
+.gt .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt table.dense td{padding:4px 8px;font-size:12.5px}.gt td:first-child,.gt table.dense td:nth-child(2){white-space:nowrap}
+.gt tr.sel td{background:color-mix(in srgb,var(--blue) 9%,transparent)}.gt tr.look td{background:color-mix(in srgb,var(--amber) 11%,transparent)}
+.gt .barcell{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:80px}
+.gt .barcell i{display:block;height:5px;width:100%;background:var(--panel2);border-radius:4px;position:relative;overflow:hidden}
+.gt .barcell i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--blue);border-radius:0 4px 4px 0}
+.gt .barcell.fa i::after{background:var(--red)}.gt .faink{color:var(--red)}
+.gt .pill{display:inline-block;white-space:nowrap;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.gt .pill.good{color:var(--green);border-color:var(--green)}.gt .pill.warn{color:var(--amber);border-color:var(--amber)}
+.gt td.good{color:var(--green);font-weight:600}.gt td.warn{color:var(--amber);font-weight:700}
+.gt ul.src li{margin:4px 0}
+/* Five headline cards in a row: the icon sits above the number so the number never wraps. */
+@media(min-width:700px){.kpis:has(.kpi:nth-child(5)) .kpi{grid-template-columns:minmax(0,1fr);align-content:start}
+.kpis:has(.kpi:nth-child(5)) .kpi svg{width:30px;height:30px}
+.kpis:has(.kpi:nth-child(5)) .kpi b{font-size:25px;white-space:nowrap}}
+/* Inside the generated tables a note is a plain caption, not a callout box. */
+.gt .note{border:0;background:none;padding:0;border-radius:0;margin:0 0 6px}
