@@ -22,7 +22,6 @@ const METRICS = {
   recovery_max_s: {label: 'Longest recovery', unit: 's', def: 'The longest time from losing the leader to locking on them again, in runs that lost them at least once.', refs: []}};
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 function nice(lo, hi) {
   const span = hi - lo || 1, step0 = span / 5, mag = 10 ** Math.floor(Math.log10(step0));
@@ -61,51 +60,109 @@ function build(fig) {
       if (rs.length) lanes.push({c, cl, s, sl, col, rs, vals: rs.map(r => r[metric] * sc)});
     }
     const W = plot.getBoundingClientRect().width || 700, narrow = W < 560;
-    const left = narrow ? 8 : 214, right = narrow ? 8 : 132, laneH = 24, caseGap = narrow ? 30 : 12, top = M.refs.length ? (narrow && M.refs.length > 1 ? 40 : 26) : 8;
+    const left = narrow ? 8 : 214, right = narrow ? 8 : 132, laneH = 24, caseGap = narrow ? 14 : 12, top = M.refs.length ? (M.refs.length > 1 ? 40 : 26) : 8;
+    const RAD = narrow ? 3.2 : 3.6, STEP = 2 * RAD + 1, CAP = narrow ? 20 : 24;
+
+    // Axis: zoom to where the runs are. A few runs far beyond all the others (the failures) would squeeze
+    // everyone else into a sliver, so they sit in a separate strip at the right edge, with their value written.
+    const vals = lanes.flatMap(l => l.vals).sort((p, q) => p - q), refs = M.refs.map(r => r[0] * sc);
+    // The scale starts near the lowest run, not at 0: what matters is how runs differ from each other.
+    // "Far off" uses the usual outer fence: more than three times the middle half's width above it.
+    const qt = f => vals[Math.min(vals.length - 1, Math.floor(f * (vals.length - 1)))];
+    const fence = qt(0.75) + 3 * Math.max(qt(0.75) - qt(0.25), 0.05 * Math.abs(qt(0.5)) || 0.01);
+    const far = v => v > fence;
+    const nFar = vals.filter(far).length;
+    // A limit far beyond every run (the 3 m pass limit, when all runs ended under 2 m) would stretch the scale
+    // too; it is drawn at the scale's right edge instead, marked as off the scale.
+    const axis = st => {
+      const inner = vals.filter(v => !st || !far(v)), top_ = inner[inner.length - 1];
+      const lo2 = Math.min(vals[0], ...refs.filter(v => v <= top_));
+      const onScale = v => v <= top_ + 0.35 * (top_ - lo2);
+      const hiIn = Math.max(top_, ...refs.filter(onScale)), pad = (hiIn - lo2) * 0.04 || 0.1;
+      return {onScale, ...nice(lo2 >= 0 ? Math.max(0, lo2 - pad) : lo2 - pad, M.unit === '%' ? Math.min(100, hiIn + pad) : hiIn + pad)};
+    };
+    // The strip is only worth it for a few runs well past the end of the zoomed scale.
+    let strip = nFar > 0 && nFar <= Math.max(3, vals.length * 0.03), ax = axis(strip);
+    if (strip && Math.min(...vals.filter(far)) < ax.b + 0.25 * (ax.b - ax.a)) { strip = false; ax = axis(false); }
+    const {a, b, ticks, onScale} = ax;
+    const SZ = strip ? (narrow ? 58 : 76) : 0, x1 = W - right - (strip ? SZ + 16 : 0);
+    const X = v => left + (v - a) / (b - a || 1) * (x1 - left);
+    const P = v => strip && far(v) ? W - right - SZ + 14 : X(v);
+
+    // Each dot takes the free spot nearest its row's centre line, so runs with the same result pile up
+    // instead of hiding each other. A row grows to at most CAP above and below; past that, the dot goes
+    // where it overlaps least.
+    for (const l of lanes) {
+      const order = l.vals.map((v, q) => [P(v), q]).sort((p, q) => p[0] - q[0]), placed = [];
+      l.dy = [];
+      for (const [px, q] of order) {
+        // Dots in the far-off strip carry a value label, so they keep a full line apart.
+        const need = strip && far(l.vals[q]) ? 15 * 15 : STEP * STEP;
+        let best = 0, bestGap = -1;
+        for (let k = 0; ; k++) {
+          const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.2;
+          if (Math.abs(dy) > CAP) break;
+          const gap = Math.min(Infinity, ...placed.map(([qx, qy]) => (qx - px) ** 2 + (qy - dy) ** 2));
+          if (gap >= need) { best = dy; bestGap = gap; break; }
+          if (gap > bestGap) { best = dy; bestGap = gap; }
+        }
+        placed.push([px, best]); l.dy[q] = best;
+      }
+      const spread = Math.max(0, ...l.dy.map(Math.abs));
+      l.h = Math.max(laneH, 2 * spread + STEP + 6); l.spread = spread;
+    }
     let y = top; const ys = [];
     let prev = null;
-    // A row with many runs gets more height, so its dots spread out instead of piling up.
     for (const l of lanes) {
-      l.h = laneH + Math.min(18, Math.max(0, l.vals.length - 10) * 0.6);
-      if (l.c !== prev) { y += prev === null ? (narrow ? 18 : 0) : caseGap; prev = l.c; } else if (!narrow) y += 4;
+      // On a phone the situation's name and each row's numbers get lines of their own above the dots.
+      if (l.c !== prev) { y += (prev === null ? 0 : caseGap) + (narrow ? 18 : 0); prev = l.c; } else y += 4;
+      if (narrow) y += 14;
       ys.push(y + l.h / 2); y += l.h;
     }
     const H = y + 40;
-    const all = lanes.flatMap(l => l.vals).concat(M.refs.map(r => r[0] * sc));
-    const {a, b, ticks} = nice(Math.min(...all, metric === 'correct_lock_fraction' ? 95 : 0), Math.max(...all));
-    const X = v => left + (v - a) / (b - a || 1) * (W - left - right);
     let out = `<g font-size="12" class="m">`;
     for (const t of ticks) out += `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 4}" y2="${H - 30}" stroke="var(--line)"/><text x="${X(t)}" y="${H - 14}" text-anchor="middle">${t}${t === ticks[ticks.length - 1] ? ' ' + M.unit : ''}</text>`;
+    if (strip) {
+      const sx = W - right - SZ;
+      out += `<rect x="${sx}" y="${top - 4}" width="${SZ}" height="${H - 26 - top}" rx="6" fill="var(--panel2)" stroke="var(--line)"/>` +
+        `<path d="M${x1 + 4} ${H - 34}l4 -8M${x1 + 9} ${H - 34}l4 -8" stroke="var(--mute)" stroke-width="1.5"/>` +
+        `<text x="${sx + SZ / 2}" y="${H - 14}" text-anchor="middle">far off</text>`;
+    }
     out += '</g>';
     // Reference labels sit above the plot; with two, the first reads leftwards so they never overlap.
     // On a phone there is no room to the left, so the two labels stack instead.
     M.refs.forEach(([v, lab], i) => {
-      const two = M.refs.length > 1, end = two && i === 0 && !narrow, ty = narrow && two && i === 0 ? top - 24 : top - 10;
-      out += `<line x1="${X(v * sc)}" x2="${X(v * sc)}" y1="${ty + 4}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X(v * sc) + (end ? -4 : 4)}" y="${ty}" text-anchor="${end ? 'end' : 'start'}" font-size="12" fill="var(--red)">${esc(lab)}</text>`;
+      const off = !onScale(v * sc), rx = off ? (strip ? x1 + 8 : x1) : X(v * sc);
+      // Two labels take a line each: on a phone the first one goes higher, on a wide screen the second one does.
+      const two = M.refs.length > 1, end = (two && i === 0 && !narrow) || off;
+      const ty = two && (narrow ? i === 0 : i === 1) ? top - 24 : top - 10;
+      out += `<line x1="${rx}" x2="${rx}" y1="${ty + 4}" y2="${H - 30}" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${rx + (end ? -4 : 4)}" y="${ty}" text-anchor="${end ? 'end' : 'start'}" font-size="12" fill="var(--red)">${esc(lab)}${off ? ' (off the scale) →' : ''}</text>`;
     });
     prev = null;
     lanes.forEach((l, i) => {
       const cy = ys[i];
       if (l.c !== prev) {
         prev = l.c;
-        out += narrow ? `<text x="${left}" y="${cy - l.h / 2 - 5}" font-weight="600" font-size="13.5">${esc(l.cl)}</text>`
+        out += narrow ? `<text x="${left}" y="${cy - l.h / 2 - 20}" font-weight="600" font-size="13.5" stroke="var(--panel)" stroke-width="4" paint-order="stroke">${esc(l.cl)}</text>`
           : `<text x="8" y="${cy + 4.5}" font-weight="600" font-size="13.5">${esc(l.cl)}</text>`;
       }
       const both = lanes.filter(o => o.c === l.c).length > 1;
       if (!narrow && both) out += `<text x="${left - 10}" y="${cy + 4}" text-anchor="end" font-size="12" class="m">${l.sl}</text>`;
-      out += `<line x1="${left}" x2="${W - right}" y1="${cy}" y2="${cy}" stroke="var(--line)"/>`;
-      const md = median(l.vals);
+      out += `<line x1="${left}" x2="${x1}" y1="${cy}" y2="${cy}" stroke="var(--line)"/>`;
+      const md = median(l.vals), mh = Math.max(10, l.spread + RAD + 2);
+      // The median line goes under the dots, so every dot stays visible and clickable.
+      if (!(strip && far(md))) out += `<line x1="${X(md)}" x2="${X(md)}" y1="${cy - mh}" y2="${cy + mh}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" opacity=".75"/>`;
       l.rs.forEach((r, q) => {
-        const v = l.vals[q], cx = X(v), jy = cy + ((hash(r.run) % 9) - 4) * (l.h - 11) / 8, noisy = r.noise === 'realistic';
+        const v = l.vals[q], cx = P(v), jy = cy + l.dy[q], noisy = r.noise === 'realistic', d = RAD + 1;
         const fill = r.success ? `var(${l.col})` : 'var(--panel)', stroke = r.success ? 'var(--panel)' : 'var(--red)';
-        const shape = noisy ? `<path d="M${cx} ${jy - 6}L${cx + 6} ${jy}L${cx} ${jy + 6}L${cx - 6} ${jy}Z" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.5 : 2.5}"/>`
-          : `<circle cx="${cx}" cy="${jy}" r="5" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.5 : 2.5}"/>`;
+        const shape = noisy ? `<path d="M${cx} ${jy - d}L${cx + d} ${jy}L${cx} ${jy + d}L${cx - d} ${jy}Z" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.2 : 2.5}"/>`
+          : `<circle cx="${cx}" cy="${jy}" r="${RAD}" fill="${fill}" stroke="${stroke}" stroke-width="${r.success ? 1.2 : 2.5}"/>`;
         const fail = r.success ? '' : `<path d="M${cx - 3} ${jy - 3}L${cx + 3} ${jy + 3}M${cx + 3} ${jy - 3}L${cx - 3} ${jy + 3}" stroke="var(--red)" stroke-width="1.8"/>`;
-        out += `<g class="rc-dot" tabindex="0" data-i="${RUNS.indexOf(r)}">${shape}${fail}</g>`;
+        const val = strip && far(v) ? `<text x="${cx + RAD + 4}" y="${jy + 4}" font-size="11.5" fill="var(--red)">${fmt(v, M).replace(' ', ' ')}</text>` : '';
+        out += `<g class="rc-dot" tabindex="0" data-i="${RUNS.indexOf(r)}">${shape}${fail}${val}</g>`;
       });
-      out += `<line x1="${X(md)}" x2="${X(md)}" y1="${cy - 10}" y2="${cy + 10}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`;
       const lab = `${narrow && both ? l.sl + ' · ' : ''}median ${fmt(md, M)} · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}`;
-      out += narrow ? `<text x="${W - right}" y="${cy - 8}" text-anchor="end" font-size="11.5" class="m">${lab}</text>`
+      out += narrow ? `<text x="${left}" y="${cy - l.h / 2 - 3}" font-size="11.5" class="m" stroke="var(--panel)" stroke-width="4" paint-order="stroke">${lab}</text>`
         : `<text x="${W - right + 10}" y="${cy + 4}" font-size="12" class="m">median ${fmt(md, M)}<tspan class="m" font-size="11"> · ${l.vals.length} run${l.vals.length > 1 ? 's' : ''}</tspan></text>`;
     });
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
