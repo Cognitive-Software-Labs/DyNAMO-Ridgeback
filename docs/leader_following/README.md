@@ -16,8 +16,11 @@ the facts live in the pages themselves.
   with a scorecard of the six situations and replays of recorded runs.
 - [Words explained](site/glossary.html): every technical word in one
   sentence; the site also explains them on hover.
-- [Every run's numbers](site/all-runs.html): every scored run, generated
-  from the run files by `tools/leader_follow_results_page`.
+- Every number in tables: every following run at the end of
+  [Results](site/results.html#numbers), the detector and tracker comparisons
+  on [Seeing people](site/perception.html#tables) and the recognition
+  comparisons on [Knowing who the leader is](site/identity.html#tables), all
+  generated from the run files by `tools/leader_follow_results_page`.
 - [Progress and next steps](assets/progress.html): the same story on one
   long page.
 - [Visual explainer](assets/explainer.html): a plain-language explainer for
@@ -47,7 +50,7 @@ this one folder.
 
 ## Regenerating the site's data
 
-After new runs, refresh the replays, the per-run charts and the all-runs page,
+After new runs, refresh the replays, the per-run charts and the tables,
 then commit them with the pages:
 
 ```bash

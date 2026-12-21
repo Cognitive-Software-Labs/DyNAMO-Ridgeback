@@ -13,7 +13,8 @@
   <div class="answer"><div class="big">99%</div><p><b>289 of 291 test runs passed.</b> In all 291 the robot never followed the wrong person, not even for a moment. The two that failed had one cause, a person standing still that slowed the robot while the leader walked away, and it has since been fixed. All of this is in simulation; the real robot has not been tested yet.</p></div>
   <div class="kpis">
     <div class="kpi" style="--c:var(--green)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--green)" stroke-width="2.5"/><path d="M13 23l6 6 12-13" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>289 / 291</b><strong>test runs passed</strong><span>Each run is 20 to 40 seconds of following one person through a planned situation.</span></div>
-    <div class="kpi" style="--c:var(--teal)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--teal)" stroke-width="2.5"/><circle cx="22" cy="15" r="4.5" fill="var(--teal)"/><path d="M14 33c1-6 4.5-9 8-9s7 3 8 9" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round"/><path d="M9 9l26 26" stroke="var(--red)" stroke-width="0" /></svg><b>0 s</b><strong>following the wrong person</strong><span>0 in the 267 runs with other people around, including people dressed exactly like the leader. That shows the rate is low, not that it is zero: <a href="#weak">see the limits</a>.</span></div>
+    <div class="kpi" style="--c:var(--teal)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--teal)" stroke-width="2.5"/><circle cx="22" cy="15" r="4.5" fill="var(--teal)"/><path d="M14 33c1-6 4.5-9 8-9s7 3 8 9" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round"/><path d="M9 9l26 26" stroke="var(--red)" stroke-width="0" /></svg><b>0 s</b><strong>following the wrong person</strong><span>Across all 291 runs, including people dressed exactly like the leader.</span></div>
+    <div class="kpi" style="--c:var(--red)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--red)" stroke-width="2.5"/><circle cx="17" cy="16" r="4" fill="var(--blue)"/><circle cx="28" cy="16" r="4" fill="var(--blue)"/><path d="M11 31c1-5 3.5-7.5 6-7.5s5 2.5 6 7.5M22 31c1-5 3.5-7.5 6-7.5s5 2.5 6 7.5" fill="none" stroke="var(--mute)" stroke-width="2.2" stroke-linecap="round"/><path d="M26 9l5 5M31 9l-5 5" stroke="var(--red)" stroke-width="2.2" stroke-linecap="round"/></svg><b>&lt; 1 in 90</b><strong>false positive rate</strong><span>Following the wrong person: 0 in the 267 runs with other people around. An upper limit, not proof of zero: <a href="#weak">see the limits</a>.</span></div>
     <div class="kpi" style="--c:var(--violet)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--violet)" stroke-width="2.5"/><circle cx="12" cy="22" r="3.5" fill="var(--violet)"/><circle cx="32" cy="22" r="3.5" fill="var(--blue)"/><path d="M16 22h12" stroke="var(--violet)" stroke-width="2" stroke-dasharray="2 2"/></svg><b>1.6 m</b><strong>typical distance at the end</strong><span>The robot aims for 1.2 m and needs 3 m or less to pass.</span></div>
     <div class="kpi warn"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-dasharray="4 3"/><rect x="13" y="17" width="18" height="12" rx="3" fill="none" stroke="var(--amber)" stroke-width="2.4"/><circle cx="17" cy="32" r="2" fill="var(--amber)"/><circle cx="27" cy="32" r="2" fill="var(--amber)"/><path d="M22 17v-4" stroke="var(--amber)" stroke-width="2.4" stroke-linecap="round"/></svg><b>Not yet</b><strong>on the real robot</strong><span>That is the next phase of the plan (F5).</span></div>
   </div>
@@ -148,9 +149,19 @@
     </div>
     <figcaption><b>Figure 1.</b> Ranges of median distance error in crowd scenes, drawn as spans on a 0–4 m scale.</figcaption>
   </figure>
-  <p>Every scored run, with false alarms per detector and a dot chart for each measure, is on the <a href="all-runs.html">all-runs page</a>, generated from the run files by <code>tools/leader_follow_results_page</code>.</p>
+  <p>Every following run in a table is under <a href="#numbers">Every number</a> below; the detector and recognition tables are on <a href="perception.html#tables">Seeing people</a> and <a href="identity.html#tables">Knowing who the leader is</a>.</p>
   </div></details>
   <p><a class="more" href="open-work.html">What is being done about them →</a></p>
+</section>
+
+<section class="ch" id="numbers" data-chip="Every number" style="--c:var(--blue)">
+  <p class="eyebrow">For engineers: every number</p>
+  <h2>Every following run, in tables</h2>
+  <p>The same 291 runs as the charts above, as numbers. Each table is built from the saved run files by <code>tools/leader_follow_results_page</code>; hover a bar for its value. Orange marks a pass by another person closer than 0.5 m.</p>
+  <details class="eng" open><summary>160-run test, situation by situation <small>· ranges over 10 runs per simulator</small></summary><div class="gt" data-tables="f4-campaign"></div></details>
+  <details class="eng"><summary>Office loop, run by run <small>· 51 runs, including noisy sensors and both failures</small></summary><div class="gt" data-tables="f4-routes"></div></details>
+  <details class="eng"><summary>Harder test: ideal against noisy sensors <small>· Isaac Sim, 14 Dec</small></summary><div class="gt" data-tables="f4-noise"></div></details>
+  <p style="margin-top:14px;color:var(--mute)">Where every number comes from: <a href="sources.html#data">Sources</a>.</p>
 </section>
 
 <nav class="pn" id="pn"></nav>
@@ -160,4 +171,5 @@
 <script src="data/series.js"></script><script src="lines.js"></script>
 <script src="data/replays.js"></script><script src="replay.js"></script>
 <script src="results.js"></script>
+<script src="data/tables.js"></script><script src="tables.js"></script>
 </body></html>

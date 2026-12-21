@@ -10,7 +10,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "hooks_doc_checklist",
-      "community": 820,
+      "community": 821,
       "norm_label": "doc_checklist.py"
     },
     {
@@ -2650,13 +2650,23 @@
       "norm_label": "series.js"
     },
     {
+      "label": "tables.js",
+      "file_type": "code",
+      "source_file": "docs/leader_following/site/data/tables.js",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "data_tables",
+      "community": 812,
+      "norm_label": "tables.js"
+    },
+    {
       "label": "identity.js",
       "file_type": "code",
       "source_file": "docs/leader_following/site/identity.js",
       "source_location": "L1",
       "_origin": "ast",
       "id": "site_identity",
-      "community": 844,
+      "community": 845,
       "norm_label": "identity.js"
     },
     {
@@ -2716,7 +2726,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "site_results",
-      "community": 845,
+      "community": 846,
       "norm_label": "results.js"
     },
     {
@@ -2733,11 +2743,21 @@
       "label": "outline()",
       "file_type": "code",
       "source_file": "docs/leader_following/site/site.js",
-      "source_location": "L36",
+      "source_location": "L35",
       "_origin": "ast",
       "id": "site_site_outline",
       "community": 790,
       "norm_label": "outline()"
+    },
+    {
+      "label": "tables.js",
+      "file_type": "code",
+      "source_file": "docs/leader_following/site/tables.js",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "site_tables",
+      "community": 847,
+      "norm_label": "tables.js"
     },
     {
       "label": "r100-0160-front-datum-20261104.json",
@@ -16986,7 +17006,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "diagnostics_init",
-      "community": 812,
+      "community": 813,
       "norm_label": "__init__.py"
     },
     {
@@ -18196,7 +18216,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "frontier_explorer_params",
-      "community": 817,
+      "community": 818,
       "norm_label": "params.py"
     },
     {
@@ -47820,7 +47840,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "ridgeback_common_init",
-      "community": 840,
+      "community": 841,
       "norm_label": "__init__.py"
     },
     {
@@ -57260,7 +57280,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "maya_materials",
-      "community": 827,
+      "community": 828,
       "norm_label": "materials.json"
     },
     {
@@ -58590,7 +58610,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "harper_materials",
-      "community": 819,
+      "community": 820,
       "norm_label": "materials.json"
     },
     {
@@ -58970,7 +58990,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "jordan_materials",
-      "community": 821,
+      "community": 822,
       "norm_label": "materials.json"
     },
     {
@@ -59340,7 +59360,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "sam_materials",
-      "community": 841,
+      "community": 842,
       "norm_label": "materials.json"
     },
     {
@@ -60100,7 +60120,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "grass_medium_01_materials",
-      "community": 818,
+      "community": 819,
       "norm_label": "materials.json"
     },
     {
@@ -60270,7 +60290,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "metal_office_desk_materials",
-      "community": 828,
+      "community": 829,
       "norm_label": "materials.json"
     },
     {
@@ -60420,7 +60440,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "metal_trash_can_materials",
-      "community": 829,
+      "community": 830,
       "norm_label": "materials.json"
     },
     {
@@ -60580,7 +60600,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "mid_century_lounge_chair_materials",
-      "community": 830,
+      "community": 831,
       "norm_label": "materials.json"
     },
     {
@@ -60730,7 +60750,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "modern_arm_chair_01_materials",
-      "community": 831,
+      "community": 832,
       "norm_label": "materials.json"
     },
     {
@@ -60890,7 +60910,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "modern_ceiling_lamp_01_materials",
-      "community": 832,
+      "community": 833,
       "norm_label": "materials.json"
     },
     {
@@ -61040,7 +61060,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "modern_coffee_table_01_materials",
-      "community": 833,
+      "community": 834,
       "norm_label": "materials.json"
     },
     {
@@ -61200,7 +61220,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "modern_wooden_cabinet_materials",
-      "community": 834,
+      "community": 835,
       "norm_label": "materials.json"
     },
     {
@@ -61350,7 +61370,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "painted_wooden_bench_materials",
-      "community": 835,
+      "community": 836,
       "norm_label": "materials.json"
     },
     {
@@ -61500,7 +61520,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "plastic_crate_01_materials",
-      "community": 836,
+      "community": 837,
       "norm_label": "materials.json"
     },
     {
@@ -61650,7 +61670,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "potted_plant_02_materials",
-      "community": 837,
+      "community": 838,
       "norm_label": "materials.json"
     },
     {
@@ -61810,7 +61830,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "potted_plant_04_materials",
-      "community": 838,
+      "community": 839,
       "norm_label": "materials.json"
     },
     {
@@ -61960,7 +61980,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "shrub_01_materials",
-      "community": 842,
+      "community": 843,
       "norm_label": "materials.json"
     },
     {
@@ -62140,7 +62160,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "side_table_01_materials",
-      "community": 843,
+      "community": 844,
       "norm_label": "materials.json"
     },
     {
@@ -62290,7 +62310,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "sofa_03_materials",
-      "community": 846,
+      "community": 848,
       "norm_label": "materials.json"
     },
     {
@@ -62440,7 +62460,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "street_lamp_01_materials",
-      "community": 861,
+      "community": 863,
       "norm_label": "materials.json"
     },
     {
@@ -62600,7 +62620,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "tree_small_02_materials",
-      "community": 862,
+      "community": 864,
       "norm_label": "materials.json"
     },
     {
@@ -62750,7 +62770,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "wooden_crate_01_materials",
-      "community": 863,
+      "community": 865,
       "norm_label": "materials.json"
     },
     {
@@ -62910,7 +62930,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "wooden_display_shelves_01_materials",
-      "community": 864,
+      "community": 866,
       "norm_label": "materials.json"
     },
     {
@@ -63520,7 +63540,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_female_01_lod1_materials_json_lod1_materials",
-      "community": 847,
+      "community": 849,
       "norm_label": "materials.json"
     },
     {
@@ -64140,7 +64160,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_female_02_lod1_materials_json_lod1_materials",
-      "community": 848,
+      "community": 850,
       "norm_label": "materials.json"
     },
     {
@@ -64760,7 +64780,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_female_03_lod1_materials_json_lod1_materials",
-      "community": 849,
+      "community": 851,
       "norm_label": "materials.json"
     },
     {
@@ -65380,7 +65400,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_male_02_lod1_materials_json_lod1_materials",
-      "community": 850,
+      "community": 852,
       "norm_label": "materials.json"
     },
     {
@@ -66000,7 +66020,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_male_04_lod1_materials_json_lod1_materials",
-      "community": 851,
+      "community": 853,
       "norm_label": "materials.json"
     },
     {
@@ -66620,7 +66640,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_business_male_05_lod1_materials_json_lod1_materials",
-      "community": 852,
+      "community": 854,
       "norm_label": "materials.json"
     },
     {
@@ -67240,7 +67260,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_female_adult_05_lod1_materials_json_lod1_materials",
-      "community": 853,
+      "community": 855,
       "norm_label": "materials.json"
     },
     {
@@ -67250,7 +67270,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "female_adult_05_materials",
-      "community": 814,
+      "community": 815,
       "norm_label": "materials.json"
     },
     {
@@ -67860,7 +67880,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_female_adult_11_lod1_materials_json_lod1_materials",
-      "community": 854,
+      "community": 856,
       "norm_label": "materials.json"
     },
     {
@@ -67870,7 +67890,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "female_adult_11_materials",
-      "community": 815,
+      "community": 816,
       "norm_label": "materials.json"
     },
     {
@@ -68480,7 +68500,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_female_party_02_lod1_materials_json_lod1_materials",
-      "community": 855,
+      "community": 857,
       "norm_label": "materials.json"
     },
     {
@@ -68490,7 +68510,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "female_party_02_materials",
-      "community": 816,
+      "community": 817,
       "norm_label": "materials.json"
     },
     {
@@ -69100,7 +69120,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_male_adult_03_lod1_materials_json_lod1_materials",
-      "community": 856,
+      "community": 858,
       "norm_label": "materials.json"
     },
     {
@@ -69110,7 +69130,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "male_adult_03_materials",
-      "community": 822,
+      "community": 823,
       "norm_label": "materials.json"
     },
     {
@@ -69720,7 +69740,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_male_adult_08_lod1_materials_json_lod1_materials",
-      "community": 857,
+      "community": 859,
       "norm_label": "materials.json"
     },
     {
@@ -69730,7 +69750,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "male_adult_08_materials",
-      "community": 823,
+      "community": 824,
       "norm_label": "materials.json"
     },
     {
@@ -70340,7 +70360,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_male_adult_12_lod1_materials_json_lod1_materials",
-      "community": 858,
+      "community": 860,
       "norm_label": "materials.json"
     },
     {
@@ -70350,7 +70370,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "male_adult_12_materials",
-      "community": 824,
+      "community": 825,
       "norm_label": "materials.json"
     },
     {
@@ -70960,7 +70980,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_male_adult_14_lod1_materials_json_lod1_materials",
-      "community": 859,
+      "community": 861,
       "norm_label": "materials.json"
     },
     {
@@ -70970,7 +70990,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "male_adult_14_materials",
-      "community": 825,
+      "community": 826,
       "norm_label": "materials.json"
     },
     {
@@ -71580,7 +71600,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_ridgeback_leader_follow_sim_assets_realistic_rocketbox_male_adult_17_lod1_materials_json_lod1_materials",
-      "community": 860,
+      "community": 862,
       "norm_label": "materials.json"
     },
     {
@@ -71590,7 +71610,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "male_adult_17_materials",
-      "community": 826,
+      "community": 827,
       "norm_label": "materials.json"
     },
     {
@@ -92130,7 +92150,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "doc_conf",
-      "community": 813,
+      "community": 814,
       "norm_label": "conf.py"
     },
     {
@@ -96582,7 +96602,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "remote_stream_probe_analyze",
-      "community": 839,
+      "community": 840,
       "norm_label": "analyze.py"
     },
     {
@@ -118640,7 +118660,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "docs/leader_following/site/site.js",
-      "source_location": "L36",
+      "source_location": "L35",
       "weight": 1.0,
       "source": "site_site",
       "target": "site_site_outline",

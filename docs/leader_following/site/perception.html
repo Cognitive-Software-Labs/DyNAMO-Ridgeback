@@ -133,10 +133,16 @@
     <div class="card"><h4>Single target</h4><p>SAM 2 and SAMURAI: more leader coverage at greater cost, but not all-people detectors.</p></div>
   </div>
   <div class="note">This compares the stated variants and presets, not every size or setting of each family. The runtime uses the Ultralytics ByteTrack with OWLv2-adapted thresholds (0.1 high/new, 0.05 low). Dense crowds still produced ID switches in F2; F2 established a measured baseline, not perfect identity.</div>
+  <h3 id="tables">The full tables</h3>
+  <div class="gt" data-tables="f2-intro"></div>
+  <details class="eng"><summary>Camera and lidar person detectors <small>· precision, false alarms, recall, speed, GPU, licence</small></summary><div class="gt" data-tables="f2-camera f2-lidar"></div></details>
+  <details class="eng"><summary>Trackers <small>· multi-person and single-target</small></summary><div class="gt" data-tables="f2-tracker f2-single"></div></details>
+  <details class="eng"><summary>The chosen combination, case by case <small>· losses, ID switches, false alarms</small></summary><div class="gt" data-tables="f2-combo"></div></details>
 </section>
 
 <nav class="pn" id="pn"></nav>
 </main></div>
 <script src="site.js"></script>
 <script src="data/replays.js"></script><script src="replay.js"></script>
+<script src="data/tables.js"></script><script src="tables.js"></script>
 </body></html>

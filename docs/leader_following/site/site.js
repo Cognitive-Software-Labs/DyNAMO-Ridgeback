@@ -13,7 +13,6 @@ const NAV = [
     ['safety.html', '4 · Keeping people safe', 'Every distance the robot keeps, drawn to scale, and the four safety layers.']]},
   {g: 'How we tested it', c: '--amber', items: [
     ['simulation.html', 'Simulated worlds and scoring', 'The two simulators, the office, the virtual people and how each run is marked pass or fail.'],
-    ['all-runs.html', 'Every run\'s numbers', 'The full tables: every scored run, false alarms per detector and a dot chart per measure.'],
     ['plan.html', 'The plan and timeline', 'The six phases of the plan, each with the check that says it is done, and how the work came together.']]},
   {g: 'For engineers', c: '--blue', items: [
     ['get-started.html', 'Run it yourself', 'Build the packages, run one scene, run the follow stack, a campaign and refresh this site.'],

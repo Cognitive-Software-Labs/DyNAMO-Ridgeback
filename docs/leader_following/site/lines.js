@@ -153,6 +153,12 @@ function build(fig) {
       `<div><dt>Situations</dt><dd>${cases.length}, one per panel</dd></div>` +
       `<div><dt>Time</dt><dd>0 to ${tmax.toFixed(0)} s of each run</dd></div>` +
       (medEnd != null ? `<div><dt>Typical end</dt><dd>${medEnd.toFixed(2)} m from the leader</dd></div>` : '') +
+      // The false positive rate: runs that spent any time following someone else, among runs with other people.
+      (() => {
+        const others = rows.filter(r => r.case !== 'leader_alone'), wrong = others.filter(r => r.wrong_follow_s > 0).length;
+        return others.length ? `<div><dt>Wrong person</dt><dd><b>${wrong} of ${others.length}</b> runs with others around` +
+          (wrong ? '' : `; rate below about 1 in ${Math.floor(others.length / 3)}`) + `</dd></div>` : '';
+      })() +
       `<div><dt>Scale</dt><dd>same for every panel${ymax >= M.cap ? `, cut at ${M.cap} m` : ''}</dd></div>`;
     fig.querySelector('.lc-cap').innerHTML = `<b>${M.label}.</b> ${M.def} Positions are the simulator's truth, which the robot never sees.`;
   }

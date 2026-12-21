@@ -1,10 +1,10 @@
 # Graph Report - /home/pratham/Documents/ChatGPT/DyNAMO-Ridgeback  (2026-12-21)
 
 ## Corpus Check
-- Large corpus: 1456 files · ~7,991,847 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
+- Large corpus: 1458 files · ~7,981,803 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
 
 ## Summary
-- 11453 nodes · 21149 edges · 865 communities (788 shown, 77 thin omitted)
+- 11455 nodes · 21149 edges · 867 communities (790 shown, 77 thin omitted)
 - Extraction: 85% EXTRACTED · 15% INFERRED · 0% AMBIGUOUS · INFERRED: 3078 edges (avg confidence: 0.68)
 - Token cost: 0 input · 0 output
 
@@ -808,7 +808,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (865 total, 77 thin omitted)
+## Communities (867 total, 77 thin omitted)
 
 ### Community 0 - "Community 0"
 Cohesion: 0.03
@@ -3595,10 +3595,10 @@ Nodes (3): _alive(), owned_command(), Track descendants across setsid and adopt 
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Time` connect `Community 3` to `Community 0`, `Community 1`, `Community 2`, `Community 4`, `Community 5`, `Community 7`, `Community 13`, `Community 15`, `Community 18`, `Community 24`, `Community 25`, `Community 27`, `Community 28`, `Community 30`, `Community 39`, `Community 42`, `Community 43`, `Community 47`, `Community 48`, `Community 50`, `Community 51`, `Community 54`, `Community 58`, `Community 59`, `Community 67`, `Community 70`, `Community 72`, `Community 74`, `Community 76`, `Community 101`, `Community 127`, `Community 134`, `Community 142`, `Community 147`, `Community 149`, `Community 152`, `Community 156`, `Community 157`, `Community 160`, `Community 169`, `Community 177`, `Community 178`, `Community 180`, `Community 188`, `Community 193`, `Community 194`, `Community 199`, `Community 203`, `Community 211`, `Community 218`, `Community 219`, `Community 732`, `Community 220`, `Community 736`, `Community 227`, `Community 238`, `Community 241`, `Community 242`, `Community 244`, `Community 245`, `Community 246`, `Community 247`, `Community 268`, `Community 273`, `Community 288`, `Community 290`, `Community 294`, `Community 295`, `Community 302`, `Community 307`, `Community 317`, `Community 318`, `Community 321`, `Community 323`, `Community 335`, `Community 336`, `Community 342`, `Community 346`, `Community 348`, `Community 350`, `Community 352`, `Community 354`, `Community 356`, `Community 370`, `Community 379`, `Community 380`, `Community 382`, `Community 385`, `Community 397`, `Community 398`, `Community 427`, `Community 453`, `Community 455`, `Community 456`, `Community 461`, `Community 471`, `Community 479`, `Community 489`?**
-  _High betweenness centrality (0.223) - this node is a cross-community bridge._
+  _High betweenness centrality (0.228) - this node is a cross-community bridge._
 - **Why does `TargetDistanceBenchmarkRunner` connect `Community 1` to `Community 0`, `Community 3`, `Community 131`, `Community 69`, `Community 233`, `Community 78`, `Community 15`, `Community 16`, `Community 214`, `Community 187`, `Community 253`, `Community 31`?**
   _High betweenness centrality (0.048) - this node is a cross-community bridge._
-- **Why does `SpawnSpec` connect `Community 15` to `Community 1`, `Community 130`, `Community 4`, `Community 69`, `Community 9`, `Community 244`, `Community 59`, `Community 156`, `Community 31`?**
+- **Why does `run()` connect `Community 119` to `Community 193`, `Community 75`, `Community 139`, `Community 212`, `Community 120`, `Community 59`, `Community 348`, `Community 222`?**
   _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Are the 15 inferred relationships involving `Time` (e.g. with `.transform()` and `replay()`) actually correct?**
   _`Time` has 15 INFERRED edges - model-reasoned connections that need verification._

@@ -425,10 +425,11 @@ campaign resumes, and writes `metrics.json` and `metrics.md`. In the seeded
 scenes (`wander`, `roam`) each repetition gets its own seed (`--seed-start`
 plus the repetition number), so repetitions are different random routes, and
 `--domain-base` picks the block of 100 ROS domains a campaign cycles through.
-`tools/leader_follow_results_page` gathers the archived F2/F3 candidate
+`tools/leader_follow_results_page` turns the archived F2/F3 candidate
 tables, this campaign, the adopted escape-hold repeats and every
-following-route run into one self-contained page,
-`artifacts/leader-following/results.html`.
+following-route run into table fragments,
+`docs/leader_following/site/data/tables.js`; the site places them on the
+results, perception, identity and sources pages.
 
 Scripted walkers do not avoid the robot, so a stopped robot can still be
 walked into. A lock lost for more than 3 s recovers only through appearance

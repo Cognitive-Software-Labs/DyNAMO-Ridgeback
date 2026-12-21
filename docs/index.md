@@ -101,8 +101,8 @@ troubleshooting, planning, and historical documentation.
 - [Leader following home](leader_following/README.md) — every
   leader-following document in one folder, and how to refresh the site's data
 - [Documentation site](leader_following/site/index.html) — twelve pages with
-  replays of recorded runs, per-run charts and simulator pictures;
-  [every run's numbers](leader_following/site/all-runs.html)
+  replays of recorded runs, per-run charts, simulator pictures and
+  [every run's numbers](leader_following/site/results.html#numbers)
 - [People-tracking benchmarks](leader_following/benchmarks.md) — F2 input,
   scoring, candidate comparison and selected simulation profile
 
