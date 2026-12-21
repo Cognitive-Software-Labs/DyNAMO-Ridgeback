@@ -421,7 +421,10 @@ success rate and each metric's median and range.
 scenarios, with crowds of 2, 4 and 8, in both simulators, ten repetitions
 each, one after another. It retries a run whose simulator failed or whose
 Gazebo controller spawner timed out, keeps finished runs so an interrupted
-campaign resumes, and writes `metrics.json` and `metrics.md`.
+campaign resumes, and writes `metrics.json` and `metrics.md`. In the seeded
+scenes (`wander`, `roam`) each repetition gets its own seed (`--seed-start`
+plus the repetition number), so repetitions are different random routes, and
+`--domain-base` picks the block of 100 ROS domains a campaign cycles through.
 `tools/leader_follow_results_page` gathers the archived F2/F3 candidate
 tables, this campaign, the adopted escape-hold repeats and every
 following-route run into one self-contained page,
@@ -461,6 +464,20 @@ loss went unrecovered, and the longest recovery took 0.7 s. The robot came no
 closer than 1.0 m to the leader and ended within 1.7 m of them. In Gazebo
 crowds the robot trails by more than in Isaac (median distance error
 1.6–2.8 m against 1.0–1.3 m).
+
+Wrong-follow rate. Across the 291 scored runs (the campaign, the escape-hold
+repeats and the following routes) wrong-follow time was 0. Leaving out the 24
+`leader_alone` runs, where nobody else is present, that is 0 in 267. For
+independent runs the 95% upper bound of zero events in n is about 3/n, here
+1.1% (about 1 in 90). The runs are not independent: they repeat 30
+scenario, simulator and route-set combinations, so the bound is optimistic
+and holds only for the current recognition settings (the looser setting of
+2026-11-13 did follow a bystander). A tighter, honest bound needs different
+scenes per run, such as `roam` with one seed per repetition. A `roam` pilot
+on 2026-12-21 (seed 1000, 60 s, `artifacts/leader-following/20261221-wrong-person-pilot`)
+took 2 min 33 s in Isaac and 2 min 25 s in Gazebo from start to finish; both
+succeeded with no wrong-follow time. At that pace 600 seeds (bound 0.5%) take
+about a day one after another and 3000 (0.1%) about five days.
 
 In that campaign bystanders still came close. A stopped robot can be
 walked into, since scripted walkers do not avoid it; this happened in both

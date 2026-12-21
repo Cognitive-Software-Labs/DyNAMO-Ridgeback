@@ -3,6 +3,7 @@
 
     tools/run_leader_follow_campaign [--backends gz isaac] [--scenarios ...] [--crowd-sizes 2 4 8]
                                      [--repetitions 10] [--output DIR]
+                                     [--seed-start 0] [--domain-base 100]
 
 Every run uses the modern office (the run script's default scene) and a fresh
 private ROS domain, one after another. A run whose simulator failed, or whose
@@ -11,6 +12,11 @@ Gazebo controller spawner timed out (the robot cannot move), is retried up to
 suffix. Existing completed runs in the output directory are kept, so an
 interrupted campaign resumes where it stopped. ``metrics.json`` and
 ``metrics.md`` hold every run and the per-configuration median and range.
+
+The seeded scenes (``wander``, ``roam``) give each repetition its own seed,
+``--seed-start`` plus the repetition number, so every run is a different random
+route rather than a copy of one scene. ``--domain-base`` picks the block of 100
+ROS domains the campaign cycles through, so two campaigns can run side by side.
 """
 import argparse
 import datetime
@@ -22,6 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIOS = ('leader_alone', 'crossing', 'lookalike_parallel', 'lookalike_crossing', 'leader_stop', 'crowd')
+SEEDED = ('wander', 'roam')
 SPAWNER_TIMEOUT = 'Switch controller timed out'
 
 
@@ -69,6 +76,8 @@ def main(argv=None) -> int:
     parser.add_argument('--crowd-sizes', nargs='+', type=int, default=[2, 4, 8])
     parser.add_argument('--repetitions', type=int, default=10)
     parser.add_argument('--retries', type=int, default=3)
+    parser.add_argument('--seed-start', type=int, default=0, help='seed of repetition 0 in the seeded scenes')
+    parser.add_argument('--domain-base', type=int, default=100, help='first of the 100 ROS domains to cycle through')
     parser.add_argument('--output', type=Path,
                         default=Path('artifacts/leader-following') /
                         f"{datetime.datetime.utcnow():%Y%m%dT%H%M%SZ}-f4-campaign")
@@ -76,10 +85,12 @@ def main(argv=None) -> int:
     os.chdir(ROOT)
     args.output.mkdir(parents=True, exist_ok=True)
     runs = []
-    domain = 100
+    domain = args.domain_base
     for backend, scenario, size in configurations(args.backends, args.scenarios, args.crowd_sizes):
         for rep in range(args.repetitions):
-            name = f"{backend}-{scenario}{f'-{size}' if size else ''}-r{rep:02d}"
+            seed = args.seed_start + rep if scenario in SEEDED else None
+            name = (f"{backend}-{scenario}-s{seed:04d}" if seed is not None
+                    else f"{backend}-{scenario}{f'-{size}' if size else ''}-r{rep:02d}")
             run = args.output / name
             if complete(run):
                 runs.append(run)
@@ -87,9 +98,10 @@ def main(argv=None) -> int:
             for attempt in range(args.retries + 1):
                 if run.exists() or Path(f'{run}.events.jsonl').exists():
                     set_aside(run)
-                domain = 100 + (domain - 99) % 100
+                domain = args.domain_base + (domain - args.domain_base + 1) % 100
                 command = [str(ROOT / 'tools/run_leader_follow_sim'), '--backend', backend, '--scenario', scenario,
-                           '--output', str(run), *(['--crowd-size', str(size)] if size else []), *extra]
+                           '--output', str(run), *(['--crowd-size', str(size)] if size else []),
+                           *(['--seed', str(seed)] if seed is not None else []), *extra]
                 print(f'[{name}] attempt {attempt + 1}: domain {domain}', flush=True)
                 with open(f'{run}.log', 'w') as log:
                     code = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT,

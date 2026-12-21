@@ -1,7 +1,7 @@
 # Graph Report - /home/pratham/Documents/ChatGPT/DyNAMO-Ridgeback  (2026-12-21)
 
 ## Corpus Check
-- Large corpus: 1456 files · ~7,991,464 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
+- Large corpus: 1456 files · ~7,991,847 words. Semantic extraction will be expensive (many Claude tokens). Consider running on a subfolder.
 
 ## Summary
 - 11453 nodes · 21149 edges · 865 communities (788 shown, 77 thin omitted)
