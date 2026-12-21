@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speed and safety · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">How it works</p>
+  <h1>Four layers keep people clear, so the emergency stop rarely has to act</h1>
+  <div class="short"><b>In short</b><ul><li>The robot keeps 1.2 m from the leader and about 1 m from people standing still.</li><li>Four safety layers act one after another, from planning a path around people to an emergency stop at 0.25 m.</li><li>The emergency stop rarely has to act, because the earlier layers deal with most situations.</li></ul></div>
+  <p class="lead">From planning to an emergency stop: people on the map, a speed limit that looks 3 s ahead, stepping aside, and the collision monitor. The leader and their duplicates are left out of the first three, so the robot does not avoid the person it follows.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="distances" data-chip="Distances" style="--c:var(--amber)">
+  <p class="eyebrow">Every distance</p>
+  <h2>Centre-to-centre distances, from a 0.95 × 0.80 m body</h2>
+  <figure>
+    <div class="bars">
+      <div class="bar" style="--c:var(--mute)"><span>Duplicate radius (same body)</span><span class="t"><i style="width:15%"></i></span><span class="v">0.3 m</span></div>
+      <div class="bar" style="--c:var(--mute)"><span>Lidar cluster near prediction</span><span class="t"><i style="width:15%"></i></span><span class="v">0.3 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Leader left out of avoidance</span><span class="t"><i style="width:22.5%"></i></span><span class="v">0.45 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Shadow radius</span><span class="t"><i style="width:30%"></i></span><span class="v">0.6 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Standing-person ring</span><span class="t"><i style="width:30%"></i></span><span class="v">0.6 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Contact (speed limit)</span><span class="t"><i style="width:35%"></i></span><span class="v">0.7 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Continuity gate</span><span class="t"><i style="width:37.5%"></i></span><span class="v">0.75 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Standing person exempt beyond</span><span class="t"><i style="width:47.5%"></i></span><span class="v">0.95 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Always able to stop short of leader</span><span class="t"><i style="width:47.5%"></i></span><span class="v">0.95 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Back away inside</span><span class="t"><i style="width:55%"></i></span><span class="v">1.1 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Follow distance (goal)</span><span class="t"><i style="width:60%"></i></span><span class="v">1.2 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Comfort (speed limit)</span><span class="t"><i style="width:60%"></i></span><span class="v">1.2 m</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Only turn inside</span><span class="t"><i style="width:67.5%"></i></span><span class="v">1.35 m</span></div>
+    </div>
+    <figcaption><b>Figure 1.</b> Bars to scale up to 2 m. Orange: identity and following. Blue: safety. Grey: tracking. The collision monitor's stop zone is ±0.73 × ±0.65 m around the centre, about 0.25 m beyond the body.</figcaption>
+  </figure>
+  <h3>Longer ranges and times</h3>
+  <ul>
+    <li><b>8 m and ±30°</b> in front: where the leader can be chosen.</li>
+    <li><b>6 m</b>: how far people are marked on the planner's map.</li>
+    <li><b>3 s</b>: how long an unseen track is kept for short-gap recovery, and how far ahead the speed limit predicts walkers.</li>
+    <li><b>1.5 s</b>: how far ahead of the leader's motion the goal is placed.</li>
+    <li><b>1.2 s</b>: the collision monitor slows the robot so it would not touch anything within 1.2 s of travel.</li>
+    <li><b>1 s</b> coast, <b>0.5 s</b> stale-lock stop, <b>20 s</b> search.</li>
+  </ul>
+</section>
+
+<section class="ch" id="layers" data-chip="Four layers" style="--c:var(--blue)">
+  <p class="eyebrow">Four layers</p>
+  <h2>Each layer catches what the one above lets through</h2>
+  <figure>
+    <ol class="steps">
+      <li><b>People on the map</b>Each person a 0.3 m disc where they are now, on both Nav2 maps (inflation 0.75 m). Standing people (under 0.2 m/s) get a ring at 0.6 m.</li>
+      <li><b>Speed limit</b>Speeds from 1.3 down to 0.05 m/s rolled 3 s ahead at 1 m/s²; each scored by how close and how soon it passes each walker. The lowest score wins.</li>
+      <li><b>Escape</b>If every forward speed scores 0.3 or worse, try 12 directions × 0.3, 0.5, 0.8 m/s; drive the best if it beats going on by 0.2, and hold it.</li>
+      <li class="gate"><b>Collision monitor</b>Two lidar points inside ±0.73 × ±0.65 m stop all motion; a second zone slows the robot so it would not touch anything within 1.2 s.</li>
+    </ol>
+    <figcaption><b>Figure 2.</b> The four safety layers, from planning to the last-resort stop (filled).</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="close" data-chip="How close" style="--c:var(--red)">
+  <p class="eyebrow">How close people came, run by run</p>
+  <h2>Every run's closest pass, against the distances above</h2>
+  <p>Each dot is one run's closest moment: either the closest any other person came to the robot, or the closest the robot came to the leader. Scripted walkers do not avoid the robot. In the 10 December campaign 11 of the 140 runs with other people had someone pass within 0.5 m (closest 0.03 m), sometimes while the robot was already stopped. With the escape hold (11 December) 2 of 80 runs did (closest 0.25 m). On the following routes (from 13 December) nobody came closer than 0.74 m.</p>
+  <figure class="runchart" data-group="campaign" data-metric="bystander_clearance_min_m" data-metrics="bystander_clearance_min_m,leader_distance_min_m"></figure>
+</section>
+
+<section class="ch" id="map" data-chip="1 Map">
+  <p class="eyebrow">Layer 1 · People on the map</p>
+  <h2>Mark where people are now, not where they might be</h2>
+  <p><code>people_predictor</code> publishes each person as a 0.3 m disc on both costmaps. Marking 1 s of predicted path was tried and dropped: the planner then slowed the robot onto a crosser's line and stopped it in their way (closest 0.04 m). The standing ring makes plans pass about 1 m from a standing person; ring points within 0.7 m of the robot are left out, so someone stopping beside it never covers its own footprint.</p>
+</section>
+
+<section class="ch" id="limit" data-chip="2 Speed limit">
+  <p class="eyebrow">Layer 2 · Speed limit</p>
+  <h2>Brake for someone the robot would meet, not for someone passing behind it</h2>
+  <p>A speed scores zero if it passes everyone at 1.2 m or more (comfort), one at 0.7 m (contact), and more inside that. Grazing ahead of a crosser beats stopping in their path. A standing person is left out when Nav2's plan keeps them 0.95 m or more away, since slowing cannot widen the gap to someone who stays put.</p>
+</section>
+
+<section class="ch" id="escape" data-chip="3 Escape">
+  <p class="eyebrow">Layer 3 · Escape</p>
+  <h2>Stepping aside is held once started, so it does not flicker</h2>
+  <p>Once an escape starts it is held until going on scores under 0.15. For 0.5 s after an escape the speed limit is scored along the robot's heading so Nav2 does not turn back into the walker. This was needed because MPPI scales sideways speed with the speed limit: at 0.05 m/s it could only strafe at 0.02 m/s. Before the hold, fast crossers came within 0.03 m in Gazebo; afterwards no Gazebo pass was under 0.5 m.</p>
+</section>
+
+<section class="ch" id="monitor" data-chip="4 Monitor">
+  <p class="eyebrow">Layer 4 · Collision monitor</p>
+  <h2>The last guard counts two lidar points, so a person's legs trigger it</h2>
+  <p>The stop zone sits about 0.25 m beyond the body. The standing ring exists because a plan 0.7 m from a standing person's centre still put their legs inside this zone, and the robot froze beside them.</p>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+<script src="data/runs.js"></script><script src="charts.js"></script>
+</body></html>

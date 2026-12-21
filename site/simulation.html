@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulation and scoring · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero" style="--teal:var(--amber)">
+  <p class="kicker">Evidence</p>
+  <h1>The same six cases run in Gazebo and Isaac Sim, and every run is scored against simulator truth</h1>
+  <div class="short"><b>In short</b><ul><li>All tests run in two simulators, Isaac Sim and Gazebo, in a virtual office with virtual people.</li><li>The robot gets only what its own sensors would see.</li><li>Where everyone really is gets used only to mark each run as pass or fail.</li></ul></div>
+  <p class="lead">Scenes, worlds, people, recorder and metrics are code in <code>ridgeback_leader_follow</code>. Truth moves the walkers and scores the run; it never reaches the robot.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="profiles" data-chip="Scene profiles" style="--c:var(--amber)">
+  <p class="eyebrow">Scene profiles</p>
+  <h2>Each profile dresses the same cases for a different question</h2>
+  <div class="cards">
+    <div class="card" style="--c:var(--amber)"><div class="tag">baseline · F1/F2</div><p>A shared corridor, 20 s scenes, a stationary observing robot at the origin. Every person uses the same textured human, deliberately, for the look-alike cases.</p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">f3 · recognition</div><p>The same paths in distinct outfits, to measure leader recognition by appearance.</p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">realistic · F4</div><p>Furnished worlds — <code>modern_office</code> (default), <code>office</code>, <code>warehouse</code>, <code>courtyard</code> — with fourteen distinct Rocketbox characters, about 1.63–1.85 m tall.</p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">lab · Isaac only</div><p>A furnished lab demonstration with a repeated 30-second out-and-back walk (<code>--demo-cycles</code>).</p></div>
+  </div>
+</section>
+
+<section class="ch" id="office" data-chip="The office">
+  <p class="eyebrow">The modern office</p>
+  <h2>A furnished open-plan office with clear pedestrian lanes, in both simulators</h2>
+  <p>Lanes at x 0.5–21.5 m and |y| ≤ 4.2 m stay clear of furniture; tests check every route against collision footprints. Look-alike scenarios give the leader and the double the same character and scale.</p>
+  <div class="cards">
+    <figure style="margin:0"><img src="img/modern-office-robot-camera.jpg" alt="The view from the robot's camera in the office" loading="lazy"><figcaption><b>Figure 1.</b> What the robot's camera sees in Isaac Sim.</figcaption></figure>
+    <figure style="margin:0"><img src="img/modern-office-gazebo.jpg" alt="The modern office rendered in Gazebo" loading="lazy"><figcaption><b>Figure 2.</b> The same office in Gazebo.</figcaption></figure>
+    <figure style="margin:0"><img src="img/isaac-crowd-overview.jpg" alt="A crowd of people walking through the office hall in Isaac Sim, seen from behind the robot's start" loading="lazy"><figcaption><b>Figure 3.</b> A crowd scene in Isaac Sim, 4 s in: walkers cross and pass on the routes the robot follows along.</figcaption></figure>
+    <figure style="margin:0"><img src="img/isaac-robot-among-people.jpg" alt="The Ridgeback robot standing among people in the simulated office" loading="lazy"><figcaption><b>Figure 4.</b> The robot (the dark base with the camera mast, left of centre) among the walkers, from a viewer's camera.</figcaption></figure>
+  </div>
+</section>
+
+<section class="ch" id="boundary" data-chip="Robot boundary" style="--c:var(--violet)">
+  <p class="eyebrow">The robot's boundary</p>
+  <h2>The robot sees only its sensors; truth is logged beside it</h2>
+  <ul>
+    <li>Truth is sampled at 20 Hz into <code>ground_truth.csv</code>: every person's identity, role, observed position and yaw, kept apart from the commanded poses.</li>
+    <li><code>--drive</code> moves the robot from <code>cmd_vel</code>, holds people at their start poses until the follow stack publishes, and paces simulation to <code>--real-time-factor</code>. Isaac writes the achieved factor to <code>pacing.json</code>.</li>
+    <li>People wait until every sensor is publishing, so no run starts on missing data.</li>
+    <li><code>robot_truth.csv</code> records the robot's true pose for scoring.</li>
+  </ul>
+</section>
+
+<section class="ch" id="scoring" data-chip="Scoring" style="--c:var(--teal)">
+  <p class="eyebrow">Recorder and metrics</p>
+  <h2>Eight measures decide whether a run followed the right person safely</h2>
+  <p><code>follow_recorder</code> logs the lock, each velocity command at three stages, the speed limit, escapes, safety stops and every tracked person. <code>follow_metrics</code> then scores the run:</p>
+  <div class="cards">
+    <div class="card"><h4>Correct-lock time</h4><p>Share of time locked on the true leader.</p></div>
+    <div class="card"><h4>Wrong-follow time</h4><p>Time locked on anyone else. Zero in every scored run.</p></div>
+    <div class="card"><h4>Identity switches</h4><p>Times the lock moved to a different person.</p></div>
+    <div class="card"><h4>Recovery time</h4><p>How long each loss took to recover.</p></div>
+    <div class="card"><h4>Distance error</h4><p>How far from the 1.2 m follow distance.</p></div>
+    <div class="card"><h4>Closest leader approach</h4><p>The nearest the robot came to the leader.</p></div>
+    <div class="card"><h4>Closest bystander</h4><p>The nearest it came to anyone else.</p></div>
+    <div class="card"><h4>Safety stops</h4><p>Collision-monitor interventions.</p></div>
+  </div>
+</section>
+
+<section class="ch" id="harder" data-chip="Harder test" style="--c:var(--amber)">
+  <p class="eyebrow">A harder test</p>
+  <h2>Realistic depth noise and odometry drift, at requested real time</h2>
+  <p><code>--sensor-noise realistic</code> publishes D455 depth with disparity noise instead of geometric depth and lets odometry drift with the production Isaac model (σ 0.01 m and 0.4° per √m travelled). Asking for real time (1.0) reached only 0.54–0.57 on the development machine, so perception still had about twice its real-time budget.</p>
+  <div class="note">Gazebo's mecanum model over-reports heading change when strafing while turning, so Gazebo <code>--drive</code> runs take yaw from the IMU rate. Odometry position can still drift about a metre over the explainer scene; heading stays within about one degree.</div>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>

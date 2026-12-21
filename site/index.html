@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leader following</title>
+<meta name="claude:search" content="A documentation site for a mobile robot that follows one person through a crowd. A sidebar groups pages on the system, the leader lock, following, safety, simulation and results; the home page tells the story in numbered figures. Dark technical documentation site, like a project handbook or docs portal.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">Ridgeback leader following</p>
+  <h1>The robot follows one person through a crowd, and stops when it is not sure who that is</h1>
+  <div class="short"><b>In short</b><ul><li>A wheeled robot follows one chosen person, the leader, through a crowd.</li><li>It keeps about 1.2 m behind them and stays clear of everyone else.</li><li>If it is not sure who the leader is, it stops and looks instead of guessing.</li><li>It works in simulation, where 289 of 291 test runs passed. The real robot is next.</li></ul></div>
+  <p class="lead">A Clearpath Ridgeback locks onto a leader, keeps a set distance from them and a clearance from everyone else, and holds the right person when others cross between, hide them or look the same. Phases F1–F4 pass in simulation in Gazebo and Isaac Sim; the real robot (F5) and the OmTrackVLA comparison (F6) are next.</p>
+  <h3 style="margin-top:4px">Where to start</h3>
+  <div class="read-order">
+    <a href="results.html" style="--c:var(--teal)"><small>5 minutes</small><b>Does it work?</b><span>The results in plain words, with replays of real test runs.</span></a>
+    <a href="overview.html" style="--c:var(--violet)"><small>15 minutes</small><b>How does it work?</b><span>The five steps from sensors to wheels, then one page per step.</span></a>
+    <a href="glossary.html" style="--c:var(--blue)"><small>Any time</small><b>Words explained</b><span>Every technical word in one plain sentence.</span></a>
+    <a href="get-started.html" style="--c:var(--amber)"><small>Engineers</small><b>Run it yourself</b><span>Build, run a scene, run the tests and refresh this site.</span></a>
+  </div>
+  <nav class="chips" id="chips" aria-label="The story on this page"></nav>
+  <figure style="margin-top:22px">
+    <div class="phases">
+      <div class="ph done"><b>F1</b>Crowd scenes<br><small>Done</small></div>
+      <div class="ph done"><b>F2</b>People tracking<br><small>Done in sim</small></div>
+      <div class="ph done"><b>F3</b>Leader recognition<br><small>Done in sim</small></div>
+      <div class="ph part"><b>F4</b>Closed-loop following<br><small>Done in sim · polishing</small></div>
+      <div class="ph todo"><b>F5</b>Real robot<br><small>Not started</small></div>
+      <div class="ph todo"><b>F6</b>OmTrackVLA comparison<br><small>Not started</small></div>
+    </div>
+    <figcaption>A phase counts as done when its check passes, not when its code exists. Status as of 14 Dec 2026 on branch <code>leader-following</code> at <code>f2b48fe</code>. No following controller has driven the physical robot yet.</figcaption>
+  </figure>
+</header>
+
+<section class="ch" id="system" data-chip="Five stages">
+  <p class="eyebrow">The system</p>
+  <h2>Five stages turn two lidars and one camera into a goal 1.2 m behind the leader</h2>
+  <p>Figure 1 follows the data from the sensors to the wheels. Three pretrained models see people; everything that decides — who the leader is, how fast to drive, when to step aside — is maths and rules written for this project; Nav2 plans and drives. <a class="more" href="overview.html">Each stage in detail →</a></p>
+  <figure>
+    <svg viewBox="0 0 960 300" role="img" aria-label="Pipeline: sensors, people_tracker, leader_identity, people_predictor and follow_controller, Nav2">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>
+      <g font-size="13">
+        <g><rect x="10" y="50" width="168" height="170" rx="12" fill="color-mix(in srgb,var(--blue) 10%,transparent)" stroke="var(--blue)"/>
+          <text x="24" y="40" font-weight="700" fill="var(--blue)">1 · Sensors</text>
+          <text x="24" y="80">2 × Hokuyo UST-10LX</text><text x="24" y="100" class="m">front + rear, 0.23 m up</text>
+          <text x="24" y="130">RealSense D455</text><text x="24" y="150" class="m">RGB-D 640×480</text>
+          <text x="24" y="180">Wheel odometry</text></g>
+        <g><rect x="198" y="50" width="168" height="170" rx="12" fill="color-mix(in srgb,var(--violet) 10%,transparent)" stroke="var(--violet)"/>
+          <text x="212" y="40" font-weight="700" fill="var(--violet)">2 · people_tracker</text>
+          <text x="212" y="80">OWLv2</text><text x="212" y="98" class="m">people in the image</text>
+          <text x="212" y="124">LFE-PPN</text><text x="212" y="142" class="m">legs in each scan</text>
+          <text x="212" y="168">ByteTrack + Kalman</text><text x="212" y="192">OSNet-AIN</text><text x="212" y="210" class="m">512-number look</text></g>
+        <g><rect x="386" y="50" width="168" height="170" rx="12" fill="color-mix(in srgb,var(--teal) 14%,transparent)" stroke="var(--teal)" stroke-width="2"/>
+          <text x="400" y="40" font-weight="700" fill="var(--teal)">3 · leader_identity</text>
+          <text x="400" y="80">picks the leader</text><text x="400" y="100">checks every message</text>
+          <text x="400" y="134" class="mono" font-size="12" fill="var(--green)">LOCKED</text><text x="400" y="154" class="mono" font-size="12" fill="var(--amber)">UNCERTAIN</text>
+          <text x="400" y="174" class="mono" font-size="12" fill="var(--red)">LOST</text><text x="400" y="194" class="mono" font-size="12" fill="var(--blue)">SEARCHING</text></g>
+        <g><rect x="574" y="50" width="168" height="170" rx="12" fill="color-mix(in srgb,var(--amber) 10%,transparent)" stroke="var(--amber)"/>
+          <text x="588" y="40" font-weight="700" fill="var(--amber)">4 · predictor + controller</text>
+          <text x="588" y="80">bystanders → planner</text><text x="588" y="100" class="m">speed limit, step aside</text>
+          <text x="588" y="134">goal 1.2 m short</text><text x="588" y="154" class="m">1.5 s ahead of motion</text>
+          <text x="588" y="184">pace from the leader</text><text x="588" y="204" class="m">≤ 1.3 m/s</text></g>
+        <g><rect x="762" y="50" width="168" height="170" rx="12" fill="var(--panel2)" stroke="var(--line)" stroke-width="2"/>
+          <text x="776" y="40" font-weight="700">5 · Nav2</text>
+          <text x="776" y="80">NavFn plans</text><text x="776" y="100" class="m">around people, furniture</text>
+          <text x="776" y="134">MPPI drives</text><text x="776" y="154" class="m">1.3 fwd · 0.5 side m/s</text>
+          <text x="776" y="184">collision monitor</text><text x="776" y="204" class="m">stop zone ~0.25 m</text></g>
+      </g>
+      <g stroke="var(--mute)" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+        <path d="M178 135H196"/><path d="M366 135H384"/><path d="M554 135H572"/><path d="M742 135H760"/>
+      </g>
+      <g font-size="12" class="m mono"><text x="232" y="244" class="m">People</text><text x="418" y="244" class="m">LeaderState</text><text x="590" y="244" class="m">goal + speed limit</text><text x="790" y="244" class="m">cmd_vel → wheels</text></g>
+      <path d="M10 268H930" stroke="var(--line)" stroke-dasharray="5 5"/>
+      <text x="10" y="292" font-size="12.5" class="m">Simulator truth only moves the scripted walkers, scores the runs and places the viewing camera. The robot never reads it.</text>
+    </svg>
+    <figcaption><b>Figure 1.</b> The running system. Names in the top row are the ROS nodes; the bottom row names the message each stage passes on. This illustrative diagram contains no measured results; the settings come from <code>recognition.json</code>, <code>follow_nav2_params.yaml</code> and the architecture reference.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="identity" data-chip="Two cues" style="--c:var(--violet)">
+  <p class="eyebrow">Who is the leader</p>
+  <h2>Identity rests on two cues that must agree: how the leader looks and how their track moves</h2>
+  <p>Appearance alone fails against a look-alike; continuity alone fails when two people pass close together. Figure 2 shows the four lock states. Only <span class="state s-lock">LOCKED</span> may move the robot; every other state holds or stops it. <a class="more" href="identity.html">The whole lock →</a></p>
+  <figure>
+    <svg viewBox="0 0 900 360" role="img" aria-label="Lock state diagram">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>
+      <g font-size="13">
+        <rect x="20" y="150" width="200" height="56" rx="28" fill="color-mix(in srgb,var(--blue) 12%,transparent)" stroke="var(--blue)" stroke-width="2"/>
+        <text x="120" y="184" text-anchor="middle" class="mono" font-weight="500" fill="var(--blue)">SEARCHING</text>
+        <text x="120" y="228" text-anchor="middle" class="m">nearest person in front,</text><text x="120" y="246" text-anchor="middle" class="m">within 8 m and ±30°</text>
+        <rect x="350" y="30" width="200" height="56" rx="28" fill="color-mix(in srgb,var(--green) 14%,transparent)" stroke="var(--green)" stroke-width="2.5"/>
+        <text x="450" y="64" text-anchor="middle" class="mono" font-weight="500" fill="var(--green)">LOCKED</text>
+        <text x="450" y="18" text-anchor="middle" class="m">the only state that moves the robot</text>
+        <rect x="680" y="150" width="200" height="56" rx="28" fill="color-mix(in srgb,var(--amber) 12%,transparent)" stroke="var(--amber)" stroke-width="2"/>
+        <text x="780" y="184" text-anchor="middle" class="mono" font-weight="500" fill="var(--amber)">UNCERTAIN</text>
+        <text x="780" y="228" text-anchor="middle" class="m">coast 1 s, then stop</text>
+        <rect x="350" y="270" width="200" height="56" rx="28" fill="color-mix(in srgb,var(--red) 12%,transparent)" stroke="var(--red)" stroke-width="2"/>
+        <text x="450" y="304" text-anchor="middle" class="mono" font-weight="500" fill="var(--red)">LOST</text>
+        <text x="450" y="348" text-anchor="middle" class="m">face where they went, then turn at 0.6 rad/s</text>
+      </g>
+      <g stroke="var(--mute)" stroke-width="1.6" fill="none" marker-end="url(#a2)">
+        <path d="M200 152Q260 70 348 62"/>
+        <path d="M552 54Q700 60 760 148"/>
+        <path d="M700 152Q640 105 553 80"/>
+        <path d="M760 208Q700 290 553 300"/>
+        <path d="M430 268V90"/>
+      </g>
+      <g font-size="12.5">
+        <text x="40" y="112">3 messages,</text><text x="40" y="128">look ≥ 0.65</text>
+        <text x="700" y="36">missing, ambiguous,</text><text x="700" y="52">or two equal candidates</text>
+        <text x="640" y="152" text-anchor="end" fill="var(--teal)">short gap &lt; 3 s: near the path,</text><text x="640" y="168" text-anchor="end" fill="var(--teal)">look ≥ 0.65, margin 0.15</text>
+        <text x="690" y="316">8 messages unconfirmed</text>
+        <text x="422" y="216" text-anchor="end" fill="var(--teal)">long loss: re-ID,</text><text x="422" y="232" text-anchor="end" fill="var(--teal)">look ≥ 0.75, the only</text><text x="422" y="248" text-anchor="end" fill="var(--teal)">match for 10 messages</text>
+              </g>
+    </svg>
+    <figcaption><b>Figure 2.</b> The four lock states of <code>leader_identity</code> and the rules that move between them. A verified lock also holds on continuity alone: same track id, confidence ≥ 0.25, observations ≤ 0.75 s apart, within 0.75 m of the predicted position. Thresholds are from <code>recognition.json</code>; nothing here is learned.</figcaption>
+  </figure>
+  <p><a class="more" href="identity.html#see">See what the robot's camera saw of the leader, run by run →</a></p>
+</section>
+
+<section class="ch" id="between" data-chip="Someone in between" style="--c:var(--violet)">
+  <p class="eyebrow">When someone walks between</p>
+  <h2>A passer-by can hide the leader, but cannot take the lock by stepping into their place</h2>
+  <p>Figure 3 follows one occlusion from the first lost frame to a search. The robot would rather stop than guess: two equally plausible candidates mean no decision. Avoiding the passer is a separate job for the safety layers.</p>
+  <figure>
+    <ol class="steps">
+      <li><b>Lidar keeps the track</b>The camera box vanishes; leg scans at 0.23 m often still see the leader. Lidar can keep a track alive, never create an identity.</li>
+      <li><b>The passer is a bystander</b>They get their own track id and their look is stored. Every match must pass a position gate.</li>
+      <li><b>Coast for 1 s</b>If the lock drops, the controller drives on towards the last position, carried at the leader's speed.</li>
+      <li class="gate"><b>Short-gap recovery &lt; 3 s</b>Within 0.75 m of the predicted path, look ≥ 0.65, beating everyone by 0.15, for 3 messages.</li>
+      <li><b>Bystanders count against</b>A track seen beside the leader must match the leader and differ from its own history by 0.15.</li>
+      <li class="gate"><b>Long loss: re-ID</b>The only match for 10 messages at ≥ 0.75, ahead of every remembered bystander by 0.05. About 7 s today.</li>
+      <li class="dash"><b>Search</b>Stop moving forward, face where the leader was heading, then turn at 0.6 rad/s until 20 s after the last lock.</li>
+    </ol>
+    <figcaption><b>Figure 3.</b> One occlusion, step by step. Filled steps are the gates that can give the lock back; dashed is the fallback. A looser re-ID (0.65 over 6 messages) once followed a bystander for 38 s, which is why the long-loss gate is strict.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="distances" data-chip="Distances" style="--c:var(--amber)">
+  <p class="eyebrow">Distances</p>
+  <h2>The robot keeps 1.2 m from the leader and stops for anything 0.25 m from its body</h2>
+  <p>Figure 4 is drawn to scale, centre to centre from the robot's centre. While the leader walks, the robot keeps further back — about 1.7 m behind a leader at 0.8 m/s — so it can always stop 0.95 m short. <a class="more" href="safety.html">Every distance and the four safety layers →</a></p>
+  <figure>
+    <svg viewBox="0 0 760 400" role="img" aria-label="Top-down view to scale of the robot, its zones, the leader and other people">
+      <circle cx="200" cy="200" r="120" fill="color-mix(in srgb,var(--teal) 6%,transparent)" stroke="var(--teal)" stroke-dasharray="6 5"/>
+      <circle cx="200" cy="200" r="70" fill="none" stroke="var(--amber)" stroke-dasharray="6 5"/>
+      <rect x="127" y="135" width="146" height="130" rx="6" fill="color-mix(in srgb,var(--red) 8%,transparent)" stroke="var(--red)" stroke-dasharray="4 3"/>
+      <rect x="152.5" y="160" width="95" height="80" rx="8" fill="var(--panel2)" stroke="var(--ink)" stroke-width="1.6"/>
+      <path d="M232 200h10m-5-4 5 4-5 4" stroke="var(--ink)" fill="none"/>
+      <text x="200" y="204" text-anchor="middle" font-size="12">robot</text>
+      <circle cx="320" cy="200" r="14" fill="var(--green)"/><text x="340" y="196" font-size="13" fill="var(--green)" font-weight="700">leader</text><text x="340" y="213" font-size="12" class="m">at the 1.2 m goal</text>
+      <g font-size="12.5">
+        <text x="200" y="68" text-anchor="middle" fill="var(--teal)">comfort 1.2 m: no slowing beyond</text>
+        <text x="200" y="120" text-anchor="middle" fill="var(--amber)">contact 0.7 m</text>
+        <text x="200" y="290" text-anchor="middle" fill="var(--red)">stop zone ±0.73 × ±0.65 m</text>
+        <text x="200" y="345" text-anchor="middle" class="m">body 0.95 × 0.80 m</text>
+      </g>
+      <circle cx="580" cy="110" r="60" fill="none" stroke="var(--violet)" stroke-dasharray="5 4"/>
+      <circle cx="580" cy="110" r="30" fill="color-mix(in srgb,var(--violet) 25%,transparent)" stroke="var(--violet)"/>
+      <text x="580" y="196" text-anchor="middle" font-size="12.5" fill="var(--violet)">standing person</text>
+      <text x="580" y="212" text-anchor="middle" font-size="12" class="m">0.3 m body, ring at 0.6 m</text>
+      <circle cx="560" cy="310" r="12" fill="var(--blue)"/>
+      <path d="M560 310 L480 290" stroke="var(--blue)" stroke-width="2" stroke-dasharray="2 5"/><path d="M560 310l-26-6" stroke="var(--blue)" stroke-width="2.2"/>
+      <text x="590" y="306" font-size="12.5" fill="var(--blue)">walker</text><text x="590" y="322" font-size="12" class="m">marked where they are now;</text><text x="590" y="338" font-size="12" class="m">speed limit looks 3 s ahead</text>
+      <g><path d="M30 380h100" stroke="var(--ink)" stroke-width="2"/><path d="M30 374v12M130 374v12" stroke="var(--ink)"/><text x="80" y="370" text-anchor="middle" font-size="12">1 m</text></g>
+    </svg>
+    <figcaption><b>Figure 4.</b> The zones around the robot, to scale (1 m = 100 units). Teal and amber circles are the speed limit's comfort and contact distances; the red box is the collision monitor's stop zone, two lidar points inside it stop all motion. Values from <code>follow_nav2_params.yaml</code> and the architecture reference.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="cases" data-chip="Six cases" style="--c:var(--amber)">
+  <p class="eyebrow">The six cases</p>
+  <h2>Each case of the plan happens while the robot follows the leader round a 35 m loop</h2>
+  <p>The leader walks the open hall of a modern office at 1.1 m/s. Percentages are the share of time locked on the right person in one Isaac run with ideal sensors and one with realistic sensor noise, written ideal / noisy. <a class="more" href="following.html">How each case is handled →</a></p>
+  <div class="cards">
+    <div class="card"><div class="tag">1 · Leader alone</div><h4>99.9% / 100%</h4><p>Straight legs and three turns; final distance 1.23 / 1.24 m.</p></div>
+    <div class="card"><div class="tag">2 · Passer-by crosses</div><h4>98.2% / 98.2%</h4><p>Three short losses each run, each recovered in under 0.4 s.</p></div>
+    <div class="card"><div class="tag">3 · Look-alike beside</div><h4>99.9% / 100%</h4><p>Same colour 1 m to the right; continuity decides, not appearance.</p></div>
+    <div class="card"><div class="tag">4 · Look-alike crosses</div><h4>99.9% / 99.7%</h4><p>Paths cross; a track that jumps fails the 0.75 m continuity check.</p></div>
+    <div class="card"><div class="tag">5 · Stop in a group</div><h4>99.9% / 99.5%</h4><p>The leader joins three standing people; the robot stops 1.61 / 1.62 m back.</p></div>
+    <div class="card"><div class="tag">6 · Crowd of 2, 4, 8</div><h4>Crowd 8 fixed</h4><p>Crowd 2 and 4 passed; crowd 8 froze once by a standing walker, then 9 of 9 passed after the standing ring.</p></div>
+  </div>
+</section>
+
+<section class="ch" id="results" data-chip="Results" style="--c:var(--teal)">
+  <p class="eyebrow">Results so far</p>
+  <h2>No scored run spent any time following the wrong person</h2>
+  <p>A run succeeds when the scene completes, no time is spent on the wrong person and the robot ends locked on the leader within 3 m. These are simulation results with scripted walkers; they say nothing yet about real people or the robot's own computer. <a class="more" href="results.html">Results, lessons and weak spots →</a></p>
+  <div class="stats">
+    <div class="stat"><b>289 / 291</b><span>following runs succeeded in simulation</span></div>
+    <div class="stat"><b>0 s</b><span>on the wrong person, with no identity switch, in every scored run</span></div>
+    <div class="stat"><b>14 / 15</b><span>passed with realistic depth noise and odometry drift; the failure was traced and fixed</span></div>
+    <div class="stat"><b>20 + 5</b><span>candidate methods measured before choosing: tracking, then recognition</span></div>
+  </div>
+  <figure>
+    <div class="bars">
+      <div class="bar"><span>160-run campaign, both simulators</span><span class="t"><i style="width:100%"></i></span><span class="v">160/160</span></div>
+      <div class="bar"><span>Escape-hold repeats and following routes (80 + 51)</span><span class="t"><i style="width:98.5%"></i></span><span class="v">129/131</span></div>
+      <div class="bar" style="--c:var(--amber)"><span>Realistic sensor noise</span><span class="t"><i style="width:93.3%"></i></span><span class="v">14/15</span></div>
+    </div>
+    <figcaption><b>Figure 5.</b> Share of runs that succeeded at each test stage. The middle row is the 289 successes less the 160-run campaign. Every run is a dot on the <a href="results.html#runs">results page</a>, and every number is on the <a href="all-runs.html">all-runs page</a>.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="watch" data-chip="A run">
+  <p class="eyebrow">Watching a run</p>
+  <h2>A chase camera follows the robot; the ring over the leader is for people only</h2>
+  <figure>
+    <img src="img/leader_following.gif" alt="The Ridgeback following a person through the simulated office" loading="lazy">
+    <figcaption><b>Figure 6.</b> A simulated following run. The marker over the leader is an overlay on the viewer's window: green while locked, amber uncertain, red lost. The robot's camera and lidars never render it.</figcaption>
+  </figure>
+  <h3>The same kind of run, replayed from its data</h3>
+  <p>This replay is drawn from one crowd-8 run's own files (21 Dec): the blue dot is the leader, grey dots are the other eight people, the outlined box is the robot with its camera's view, and the ring shows who the robot has locked. Press play, drag the time bar, or click a camera picture. Every case has its own replay on the <a href="following.html">six cases page</a>.</p>
+  <figure class="replay" data-replay="crowd"></figure>
+</section>
+
+<section class="ch" id="pages" data-chip="Every page">
+  <p class="eyebrow">Every page</p>
+  <h2>Where to read next</h2>
+  <div id="every"></div>
+</section>
+
+<p class="foot">This site explains the leader-following work and owns no facts. The maintained references in <code>docs/leader_following/</code> and the plan in <code>docs/leader_following/plan/FOLLOWING_leader_in_crowds.md</code> decide when they disagree. <a href="sources.html">Sources →</a></p>
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
+</body></html>

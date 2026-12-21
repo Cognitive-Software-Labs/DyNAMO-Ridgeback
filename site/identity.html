@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Who is the leader · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">How it works</p>
+  <h1>The robot only follows while it is sure, and would rather stop than guess</h1>
+  <div class="short"><b>In short</b><ul><li>The robot recognises the leader by two things at once: how they look, and that the same tracked person moved there.</li><li>If the two disagree, or it loses sight of the leader, it stops and searches instead of guessing.</li><li>Someone in the same clothes cannot take over, because they never had the leader's track.</li></ul></div>
+  <p class="lead"><code>leader_identity</code> runs the lock in <code>lock_on.py</code>. Identity rests on two cues that must agree: appearance, what the person looks like to the camera, and continuity, the same track moving the way a body can move. Thresholds live in <code>config/recognition.json</code>.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="see" data-chip="What it sees">
+  <p class="eyebrow">What the robot sees, and how it keeps the leader</p>
+  <h2>The robot mostly sees the leader's back, and that is what it learns</h2>
+  <p>Yes, the robot uses pictures. Its camera looks forward, so from the first moment it sees the leader from behind. It turns that view into an <b>appearance code</b>: 512 numbers that describe clothes, colours and shape. It never stores the pictures themselves; the pictures below are cut from the robot's own camera frames to show you what it saw.</p>
+  <ol class="how4">
+    <li><img src="img/leader/alone-leader-00s.jpg" alt="The leader from behind at the start of a run" loading="lazy"><div><small>1 · Choose</small><b>The nearest person in front</b>At the start the robot picks the closest person standing in front of it, at most 8 m away and 30° either side. Their looks must match on 3 camera frames in a row before the robot locks on.</div></li>
+    <li><span class="how4-imgs"><img src="img/leader/alone-leader-06s.jpg" alt="" loading="lazy"><img src="img/leader/alone-leader-10s.jpg" alt="" loading="lazy"><img src="img/leader/alone-leader-14s.jpg" alt="The leader from behind while walking" loading="lazy"></span><div><small>2 · Remember</small><b>Up to eight views of the leader's back</b>Each clear camera view becomes an appearance code. The robot keeps up to eight and adds a new one only while it is sure it is looking at the leader, so a stranger never gets learned as the leader.</div></li>
+    <li><img src="img/leader/crowd-leader-14s.jpg" alt="The leader from behind among other people" loading="lazy"><div><small>3 · Check every frame</small><b>Two checks that must agree</b>Does this person <b>look</b> like the stored codes (a similarity of at least 0.65)? And is it the <b>same tracked person</b>, who moved there the way a body can move? Both yes: the lock stays on and the robot follows.</div></li>
+    <li><img src="img/leader/stop-leader-19s.jpg" alt="The leader turned sideways" loading="lazy"><div><small>4 · When the view changes</small><b>Movement carries the lock</b>When the leader turns, is hidden, or leaves the camera picture, the look stops matching or disappears. The robot keeps the lock only because the track never broke, and it does not learn from that view. If the track breaks too, it stops and searches.</div></li>
+  </ol>
+
+  <h3>From behind, a double looks the same. Can you tell?</h3>
+  <p>Two scenes use a second person in exactly the same clothes. Here is what the robot's camera saw of both at the same moment.</p>
+  <div class="lq" id="lead-quiz"></div>
+  <div class="note ok"><b>Why the robot is not fooled.</b> Looks alone cannot tell these two apart, so the robot never switches on looks alone. The leader's tracked position never jumped onto the double's path, so the lock stayed on the leader in every one of these runs: 0 s on the double.</div>
+
+  <h3>What the robot saw of the leader in every recorded run</h3>
+  <p>Each row is one recorded run. The pictures are the leader as the robot's camera saw them at five moments; the coloured bar underneath shows, for the whole run, why the robot was sure. Green means both checks agreed. Point at the bar for the exact times.</p>
+  <div class="ls" id="lead-strip"></div>
+
+  <h3>Across all 291 test runs</h3>
+  <p>Every moment of every run, the robot reported why it held or dropped the lock. Added up:</p>
+  <figure class="lsh" id="lead-share"></figure>
+  <p>So most of the time the robot recognises the leader by both looks and movement. When the camera cannot help, about one moment in sixteen, movement alone holds the lock. When neither is enough, it slows and stops rather than guess.</p>
+</section>
+
+<section class="ch" id="choose" data-chip="Choosing">
+  <p class="eyebrow">1 · Choosing the leader</p>
+  <h2>The leader is the nearest person in front, chosen by geometry alone</h2>
+  <ul>
+    <li>Within <b>8 m</b> and inside a <b>±30°</b> sector around the robot's heading. No language prompt and no click.</li>
+    <li>People within <b>0.25 m</b> of the nearest range tie. A tie goes to the most central person (sideways offset within 0.1 m of the best), then the person on the robot's right, then distance and track id. Never names, roles or clothes.</li>
+    <li>The proposed person is locked only after their appearance matches their own first view on <b>3 messages</b> in a row at cosine similarity <b>≥ 0.65</b>. A person seen by lidar only cannot be locked.</li>
+  </ul>
+  <div class="note">A leader standing 30.6° off the robot's heading was skipped and the look-alike locked instead. Every scene now starts the leader inside the sector, and the leader stands still for 0.5 s before walking so the lock forms first.</div>
+</section>
+
+<section class="ch" id="remember" data-chip="Galleries">
+  <p class="eyebrow">2 · Remembering the leader</p>
+  <h2>Two galleries: strict codes that cannot drift, and new views vouched for by continuity</h2>
+  <div class="cards">
+    <div class="card"><div class="tag">Appearance gallery</div><h4>Up to 8 codes</h4><p>A code is added only when it matches the gallery at ≥ 0.85 and detection confidence is ≥ 0.5, so the gallery cannot drift onto someone else.</p></div>
+    <div class="card"><div class="tag">View gallery</div><h4>Up to 24 views</h4><p>Views that look different, such as the leader's side or back after a turn. Learned only after the track passed continuity for 5 messages with nobody else within 1 m.</p></div>
+  </div>
+  <figure><img src="img/robot-camera-lookalikes.jpg" alt="The robot's camera view of two women in identical dark suits walking side by side down the office hall" loading="lazy"><figcaption><b>Figure 1.</b> The hardest case for appearance, from the robot's own camera: the leader and the double are the same person model in the same clothes, walking side by side. No appearance code can tell them apart, which is why the lock leans on each track's own continuity (section 3) and refuses a recovery it cannot confirm.</figcaption></figure>
+</section>
+
+<section class="ch" id="keep" data-chip="Keeping">
+  <p class="eyebrow">3 · Keeping the lock</p>
+  <h2>A verified lock holds on continuity alone, so a leader turning round stays the leader</h2>
+  <p>The lock holds without appearance on every frame while all three hold:</p>
+  <ol>
+    <li>the same track id, with detection confidence ≥ <b>0.25</b>;</li>
+    <li>observations at most <b>0.75 s</b> apart;</li>
+    <li>the new position within <b>0.75 m</b> of where the leader's velocity predicted them.</li>
+  </ol>
+  <p>With <code>hold_on_appearance_mismatch</code>, a mismatch does not break a lock that continuity confirms; the gallery is not updated from such frames. A confidence dip below 0.25 is tolerated for up to <b>0.5 s</b> (<code>low_confidence_hold</code>) while the position fits and nobody competes. Before this, a single frame at 0.23 dropped the lock in every roam run.</p>
+  <figure class="replay" data-replay="crowd" data-t="18.6"></figure>
+  <p>The replay opens paused at <b>18.6 s</b> of a crowd-8 run, as the leader turns round at the far end of the hall. Read <i>Why the lock is in this state</i>: turning, the leader shows the camera a view that does not match the stored codes, so the lock is <b>held by track continuity</b> instead of being dropped. One frame later appearance agrees again. Press play to watch the rest of the run.</p>
+</section>
+
+<section class="ch" id="states" data-chip="States" style="--c:var(--violet)">
+  <p class="eyebrow">4 · The lock states</p>
+  <h2>Only LOCKED moves the robot</h2>
+  <div class="cards">
+    <div class="card" style="--c:var(--blue)"><div class="tag">SEARCHING</div><p>No leader yet. A candidate is being confirmed over 3 messages.</p></div>
+    <div class="card" style="--c:var(--green)"><div class="tag">LOCKED</div><p>Leader confirmed. The only state that may move the robot.</p></div>
+    <div class="card" style="--c:var(--amber)"><div class="tag">UNCERTAIN</div><p>Leader missing, ambiguous or mismatched. The robot coasts for 1 s, then stops.</p></div>
+    <div class="card" style="--c:var(--red)"><div class="tag">LOST</div><p>Unconfirmed for 8 messages in a row. The robot searches by turning.</p></div>
+  </div>
+  <p><code>LeaderState</code> carries the state, a machine-readable <code>reason</code>, and the selected track id and position when <code>has_leader</code> is true.</p>
+</section>
+
+<section class="ch" id="recover" data-chip="Recovery" style="--c:var(--violet)">
+  <p class="eyebrow">5 · Recovery</p>
+  <h2>Short gaps recover on motion plus appearance; long losses need appearance alone, and are strict</h2>
+  <figure>
+    <svg viewBox="0 0 900 200" role="img" aria-label="Time line of recovery windows after a loss">
+      <path d="M40 110H870" stroke="var(--line)" stroke-width="2"/>
+      <g font-size="12.5" class="m"><text x="40" y="140" text-anchor="middle">0 s</text><text x="95" y="140" text-anchor="middle">1 s</text><text x="205" y="140" text-anchor="middle">3 s</text><text x="860" y="140" text-anchor="middle">20 s</text></g>
+      <rect x="40" y="96" width="55" height="28" rx="4" fill="color-mix(in srgb,var(--amber) 35%,transparent)" stroke="var(--amber)"/>
+      <rect x="40" y="40" width="165" height="30" rx="6" fill="color-mix(in srgb,var(--teal) 22%,transparent)" stroke="var(--teal)"/>
+      <rect x="205" y="40" width="655" height="30" rx="6" fill="color-mix(in srgb,var(--violet) 18%,transparent)" stroke="var(--violet)"/>
+      <g font-size="13"><text x="48" y="60">short-gap recovery</text><text x="215" y="60">long-loss re-identification: look ≥ 0.75, the only match for 10 messages, 0.05 over every bystander</text>
+        <text x="48" y="170">coast 1 s</text><text x="120" y="170">then stop</text><text x="330" y="170">search: face where the leader was heading, then turn at 0.6 rad/s until 20 s after the last lock</text></g>
+    </svg>
+    <figcaption><b>Figure 2.</b> What can bring the lock back, by time since the last verified position (axis to scale up to 3 s, compressed after). Short-gap recovery needs a person within 0.75 m of the predicted path, look ≥ 0.65, a 0.15 margin over everyone else, for 3 messages. Re-identification after a long loss takes about 7 s today.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Measured to the whole path.</b> Distance is taken to the path from the leader's last verified position to the predicted one, so a leader who stopped while hidden is found where they stopped.</li>
+    <li><b>Bystanders count against.</b> A track seen beside the confirmed leader can be promoted only if it matches the leader and differs from its own stored history by 0.15. A look-alike cannot take over by stepping into the predicted spot.</li>
+    <li><b>Ties mean no decision.</b> Two people within 0.1 m of the same prediction error: recovery is refused.</li>
+    <li><b>Why re-ID is strict.</b> A looser setting, 0.65 over 6 messages, once locked onto a bystander for 38 s.</li>
+  </ul>
+  <figure class="replay" data-replay="crossing" data-t="5"></figure>
+  <p>Paused at <b>5.0 s</b> of a crossing run: a passer-by walks between the robot and the leader. The lock turns <span class="state s-unc">Uncertain</span> for one frame because the motion is ambiguous while two people overlap, and is verified again 0.2 s later. The robot coasts through the gap instead of stopping.</p>
+</section>
+
+<section class="ch" id="shadow" data-chip="Shadows" style="--c:var(--amber)">
+  <p class="eyebrow">6 · The leader's own duplicates</p>
+  <h2>A second track on the leader's body is a shadow, never a bystander</h2>
+  <p>The tracker sometimes makes a second track on the leader, one from the camera and one from the legs. Tracks within <b>0.3 m</b> of the leader are the same body. A track first seen within <b>0.6 m</b> while locked, and never farther since, is the leader's shadow: never remembered as a bystander, though it still needs a matching appearance to take the lock.</p>
+  <figure>
+    <div class="bars">
+      <div class="bar" style="--c:var(--amber)"><span>Farthest duplicate of the leader</span><span class="t"><i style="width:60%"></i></span><span class="v">0.60 m</span></div>
+      <div class="bar" style="--c:var(--blue)"><span>Closest real bystander</span><span class="t"><i style="width:73%"></i></span><span class="v">0.73 m</span></div>
+    </div>
+    <figcaption><b>Figure 3.</b> In the campaigns duplicates reached 0.6 m from the leader and no real bystander passed closer than 0.73 m, so 0.6 m separates the two. Bars to scale up to 1 m. Without this rule a duplicate 0.48 m away was once remembered as a bystander and the lock never recovered.</figcaption>
+  </figure>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+<script src="data/replays.js"></script><script src="replay.js"></script>
+<script src="data/lockreasons.js"></script><script src="identity.js"></script>
+</body></html>

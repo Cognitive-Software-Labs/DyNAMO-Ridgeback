@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The plan: F1 to F6 · Leader following</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div class="topbar"><button class="menu" aria-label="Open navigation">☰</button><b>Leader following</b></div>
+<div class="wrap"><aside id="side"></aside><main>
+
+<header class="hero">
+  <p class="kicker">Start here</p>
+  <h1>Six phases, each done only when its check passes, not when its code exists</h1>
+  <div class="short"><b>In short</b><ul><li>The work was planned in six phases, F1 to F6.</li><li>A phase is done only when its test passes, not when its code is written.</li><li>Four phases pass in simulation; the real robot (F5) and a comparison with another method (F6) are next.</li></ul></div>
+  <p class="lead">The plan lives in <code>docs/leader_following/plan/FOLLOWING_leader_in_crowds.md</code>. Four phases pass in simulation; the real robot and the comparison with a learned end-to-end follower have not started.</p>
+  <nav class="chips" id="chips"></nav>
+</header>
+
+<section class="ch" id="phases" data-chip="Phases">
+  <p class="eyebrow">The phases</p>
+  <h2>Simulation first, then the real robot, then a comparison</h2>
+  <figure>
+    <ol class="steps">
+      <li><b>F1 · Crowd scenes</b>The six cases in Gazebo and Isaac Sim with every person's true position logged. <span class="state s-lock">done</span></li>
+      <li><b>F2 · People tracking</b>20 detection and tracking candidates measured; OWLv2, LFE-PPN and ByteTrack chosen. <span class="state s-lock">done in sim</span></li>
+      <li><b>F3 · Leader recognition</b>5 re-identification models measured; OSNet-AIN chosen; the lock built on appearance plus continuity. <span class="state s-lock">done in sim</span></li>
+      <li class="gate"><b>F4 · Closed-loop following</b>The robot drives behind the leader through Nav2 in all six cases. <span class="state s-unc">done in sim · polishing</span></li>
+      <li class="dash"><b>F5 · Real robot</b>Record real people, fine-tune the leg detector, time it on the robot, then drive behind a leader. <span class="state s-srch">not started</span></li>
+      <li class="dash"><b>F6 · OmTrackVLA</b>Run a learned images-to-path follower on the same cases and compare. <span class="state s-srch">not started</span></li>
+    </ol>
+    <figcaption><b>Figure 1.</b> The plan's six phases. Filled: in progress; dashed: not started. Status as of 14 Dec 2026, branch <code>leader-following</code> at <code>f2b48fe</code>.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="timeline" data-chip="Timeline" style="--c:var(--violet)">
+  <p class="eyebrow">How it came together</p>
+  <h2>Six weeks from the plan to a 160-run campaign with no wrong-follow time</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Date</th><th>Phase</th><th>What landed</th></tr></thead>
+    <tbody>
+      <tr><td>1 Nov</td><td>Plan</td><td>The plan and its six phases, each with a check. The people and leader messages and the first leader lock. Lidar person detectors researched.</td></tr>
+      <tr><td>5 Nov</td><td>F1 · F2 · F3</td><td>Crowd scenes in both simulators with true positions logged. The tracker and recogniser: 20 tracking candidates and 5 re-ID models compared; OWLv2, LFE-PPN, ByteTrack and OSNet-AIN chosen.</td></tr>
+      <tr><td>11 Nov</td><td>F4 starts</td><td>The robot first followed the leader through Nav2, in Isaac then Gazebo. A stop zone, turns that face the leader, and a lock that holds through weak but continuous detections.</td></tr>
+      <tr><td>12–13 Nov</td><td>F4</td><td>Bystanders predicted so Nav2 plans and slows around them. Re-acquiring after an occlusion, matching the leader's pace, automatic scoring and the roam scene.</td></tr>
+      <tr><td>29 Nov</td><td>F4</td><td>Holding the lock through low-confidence frames, coasting and searching after a loss. Camera frames kept when a lidar scan is late. The six cases passed once in each simulator.</td></tr>
+      <tr><td>9–11 Dec</td><td>F4 exit met</td><td>Current positions marked for the planner, lidar walkers coasted, stepping aside from walkers, duplicate tracks handled, escapes held. The 160-run campaign passed with no wrong-follow time.</td></tr>
+      <tr><td>13 Dec</td><td>F4</td><td>Following routes: each case happens while the robot follows round a 35 m loop. A chase camera and a leader marker in the Isaac window.</td></tr>
+      <tr><td>14 Dec</td><td>F4 harder test</td><td>Rerun with realistic sensor noise at requested real time. Identity held in every run. One crowd-8 freeze by a standing person fixed with the 0.6 m standing ring; then 13 of 13 passed.</td></tr>
+      <tr><td>21 Dec</td><td>F4</td><td>Three more Isaac crowd-8 runs all passed. This site gained replays of recorded runs, a dot per run in the results and false alarms per detector.</td></tr>
+    </tbody></table></div>
+  <figure>
+    <svg viewBox="0 0 900 170" role="img" aria-label="Timeline from the plan on 1 November to 21 December: F1 to F3 in the first week, F4 from 11 November"><rect x="40" y="56" width="67" height="16" rx="5" fill="var(--green)" opacity=".85"/><text x="40" y="48" font-size="12.5" class="m">F1–F3</text><rect x="208" y="56" width="672" height="16" rx="5" fill="var(--amber)" opacity=".85"/><text x="208" y="48" font-size="12.5" class="m">F4 closed-loop following, in simulation</text><path d="M40 100H880" stroke="var(--line)" stroke-width="1.5"/><circle cx="40" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="40" y="124" font-size="12" text-anchor="start">Plan</text><text x="40" y="138" font-size="11.5" class="m" text-anchor="start">1 Nov</text><circle cx="107" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="107" y="146" font-size="12" text-anchor="middle">F1–F3</text><text x="107" y="160" font-size="11.5" class="m" text-anchor="middle">5 Nov</text><circle cx="208" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="208" y="124" font-size="12" text-anchor="middle">F4 starts</text><text x="208" y="138" font-size="11.5" class="m" text-anchor="middle">11 Nov</text><circle cx="510" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="510" y="146" font-size="12" text-anchor="middle">Six cases pass</text><text x="510" y="160" font-size="11.5" class="m" text-anchor="middle">29 Nov</text><circle cx="695" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="695" y="124" font-size="12" text-anchor="end">160-run campaign</text><text x="695" y="138" font-size="11.5" class="m" text-anchor="end">10 Dec</text><circle cx="746" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="746" y="146" font-size="12" text-anchor="middle">Routes</text><text x="746" y="160" font-size="11.5" class="m" text-anchor="middle">13 Dec</text><circle cx="762" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="762" y="124" font-size="12" text-anchor="start">Noise test</text><text x="762" y="138" font-size="11.5" class="m" text-anchor="start">14 Dec</text><circle cx="880" cy="100" r="5" fill="var(--teal)" stroke="var(--panel)" stroke-width="2"/><text x="880" y="146" font-size="12" text-anchor="end">Latest runs</text><text x="880" y="160" font-size="11.5" class="m" text-anchor="end">21 Dec</text><text x="880" y="20" font-size="12.5" text-anchor="end" class="m">F5 real robot and F6 comparison: not started</text></svg>
+    <figcaption><b>Figure 2.</b> The work so far on one time axis, to scale: the plan, the first three phases in the first week, then about six weeks of closed-loop following in simulation.</figcaption>
+  </figure>
+</section>
+
+<section class="ch" id="evaluation" data-chip="How it is judged" style="--c:var(--amber)">
+  <p class="eyebrow">How a run is judged</p>
+  <h2>A run succeeds only if no time is spent on the wrong person and it ends locked within 3 m</h2>
+  <p><code>follow_metrics</code> scores each run against simulator truth: correct-lock time, wrong-follow time, identity switches, recovery time, distance error, closest leader approach, closest bystander and safety stops. A run succeeds when the scene completes, wrong-follow time is zero and the robot ends locked on the leader within 3 m. <a class="more" href="simulation.html">The scoring in detail →</a></p>
+</section>
+
+<nav class="pn" id="pn"></nav>
+</main></div>
+<script src="site.js"></script>
+</body></html>
